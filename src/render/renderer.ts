@@ -125,7 +125,7 @@ export interface Post {
 
 export function defaultPost(): Post {
   return {
-    zoom: 1, focus: [0.5, 0.5], shake: [0, 0], bloom: 0.9, ca: 0, sat: 1.08, contrast: 1.04, vignette: 0.55,
+    zoom: 1, focus: [0.5, 0.5], shake: [0, 0], bloom: 0.8, ca: 0, sat: 1.08, contrast: 1.04, vignette: 0.55,
     flash: [1, 1, 1, 0], desat: 0, letter: 0, tint: [1, 1, 1], amb: [1, 1, 1], emis: 1.6, shocks: [],
     speedLines: 0, speedCenter: [0.5, 0.5],
     skyTop: [0.22, 0.36, 0.62], skyBot: [0.62, 0.74, 0.9], cloud: [0.93, 0.95, 1.0], skyDark: 0, bloomThr: 0.82,
@@ -194,7 +194,8 @@ export class Renderer {
   resize(cssW: number, cssH: number, dpr: number, target = 300) {
     const dw = Math.round(cssW * dpr), dh = Math.round(cssH * dpr);
     const short = Math.min(dw, dh * 0.62);
-    const scale = Math.max(1, Math.round(short / target));
+    // keep at least ~280 internal px across so the whole board + bench fits on narrow phones
+    const scale = Math.max(1, Math.min(Math.round(short / target), Math.floor(dw / 280)));
     const iw = Math.ceil(dw / scale), ih = Math.ceil(dh / scale);
     // canvas is exactly iw*scale x ih*scale device px (a hair larger than the viewport; overflow hidden)
     const sw = iw * scale, sh = ih * scale;

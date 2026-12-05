@@ -1,0 +1,335 @@
+/**
+ * The game app: boots the renderer + stage, then runs the flow
+ * menu → plan → battle → result → augment → ... → game over.
+ *
+ * URL flags (debug / automation):
+ *   ?fast            no planning timer, 4x battles, short banners
+ *   ?play=5v5|10v10  skip the menu and start a run
+ *   ?seed=N          run seed      ?gold=N  starting gold (with ?fast)
+ * Recording hooks (same as the lab): window.__manual = true stops the RAF
+ * loop; window.__frame(dt) advances one frame. window.__app exposes the app.
+ */
+import { Renderer } from './render/renderer';
+import { PPU, GROUND } from './render/proj';
+import { loadSheets } from './render/sprites';
+import { Stage } from './view/stage';
+import { Battle, type UnitSpec } from './sim/battle';
+import { HERO_IDS, type HeroId } from './data/heroes';
+import { Rng } from './sim/rng';
+import { classCounts } from './sim/traits';
+import { Game, type Mode } from './game/game';
+import { sfx } from './audio/sfx';
+import { h, measure, U } from './ui/core';
+import { installStyle } from './ui/style';
+import { settings } from './ui/settings';
+import { Sheets } from './ui/sheets';
+import { Hud } from './ui/hud';
+import { loadingScreen, mainMenu, pauseMenu } from './ui/menu';
+import { AugmentUI, resultBanner, gameOverScreen, legendaryTitle, type RunStats } from './ui/phases';
+
+type W = { __manual?: boolean; __frame?: (dt: number) => void; __stage?: Stage; __app?: App };
+
+export async function startApp(canvas: HTMLCanvasElement, ui: HTMLElement) {
+  installStyle();
+  ui.classList.add('ui-root');
+  measure(ui);
+  const load = loadingScreen(ui);
+  const r = new Renderer(canvas);
+  const stage = new Stage(r);
+  const resize = () => {
+    r.resize(innerWidth, innerHeight, devicePixelRatio || 1);
+    measure(ui);
+    stage.layout();
+  };
+  resize();
+  let prog = 0;
+  await Promise.all([
+    loadSheets(r.gl, [...HERO_IDS], (f) => { prog = f; load.set(f * 0.85); }),
+    document.fonts.load(`10px Aether`).catch(() => null),
+    document.fonts.load(`bold 10px Aether`).catch(() => null),
+    document.fonts.load(`10px "Aether Mini"`).catch(() => null),
+  ]);
+  void prog;
+  await stage.init();
+  load.set(1);
+  const app = new App(r, stage, ui);
+  addEventListener('resize', () => { resize(); app.onResize(); });
+  load.done();
+  app.boot();
+}
+
+class App {
+  sheets: Sheets;
+  hud: Hud | null = null;
+  aug: AugmentUI | null = null;
+  game!: Game;
+  speed = 1;
+  fast: boolean;
+  private q = new URLSearchParams(location.search);
+  private screen: 'menu' | 'game' | 'over' = 'menu';
+  private menuEl: HTMLElement | null = null;
+  private overEl: HTMLElement | null = null;
+  private layer: HTMLElement;
+  private quietWorld = true;
+  private resTarget = { top: 60, bottom: 200 };
+  private demo: Battle | null = null;
+  private demoSeed = 1;
+  stats: RunStats = { wins: 0, losses: 0, draws: 0, bestStreak: 0, fusions: 0, augments: 0, rerolls: 0, dealt: 0 };
+
+  constructor(public r: Renderer, public stage: Stage, public ui: HTMLElement) {
+    this.fast = this.q.has('fast');
+    this.layer = h('div', { class: 'layer' });
+    ui.appendChild(this.layer);
+    this.sheets = new Sheets(ui, {
+      get game() { return app.screen === 'game' ? app.game : null; },
+      buy: (slot) => this.hud?.buy(slot),
+      sell: (u) => this.hud?.sellUnit(u),
+    });
+    const app = this;
+    // world sounds stay quiet behind the menu
+    const baseCtx = stage.ctx.bind(stage);
+    stage.ctx = () => {
+      const c = baseCtx();
+      if (this.quietWorld) c.sound = () => {};
+      return c;
+    };
+    // reduced effects: soften the director
+    const d = stage.director;
+    const shake = d.shake, flash = d.flash, ca = d.ca;
+    d.shake = (px, dur) => shake(settings.reducedFx ? px * 0.3 : px, dur);
+    d.flash = (c, a, dur) => flash(c, settings.reducedFx ? a * 0.35 : a, dur);
+    d.ca = (a, dur) => ca(settings.reducedFx ? 0 : a, dur);
+    stage.onTitle = (n, s, c, dur) => { if (this.screen === 'game') legendaryTitle(this.ui, n, s, c, dur); };
+    stage.onBattleEnd = () => this.battleEnded();
+    this.applySettings();
+    const w = window as unknown as W;
+    w.__stage = stage;
+    w.__app = this;
+    w.__frame = (dt) => this.frame(dt);
+    let last = performance.now();
+    let errs = 0;
+    const loop = (now: number) => {
+      requestAnimationFrame(loop);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      try {
+        if (!w.__manual) this.frame(dt);
+      } catch (err) {
+        // keep the UI alive even if a world frame fails
+        if (errs++ < 5) console.error(err);
+      }
+    };
+    requestAnimationFrame(loop);
+    addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
+  }
+
+  boot() {
+    const play = this.q.get('play');
+    if (play === '5v5' || play === '10v10') this.play(play);
+    else this.menu();
+  }
+
+  applySettings() {
+    sfx.setMuted(settings.muted);
+  }
+
+  onResize() {
+    this.hud?.relayout();
+    this.updateReserve();
+  }
+
+  // ------------------------------------------------------------------ frame
+  frame(dt: number) {
+    const st = this.stage;
+    // glide the camera when the HUD's reserved space changes
+    const rs = st.reserve;
+    let moved = false;
+    for (const k of ['top', 'bottom'] as const) {
+      const d = this.resTarget[k] - rs[k];
+      if (Math.abs(d) > 0.25) { rs[k] += d * Math.min(1, dt * 7); moved = true; }
+      else if (d !== 0) { rs[k] = this.resTarget[k]; moved = true; }
+    }
+    if (moved) st.layout();
+    const inBattle = !!st.battle && !st.battleDone;
+    const sp = inBattle ? this.speed * (this.fast ? 4 : 1) : 1;
+    st.update(dt * sp);
+    this.hud?.update(dt);
+    this.aug?.update();
+    st.render(dt * sp);
+  }
+
+  private updateReserve() {
+    if (this.screen === 'game' && this.hud) {
+      const r = this.hud.reserveFor(this.hud.mode);
+      // the board is width-bound on phones: hand the spare height to the sky so the bench sits on the dock
+      const fr = this.stage.map?.frame ?? { zTop: -5, zBottom: 5.5 };
+      const need = (fr.zBottom - fr.zTop) * PPU * GROUND * (this.r.scale / (devicePixelRatio || 1));
+      const top = this.hud.mode === 'battle' ? r.top : Math.max(r.top, innerHeight - r.bottom - need - 2 * U.px);
+      this.resTarget = { top, bottom: r.bottom };
+    } else if (this.menuEl) {
+      const top = this.menuEl.querySelector('.menu-top')!.getBoundingClientRect();
+      const bot = this.menuEl.querySelector('.menu-bottom')!.getBoundingClientRect();
+      this.resTarget = { top: Math.max(0, top.bottom - 8 * U.px), bottom: Math.max(0, innerHeight - bot.top - 6 * U.px) };
+    }
+  }
+
+  // ------------------------------------------------------------------ menu
+  menu() {
+    this.screen = 'menu';
+    this.quietWorld = true;
+    this.sheets.close(true);
+    this.hud?.destroy();
+    this.hud = null;
+    this.aug?.destroy();
+    this.aug = null;
+    this.overEl?.remove();
+    this.overEl = null;
+    this.stage.endBattle();
+    this.menuEl = mainMenu(this.layer, { sheets: this.sheets, play: (m) => this.play(m), applySettings: () => this.applySettings() });
+    requestAnimationFrame(() => this.updateReserve());
+    this.startDemo();
+  }
+
+  private startDemo() {
+    const rng = new Rng(this.demoSeed++ * 7919 + 13);
+    const pick = () => rng.pick([...HERO_IDS]) as HeroId;
+    const cells = [[3, 4], [2, 4], [4, 4], [1, 5], [5, 5]];
+    const specs: UnitSpec[] = [];
+    let uid = 1;
+    for (const team of [0, 1] as const) {
+      cells.forEach(([col, row]) => {
+        const c = team === 0 ? { col, row } : { col: 6 - col, row: 7 - row };
+        specs.push({ uid: uid++, hero: pick(), star: rng.next() < 0.3 ? 2 : 1, team, col: c.col, row: c.row, augments: [] });
+      });
+    }
+    const tA = classCounts(specs.filter((s) => s.team === 0)), tB = classCounts(specs.filter((s) => s.team === 1));
+    this.demo = new Battle(specs, this.demoSeed, { traits: [tA, tB] });
+    this.stage.planUnits = [];
+    this.stage.benchUnits = [];
+    this.stage.startBattle(this.demo);
+  }
+
+  // ------------------------------------------------------------------ run
+  play(mode: Mode) {
+    this.menuEl?.remove();
+    this.menuEl = null;
+    this.overEl?.remove();
+    this.overEl = null;
+    this.sheets.close(true);
+    this.stage.endBattle();
+    this.demo = null;
+    this.hud?.destroy();
+    this.screen = 'game';
+    this.quietWorld = false;
+    const seed = this.q.has('seed') ? Number(this.q.get('seed')) : undefined;
+    this.game = new Game(mode, seed, settings.name || 'You');
+    if (this.fast && this.q.has('gold')) { this.game.me.gold = Number(this.q.get('gold')); this.game.changed(); }
+    this.stats = { wins: 0, losses: 0, draws: 0, bestStreak: 0, fusions: 0, augments: 0, rerolls: 0, dealt: 0 };
+    this.speed = settings.battleSpeed;
+    this.hud = new Hud(this, this.layer);
+    this.hud.setMode('plan');
+    this.hud.startTimer();
+    this.updateReserve();
+    this.roundSplash(`Round ${this.game.round}`, 'Recruit your first heroes');
+  }
+
+  setSpeed(s: number) {
+    this.speed = s;
+    settings.battleSpeed = s as 1 | 2;
+  }
+
+  openPause() {
+    pauseMenu(this.sheets, { resume: () => {}, quit: () => this.menu(), applySettings: () => this.applySettings() });
+  }
+
+  fight() {
+    const g = this.game;
+    if (!this.hud || g.phase !== 'plan') return;
+    this.sheets.close(true);
+    this.hud.cancelDrag();
+    const b = g.startBattles();
+    this.stage.startBattle(b);
+    this.hud.setMode('battle');
+    this.speed = settings.battleSpeed;
+    this.updateReserve();
+    sfx.play('fight');
+    const opp = g.players[g.battleOpp];
+    this.roundSplash('Fight!', `vs ${opp?.name ?? 'a ghost'}`, true);
+  }
+
+  private battleEnded() {
+    if (this.screen === 'menu') {
+      setTimeout(() => { if (this.screen === 'menu') this.startDemo(); }, 2200);
+      return;
+    }
+    if (this.screen !== 'game') return;
+    setTimeout(() => this.afterBattle(), this.fast ? 250 : 1100);
+  }
+
+  private afterBattle() {
+    const g = this.game, me = g.me;
+    if (g.phase !== 'battle') return;
+    const hpBefore = me.hp;
+    // snapshot the warband: elimination clears the board inside finishBattles
+    this.stats.team = g.units(g.me).filter((u) => g.me.board.includes(u)).map((u) => ({ hero: u.hero, star: u.star }));
+    g.finishBattles();
+    const opp = g.players[g.battleOpp];
+    const res = me.lastResult ?? 'draw';
+    if (res === 'win') { this.stats.wins++; this.stats.dealt += opp?.lastDamage ?? 0; }
+    else if (res === 'loss') this.stats.losses++;
+    else this.stats.draws++;
+    this.stats.bestStreak = Math.max(this.stats.bestStreak, me.streak);
+    const income = { base: 5, interest: g.interest(me), streak: g.streakBonus(me), win: res === 'win' ? 1 : 0 };
+    this.hud?.render();
+    resultBanner(this.layer, {
+      res, oppName: opp?.name ?? 'Ghost', oppColor: opp?.color ?? '#888', dmgTaken: me.lastDamage, dmgDealt: opp?.lastDamage ?? 0,
+      hpBefore, hpAfter: me.hp, income, streak: me.streak,
+    }, () => this.afterResult(), this.fast);
+  }
+
+  private afterResult() {
+    const g = this.game;
+    this.stage.endBattle();
+    if (g.phase === 'over') { this.gameOver(); return; }
+    g.beginAugment();
+    this.hud?.setMode('idle');
+    this.updateReserve();
+    this.hud?.syncUnits();
+    this.aug = new AugmentUI({
+      game: g, stage: this.stage,
+      syncUnits: () => this.hud?.syncUnits(),
+      floatText: (t, at, cls) => this.hud?.floatText(t, at, cls),
+      done: (applied?: boolean) => this.augmentDone(!!applied),
+    }, this.layer);
+  }
+
+  private augmentDone(applied: boolean) {
+    if (applied) this.stats.augments++;
+    this.aug?.destroy();
+    this.aug = null;
+    if (!this.hud) return;
+    this.hud.setMode('plan');
+    this.hud.startTimer();
+    this.hud.render();
+    this.updateReserve();
+    const fixed = this.game.fixedTier();
+    this.roundSplash(`Round ${this.game.round}`, fixed ? `${fixed.label} after this round` : `+${this.game.me.gold} gold available`);
+  }
+
+  private gameOver() {
+    const g = this.game;
+    this.stats.fusions = g.fusions.length;
+    this.hud?.destroy();
+    this.hud = null;
+    this.screen = 'over';
+    this.resTarget = { top: 40, bottom: 40 };
+    this.overEl = gameOverScreen(this.layer, g, this.stats, () => this.play(g.mode), () => this.menu());
+  }
+
+  /** brief centred round / fight card */
+  private roundSplash(title: string, sub: string, fight = false) {
+    const el = h('div', { class: 'splash' + (fight ? ' fight' : '') }, h('b', { class: 'sp-t' }, title), h('span', { class: 'sp-s' }, sub));
+    this.layer.appendChild(el);
+    setTimeout(() => el.remove(), this.fast ? 500 : 1500);
+  }
+}

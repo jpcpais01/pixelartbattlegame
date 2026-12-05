@@ -18,7 +18,7 @@ export async function loadSheets(gl: GL, ids: string[], onProgress?: (f: number)
     ids.map(async (id) => {
       const meta = SPRITES[id];
       if (!meta) throw new Error('no sprite meta for ' + id);
-      const [c, n] = await Promise.all([loadImage(`/art/heroes/${id}.png`), loadImage(`/art/heroes/${id}_n.png`)]);
+      const [c, n] = await Promise.all([loadImage(`/art/heroes/${id}.webp`), loadImage(`/art/heroes/${id}_n.webp`)]);
       sheets.set(id, { meta, color: texFromImage(gl, c), nrm: texFromImage(gl, n), img: c });
       onProgress?.(++done / ids.length);
     }),
