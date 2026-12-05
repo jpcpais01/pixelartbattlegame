@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>map lab</title>
+  </head>
+  <body>
+    <canvas id="gl"></canvas>
+    <div id="ui"></div>
+    <!-- Map review harness: the effects lab without the app shell.
+         &hud=1 uses the game's HUD reserves (80 top / 200 bottom css px) and shades them,
+         &grid=1 shows the plan grid, &plan=1 stops the battle (empty board). -->
+    <script type="module">
+      import { runLab } from '/src/dev.ts';
+      const canvas = document.getElementById('gl');
+      document.body.style.cssText = 'margin:0;background:#07060d;overflow:hidden';
+      canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100dvh;display:block;image-rendering:pixelated';
+      document.getElementById('ui').style.cssText = 'position:fixed;inset:0;pointer-events:none';
+      const q = new URLSearchParams(location.search);
+      await runLab(canvas);
+      const st = window.__stage;
+      if (q.get('hud')) {
+        st.reserve = { top: 80, bottom: 200, left: 0, right: 0 };
+        st.layout();
+        const mk = (css) => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;right:0;background:rgba(10,8,20,.45);border:1px dashed rgba(255,255,255,.25);' + css; document.body.appendChild(d); };
+        if (q.get('hud') === '2') { mk('top:0;height:80px'); mk('bottom:0;height:200px'); }
+      }
+      if (q.get('grid')) st.showGrid = true;
+      if (q.get('plan')) st.endBattle();
+    </script>
+  </body>
+</html>

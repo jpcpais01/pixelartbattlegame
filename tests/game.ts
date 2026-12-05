@@ -9,7 +9,7 @@ for (const mode of ['5v5', '10v10'] as const) {
       botPlan(g, g.me);
       g.startBattles();
       g.finishBattles();
-      if (g.phase === 'over') break;
+      if ((g.phase as string) === 'over') break;
       g.beginAugment();
       const o = g.offer!;
       const pick = o.cards[2].id;
