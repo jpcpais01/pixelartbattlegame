@@ -2,7 +2,7 @@
  * Hero kits: passive, basic attack, ability (mana) and special (gauge, once
  * per battle). Visual choreography is driven by the fx names emitted here.
  */
-import type { Battle, Kit, Unit } from '../battle';
+import type { Kit, Unit } from '../battle';
 import type { HeroId } from '../../data/heroes';
 import { ap, mag, cellBeside, enemiesOnSegment, pullToward, repeat } from './util';
 import { hexX, hexZ, hexDist } from '../hex';

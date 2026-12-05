@@ -1,0 +1,846 @@
+/**
+ * The stage: owns the camera, map, unit sprites, VFX, director (camera/post
+ * timeline), in-world overlay (bars, numbers) and the live battle playback.
+ */
+import { Renderer, Kind, type DrawItem, type RGBA } from '../render/renderer';
+import { Cam, PPU, GROUND, HEIGHT } from '../render/proj';
+import { sheet, dirFor, frameOf, hasSheet } from '../render/sprites';
+import type { FrameRect } from '../render/spriteTypes';
+import { makePixFont, type PixFont } from '../render/pixfont';
+import { texFromImage, loadImage, type Tex } from '../render/gl';
+import { Vfx, hexc, type C3, type FxOut, E } from './vfx';
+import { createMap, type MapLayer } from './map';
+import type { Battle, SimEvent, Unit } from '../sim/battle';
+import { DT } from '../sim/battle';
+import { HEROES, type HeroId } from '../data/heroes';
+import { hexX, hexZ, benchX, BENCH_Z, COLS, ROWS, BENCH, nearestCell, HEX_W } from '../sim/hex';
+import type { Director, FxCtx, ProjState, ActEv, HeroFx, Cinematic } from './fx/api';
+import { HERO_FX, LEGENDARY_FX } from './fx/registry';
+import { commonFx } from './fx/common';
+import { sfx } from '../audio/sfx';
+
+export interface VUnit {
+  key: number;
+  hero: HeroId;
+  star: number;
+  team: 0 | 1;
+  x: number;
+  z: number;
+  y: number;
+  fx: number;
+  fz: number;
+  anim: string;
+  animT: number;
+  flash: number;
+  tint: [number, number, number];
+  alpha: number;
+  bars: boolean;
+  hp: number;
+  maxHp: number;
+  shield: number;
+  mana: number;
+  maxMana: number;
+  special: number;
+  specialReady: boolean;
+  dead: boolean;
+  lifted?: boolean;
+  frozen?: boolean;
+  augs: number;
+}
+
+interface UState {
+  hitT: number;
+  deathT: number;
+  lastFrame: FrameRect | null;
+  lastPts: Record<string, [number, number]> | null;
+  lastFlip: boolean;
+  idlePh: number;
+}
+
+interface Num {
+  x: number;
+  z: number;
+  y: number;
+  text: string;
+  col: C3;
+  t: number;
+  life: number;
+  big: boolean;
+  vx: number;
+}
+
+interface Track {
+  from: number;
+  to: number;
+  t: number;
+  inD: number;
+  hold: number;
+  outD: number;
+}
+
+const TEAM_COL: [C3, C3] = [[0.35, 0.85, 1], [1, 0.38, 0.4]];
+
+export class Stage {
+  cam = new Cam();
+  vfx: Vfx;
+  map!: MapLayer;
+  font: PixFont;
+  time = 0;
+  battle: Battle | null = null;
+  private evIdx = 0;
+  private acc = 0;
+  private us = new Map<number, UState>();
+  private nums: Num[] = [];
+  private projs = new Map<number, ProjState & { end: number; t0: number; src0: number }>();
+  private pendingImpacts: ActEv[] = [];
+  private cine: { c: Cinematic; t: number } | null = null;
+  private cineQueue: { ev: Extract<SimEvent, { type: 'legendary' }> }[] = [];
+  /** units the plan view shows (set by the app each frame) */
+  planUnits: VUnit[] = [];
+  benchUnits: VUnit[] = [];
+  /** reserved screen space in CSS px (HUD) */
+  reserve = { top: 80, bottom: 200, left: 0, right: 0 };
+  highlight: { col: number; row: number; ok: boolean } | null = null;
+  benchHighlight = -1;
+  showGrid = false;
+  battleDone = false;
+  onTitle: (name: string, sub: string, color: string, dur: number) => void = () => {};
+  onBattleEnd: () => void = () => {};
+  // director state
+  private shakeAmp = 0;
+  private shakeT = 0;
+  private flashC: C3 = [1, 1, 1];
+  private flashA = 0;
+  private flashD = 0.1;
+  private hitstopT = 0;
+  private slowT = 0;
+  private slowS = 1;
+  simSpeedV = 1;
+  private caT = 0;
+  private caA = 0;
+  private zoomTr: (Track & { x: number; z: number }) | null = null;
+  private darkTr: Track | null = null;
+  private desatTr: Track | null = null;
+  private tintTr: (Track & { col: C3 }) | null = null;
+  private skyTr: (Track & { top: C3; bot: C3; cloud: C3; dark: number }) | null = null;
+  private letter = 0;
+  private letterTo = 0;
+  private speedT = 0;
+  private speedA = 0;
+  private speedX = 0;
+  private speedZ = 0;
+  private shocks: { x: number; z: number; s: number; v: number; t: number; d: number }[] = [];
+  zoomNow = 1;
+  focusNow: [number, number] = [0.5, 0.5];
+  private camBaseZ = 0;
+
+  constructor(public r: Renderer) {
+    this.vfx = new Vfx((uid) => this.posOf(uid));
+    this.font = makePixFont(r.gl);
+  }
+
+  async init() {
+    const urls = new Set<string>();
+    for (const f of [...Object.values(HERO_FX), ...Object.values(LEGENDARY_FX)]) for (const a of f.assets ?? []) urls.add(a);
+    await Promise.all([
+      createMap(this.r).then((m) => { this.map = m; }),
+      ...[...urls].map(async (u) => {
+        try {
+          if (u.endsWith('.json')) this.assets.set(u, await (await fetch(u)).json());
+          else this.assets.set(u, texFromImage(this.r.gl, await loadImage(u)));
+        } catch (err) { console.warn('asset failed', u, err); }
+      }),
+    ]);
+    this.layout();
+  }
+  private assets = new Map<string, unknown>();
+
+  // ------------------------------------------------------------------ layout
+  layout() {
+    const r = this.r;
+    this.cam.iw = r.iw;
+    this.cam.ih = r.ih;
+    const dpr = r.sw / Math.max(1, r.canvas.clientWidth || innerWidth);
+    const k = dpr / r.scale; // css px -> internal px
+    const top = this.reserve.top * k, bottom = this.reserve.bottom * k;
+    const { zTop, zBottom } = this.map?.frame ?? { zTop: -5, zBottom: 5.5 };
+    // fit [zTop, zBottom] into [top, ih-bottom]
+    const avail = r.ih - top - bottom;
+    const need = (zBottom - zTop) * PPU * GROUND;
+    const midZ = (zTop + zBottom) / 2;
+    this.cam.cy = 0.5;
+    const midY = top + avail / 2 + Math.max(0, need - avail) * 0.15;
+    // sy(z) = (z - cam.z)*PPU*GROUND + ih/2 => choose cam.z so sy(midZ) = midY
+    this.camBaseZ = midZ - (midY - r.ih / 2) / (PPU * GROUND);
+    this.cam.z = this.camBaseZ;
+    this.cam.x = 0;
+  }
+
+  // ------------------------------------------------------------------ battle
+  startBattle(b: Battle) {
+    this.battle = b;
+    this.evIdx = 0;
+    this.acc = 0;
+    this.us.clear();
+    this.projs.clear();
+    this.pendingImpacts = [];
+    this.nums = [];
+    this.battleDone = false;
+    this.cine = null;
+    this.cineQueue = [];
+    this.simSpeedV = 1;
+    this.vfx.clear();
+    // spawn-in flourish
+    for (const u of b.units) commonFx.spawn(this.ctx(), u.uid, u.team);
+  }
+
+  endBattle() {
+    this.battle = null;
+    this.vfx.clear();
+    this.projs.clear();
+    this.nums = [];
+    this.cine = null;
+    this.letterTo = 0;
+    this.simSpeedV = 1;
+    this.zoomTr = null;
+  }
+
+  /** visual feet position of a battle unit */
+  posOf(uid: number): { x: number; z: number; y: number } | null {
+    const b = this.battle;
+    if (!b) {
+      const p = this.planUnits.find((u) => u.key === uid) ?? this.benchUnits.find((u) => u.key === uid);
+      return p ? { x: p.x, z: p.z, y: p.y } : null;
+    }
+    const u = b.byId.get(uid);
+    if (!u) return null;
+    return this.unitVisual(u);
+  }
+
+  private simT() {
+    return (this.battle?.tick ?? 0) + this.acc / DT;
+  }
+
+  private unitVisual(u: Unit) {
+    const T = this.simT();
+    let x = u.x, z = u.z, y = 0;
+    const m = u.motion;
+    if (m && T < m.end) {
+      const k = Math.max(0, Math.min(1, (T - m.start) / Math.max(1, m.end - m.start)));
+      const e = m.kind === 'walk' ? k : m.kind === 'blink' ? (k < 0.5 ? 0 : 1) : E.out(k);
+      x = m.fx + (m.tx - m.fx) * e;
+      z = m.fz + (m.tz - m.fz) * e;
+      if (m.arc > 0) y = Math.sin(Math.PI * k) * m.arc;
+      if (m.kind === 'walk') y = Math.abs(Math.sin(k * Math.PI)) * 0.04;
+    }
+    const ku = u.statuses.get('knockup');
+    if (ku) {
+      const st = ku.until - Math.round(ku.until - T);
+      void st;
+      const dur = Math.max(1, ku.until - (this.us.get(u.uid)?.hitT ?? 0));
+      void dur;
+      const rem = Math.max(0, ku.until - T);
+      const total = 24;
+      const kk = Math.min(1, rem / total);
+      y += Math.sin(Math.PI * Math.min(1, kk)) * 0.9;
+    }
+    return { x, z, y };
+  }
+
+  private heroFx(uid: number): HeroFx | undefined {
+    const u = this.battle?.byId.get(uid);
+    return u ? HERO_FX[u.hero] : undefined;
+  }
+
+  /** the FX context handed to effect authors */
+  ctx(): FxCtx {
+    const self = this;
+    return {
+      vfx: this.vfx,
+      dir: this.director,
+      cam: this.cam,
+      battle: this.battle!,
+      time: this.time,
+      pos: (uid) => this.posOf(uid),
+      point: (uid, name) => this.pointOf(uid, name),
+      hero: (uid) => this.battle?.byId.get(uid)?.hero ?? this.planUnits.find((u) => u.key === uid)?.hero ?? null,
+      team: (uid) => this.battle?.byId.get(uid)?.team ?? -1,
+      facing: (uid) => {
+        const u = this.battle?.byId.get(uid);
+        return { fx: u?.fx ?? 0, fz: u?.fz ?? -1 };
+      },
+      colors: (uid) => {
+        const h = self.battle?.byId.get(uid)?.hero;
+        const d = h ? HEROES[h] : null;
+        return [hexc(d?.color ?? '#ffffff'), hexc(d?.color2 ?? '#888888')];
+      },
+      sound: (name, vol, pitch) => sfx.play(name, vol, pitch),
+      ticksToSec: (t) => t * DT,
+      tex: (url) => (this.assets.get(url) as Tex | undefined) ?? null,
+      json: <T,>(url: string) => (this.assets.get(url) as T | undefined) ?? null,
+    };
+  }
+
+  pointOf(uid: number, name: string) {
+    const p = this.posOf(uid);
+    if (!p) return null;
+    const st = this.us.get(uid);
+    const pts = st?.lastPts;
+    const v = pts?.[name] ?? pts?.chest;
+    if (!v) return { x: p.x, z: p.z, y: p.y + 0.9 };
+    const px = st!.lastFlip ? -v[0] : v[0];
+    return { x: p.x + px / PPU, z: p.z + 0.01, y: p.y - v[1] / (PPU * HEIGHT) };
+  }
+
+  // ------------------------------------------------------------------ director
+  director: Director = {
+    shake: (px, dur) => { this.shakeAmp = Math.max(this.shakeAmp, px); this.shakeT = Math.max(this.shakeT, dur); },
+    flash: (col, a, dur) => { this.flashC = col; this.flashA = Math.max(this.flashA, a); this.flashD = dur; },
+    hitstop: (dur) => { this.hitstopT = Math.max(this.hitstopT, dur); },
+    slowmo: (s, dur) => { this.slowS = s; this.slowT = dur; },
+    shock: (x, z, s, v = 140, d = 0.45) => { this.shocks.push({ x, z, s, v, t: 0, d }); },
+    ca: (a, dur) => { this.caA = Math.max(this.caA, a); this.caT = Math.max(this.caT, dur); },
+    zoom: (to, x, z, dur, hold, back = 0.5) => { this.zoomTr = { from: this.zoomNow, to, t: 0, inD: dur, hold, outD: back, x, z }; },
+    darken: (a, i, h, o) => { this.darkTr = { from: 0, to: a, t: 0, inD: i, hold: h, outD: o }; },
+    desat: (a, i, h, o) => { this.desatTr = { from: 0, to: a, t: 0, inD: i, hold: h, outD: o }; },
+    letterbox: (on) => { this.letterTo = on ? 1 : 0; },
+    speedLines: (a, dur, x = 0, z = 0) => { this.speedA = a; this.speedT = dur; this.speedX = x; this.speedZ = z; },
+    tint: (col, i, h, o) => { this.tintTr = { from: 0, to: 1, t: 0, inD: i, hold: h, outD: o, col }; },
+    sky: (top, bot, cloud, dark, i, h, o) => { this.skyTr = { from: 0, to: 1, t: 0, inD: i, hold: h, outD: o, top, bot, cloud, dark }; },
+    title: (n, s, c, d) => this.onTitle(n, s, c, d),
+    simSpeed: (s) => { this.simSpeedV = s; },
+  };
+
+  private trackV(tr: Track | null, dt: number): number {
+    if (!tr) return 0;
+    tr.t += dt;
+    const { t, inD, hold, outD, from, to } = tr;
+    if (t < inD) return from + (to - from) * E.inOut(t / Math.max(0.001, inD));
+    if (t < inD + hold) return to;
+    if (t < inD + hold + outD) return to + (from - to) * E.inOut((t - inD - hold) / Math.max(0.001, outD));
+    return from;
+  }
+
+  // ------------------------------------------------------------------ update
+  update(rawDt: number) {
+    let dt = rawDt;
+    // hitstop freezes battle time but not the director
+    const stopped = this.hitstopT > 0;
+    if (stopped) this.hitstopT -= rawDt;
+    if (this.slowT > 0) { this.slowT -= rawDt; dt *= this.slowS; }
+    const bdt = stopped ? 0 : dt;
+    this.time += bdt;
+    // cinematic (real time)
+    if (this.cine) {
+      this.cine.t += rawDt;
+      const c = this.ctx();
+      this.cine.c.update(c, this.cine.t, rawDt);
+      if (this.cine.t >= this.cine.c.dur) {
+        this.cine.c.end?.(c);
+        this.cine = null;
+        this.simSpeedV = 1;
+        this.letterTo = 0;
+        this.startNextCine();
+      }
+    }
+    // sim
+    const b = this.battle;
+    if (b && !this.battleDone) {
+      this.acc += bdt * this.simSpeedV;
+      let guard = 0;
+      while (this.acc >= DT && guard++ < 8 && !this.battleDone) {
+        this.acc -= DT;
+        b.step();
+        this.consumeEvents();
+        if (this.cine && this.simSpeedV === 0) { this.acc = 0; break; }
+      }
+      if (b.winner !== null && !this.battleDone) {
+        this.battleDone = true;
+        this.acc = 0;
+        this.onBattleEnd();
+      }
+    }
+    // projectiles
+    this.updateProjs(bdt);
+    this.vfx.update(bdt);
+    for (const n of this.nums) n.t += rawDt;
+    this.nums = this.nums.filter((n) => n.t < n.life);
+    this.updateDirector(rawDt);
+  }
+
+  private startNextCine() {
+    const n = this.cineQueue.shift();
+    if (!n) return;
+    const L = LEGENDARY_FX[n.ev.aug];
+    if (!L) return;
+    const c = this.ctx();
+    this.cine = { c: L.start(c, n.ev), t: 0 };
+  }
+
+  private consumeEvents() {
+    const b = this.battle!;
+    const evs = b.events;
+    for (; this.evIdx < evs.length; this.evIdx++) this.onEvent(evs[this.evIdx]);
+    // impacts due
+    if (this.pendingImpacts.length) {
+      const due = this.pendingImpacts.filter((e) => e.impact <= b.tick);
+      if (due.length) {
+        this.pendingImpacts = this.pendingImpacts.filter((e) => e.impact > b.tick);
+        const c = this.ctx();
+        for (const e of due) {
+          const u = b.byId.get(e.u);
+          if (!u || !u.alive) continue;
+          const hf = HERO_FX[u.hero];
+          if (hf?.impact) hf.impact(c, e);
+          else commonFx.impact(c, e);
+        }
+      }
+    }
+  }
+
+  private onEvent(e: SimEvent) {
+    const b = this.battle!;
+    const c = this.ctx();
+    switch (e.type) {
+      case 'act': {
+        const u = b.byId.get(e.u);
+        if (!u) break;
+        const hf = HERO_FX[u.hero];
+        if (hf?.act) hf.act(c, e);
+        else commonFx.act(c, e);
+        this.pendingImpacts.push(e);
+        if (e.slot === 'special') commonFx.specialFlourish(c, e);
+        break;
+      }
+      case 'proj': {
+        const src = b.byId.get(e.u);
+        const from = (src && this.pointOf(e.u, 'tip')) || { x: e.x, z: e.z, y: e.y };
+        const tgt = e.target >= 0 ? b.byId.get(e.target) : null;
+        const to = tgt ? this.unitVisual(tgt) : { x: e.tx, z: e.tz, y: 0 };
+        const p: ProjState & { end: number; t0: number; src0: number } = {
+          id: e.id, kind: e.kind, src: e.u, target: e.target, x: from.x, z: from.z, y: from.y, fx: from.x, fz: from.z, fy: from.y,
+          tx: to.x, tz: to.z, ty: tgt ? 0.8 : 0.1, k: 0, ang: 0, data: e.data ?? {}, mem: {}, end: e.end, t0: e.t, src0: e.u,
+        };
+        this.projs.set(e.id, p);
+        break;
+      }
+      case 'dmg': {
+        const u = b.byId.get(e.u);
+        if (!u) break;
+        const st = this.state(e.u);
+        st.hitT = this.time;
+        const src = b.byId.get(e.src);
+        const hf = src ? HERO_FX[src.hero] : undefined;
+        const custom = hf?.hit?.(c, e);
+        if (!custom) commonFx.hit(c, e);
+        this.number(e.u, String(e.amount) + (e.crit ? '!' : ''), e.dtype === 'phys' ? (e.crit ? [1, 0.6, 0.2] : [1, 0.92, 0.85]) : e.dtype === 'magic' ? [0.75, 0.55, 1] : [1, 1, 1], e.crit || e.amount > 400);
+        break;
+      }
+      case 'heal':
+        if (e.amount >= 8) this.number(e.u, '+' + e.amount, [0.45, 1, 0.5], false);
+        commonFx.heal(c, e.u, e.amount);
+        break;
+      case 'shield':
+        commonFx.shield(c, e.u, e.amount);
+        break;
+      case 'status':
+        commonFx.status(c, e.u, e.kind, (e.end - e.t) * DT);
+        break;
+      case 'death':
+        this.state(e.u).deathT = this.time;
+        commonFx.death(c, e.u);
+        break;
+      case 'revive':
+        this.state(e.u).deathT = -1;
+        commonFx.revive(c, e.u);
+        break;
+      case 'motion':
+        if (e.kind !== 'walk') commonFx.motion(c, e.u, e.kind);
+        break;
+      case 'fx': {
+        const src = e.u >= 0 ? b.byId.get(e.u) : undefined;
+        const h = src ? HERO_FX[src.hero]?.fx?.[e.name] : undefined;
+        if (h) { h(c, e); break; }
+        // legendary-owned fx names
+        for (const L of Object.values(LEGENDARY_FX)) {
+          const f = L.fx?.[e.name];
+          if (f) { f(c, e); return; }
+        }
+        commonFx.named(c, e);
+        break;
+      }
+      case 'legendary': {
+        if (LEGENDARY_FX[e.aug]) {
+          this.cineQueue.push({ ev: e });
+          if (!this.cine) this.startNextCine();
+          // stop stepping immediately so the cinematic opens on this exact frame
+          if (this.cine) this.simSpeedV = 0;
+        }
+        break;
+      }
+      case 'end':
+        break;
+    }
+  }
+
+  private state(uid: number): UState {
+    let s = this.us.get(uid);
+    if (!s) { s = { hitT: -9, deathT: -1, lastFrame: null, lastPts: null, lastFlip: false, idlePh: (uid * 0.37) % 1 }; this.us.set(uid, s); }
+    return s;
+  }
+
+  private number(uid: number, text: string, col: C3, big: boolean) {
+    const p = this.posOf(uid);
+    if (!p) return;
+    const stacked = this.nums.filter((n) => n.t < 0.15 && Math.abs(n.x - p.x) < 0.3).length;
+    this.nums.push({ x: p.x + (Math.random() - 0.5) * 0.3, z: p.z, y: p.y + 1.5 + stacked * 0.28, text, col, t: 0, life: big ? 1.1 : 0.85, big, vx: (Math.random() - 0.5) * 0.6 });
+  }
+
+  private updateProjs(dt: number) {
+    const b = this.battle;
+    if (!b) return;
+    const T = this.simT();
+    const c = this.ctx();
+    const out = this.out;
+    for (const [id, p] of this.projs) {
+      const tgt = p.target >= 0 ? b.byId.get(p.target) : null;
+      if (tgt && tgt.alive) {
+        const v = this.unitVisual(tgt);
+        p.tx = v.x; p.tz = v.z; p.ty = v.y + 0.8;
+      }
+      const k = Math.max(0, Math.min(1, (T - p.t0) / Math.max(1, p.end - p.t0)));
+      const hf = this.heroFx(p.src0)?.projectiles?.[p.kind] ?? commonFx.projectiles[p.kind] ?? commonFx.projectiles.default;
+      const arc = hf.arc ?? 0.15;
+      const nx = p.fx + (p.tx - p.fx) * k, nz = p.fz + (p.tz - p.fz) * k;
+      const ny = p.fy + (p.ty - p.fy) * k + Math.sin(Math.PI * k) * arc * Math.hypot(p.tx - p.fx, p.tz - p.fz);
+      const sdx = (nx - p.x) * PPU, sdy = (nz - p.z) * PPU * GROUND - (ny - p.y) * PPU * HEIGHT;
+      if (Math.abs(sdx) + Math.abs(sdy) > 0.01) p.ang = Math.atan2(sdy, sdx);
+      p.x = nx; p.z = nz; p.y = ny; p.k = k;
+      if (out) hf.fly(c, p, dt, out);
+      if (k >= 1 || (T >= p.end)) {
+        hf.land?.(c, p);
+        this.projs.delete(id);
+      }
+    }
+  }
+
+  private updateDirector(dt: number) {
+    const P = this.r.post;
+    // shake
+    if (this.shakeT > 0) {
+      this.shakeT -= dt;
+      const a = this.shakeAmp * Math.min(1, this.shakeT * 4);
+      P.shake = [Math.round((Math.random() * 2 - 1) * a), Math.round((Math.random() * 2 - 1) * a)];
+      if (this.shakeT <= 0) this.shakeAmp = 0;
+    } else P.shake = [0, 0];
+    // flash
+    this.flashA = Math.max(0, this.flashA - dt / Math.max(0.02, this.flashD));
+    P.flash = [this.flashC[0], this.flashC[1], this.flashC[2], this.flashA];
+    // ca
+    if (this.caT > 0) { this.caT -= dt; P.ca = this.caA * Math.min(1, this.caT * 3); } else { P.ca = 0; this.caA = 0; }
+    // zoom
+    let zoom = 1, fx = 0.5, fy = 0.5;
+    if (this.zoomTr) {
+      const z = this.trackV(this.zoomTr, dt);
+      zoom = this.zoomTr.from === this.zoomTr.to ? 1 : 1 + (z - 1);
+      const sx = this.cam.sx(this.zoomTr.x), sy = this.cam.sy(this.zoomTr.z, 0.8);
+      const w = Math.min(1, Math.max(0, (zoom - 1) / Math.max(0.001, this.zoomTr.to - 1)));
+      fx = 0.5 + (sx / this.r.iw - 0.5) * w * 1.0;
+      fy = 0.5 + ((1 - sy / this.r.ih) - 0.5) * w * 1.0;
+      if (this.zoomTr.t > this.zoomTr.inD + this.zoomTr.hold + this.zoomTr.outD) this.zoomTr = null;
+    }
+    this.zoomNow = zoom;
+    this.focusNow = [fx, fy];
+    P.zoom = zoom;
+    P.focus = [fx, fy];
+    // ambient dims / tints
+    const pal = this.map.palette;
+    const dark = this.trackV(this.darkTr, dt);
+    const ds = this.trackV(this.desatTr, dt);
+    const ti = this.trackV(this.tintTr, dt);
+    const sk = this.trackV(this.skyTr, dt);
+    const amb = pal.amb.map((v) => v * (1 - dark)) as [number, number, number];
+    P.amb = amb;
+    P.desat = ds;
+    const tc = this.tintTr?.col ?? [1, 1, 1];
+    P.tint = [1 + (tc[0] - 1) * ti, 1 + (tc[1] - 1) * ti, 1 + (tc[2] - 1) * ti];
+    const sTr = this.skyTr;
+    const mix3 = (a: number[], b2: number[], t: number) => a.map((v, i) => v + (b2[i] - v) * t) as [number, number, number];
+    P.skyTop = sTr ? mix3(pal.skyTop, sTr.top, sk) : pal.skyTop;
+    P.skyBot = sTr ? mix3(pal.skyBot, sTr.bot, sk) : pal.skyBot;
+    P.cloud = sTr ? mix3(pal.cloud, sTr.cloud, sk) : pal.cloud;
+    P.skyDark = (pal.skyDark ?? 0) + (sTr ? sTr.dark * sk : 0);
+    // letterbox
+    this.letter += (this.letterTo - this.letter) * Math.min(1, dt * 6);
+    P.letter = this.letter;
+    // speed lines
+    if (this.speedT > 0) {
+      this.speedT -= dt;
+      P.speedLines = this.speedA * Math.min(1, this.speedT * 3);
+      const sx = this.cam.sx(this.speedX) / this.r.iw, sy = 1 - this.cam.sy(this.speedZ, 1) / this.r.ih;
+      P.speedCenter = [sx, sy];
+    } else P.speedLines = 0;
+    // shocks
+    for (const s of this.shocks) s.t += dt;
+    this.shocks = this.shocks.filter((s) => s.t < s.d);
+    P.shocks = this.shocks.map((s) => ({ x: this.cam.sx(s.x), y: this.cam.sy(s.z), r: s.v * s.t + 4, s: s.s * (1 - s.t / s.d) }));
+  }
+
+  // ------------------------------------------------------------------ units
+  private battleUnits(): VUnit[] {
+    const b = this.battle!;
+    const T = this.simT();
+    const out: VUnit[] = [];
+    for (const u of b.units) {
+      const st = this.state(u.uid);
+      if (!u.alive && st.deathT >= 0 && this.time - st.deathT > 2.2) continue;
+      if (!u.alive && st.deathT < 0) st.deathT = this.time;
+      const v = this.unitVisual(u);
+      let anim = 'idle', animT = (this.time * 1.1 + st.idlePh) % 1;
+      const frozen = u.has('freeze') || u.has('timestop');
+      if (!u.alive) {
+        anim = 'death';
+        animT = Math.min(0.999, (this.time - st.deathT) / 0.9);
+      } else if (u.action) {
+        const a = u.action;
+        anim = a.slot === 'attack' ? 'attack' : a.slot === 'cast' ? 'cast' : 'special';
+        animT = Math.max(0, Math.min(0.999, (T - a.start) / Math.max(1, a.end - a.start)));
+      } else if (u.motion && T < u.motion.end && u.motion.kind === 'walk') {
+        anim = 'run';
+        animT = (this.time * 1.6 + st.idlePh) % 1;
+      } else if (u.has('knockup') || (this.time - st.hitT < 0.22 && !u.has('stun'))) {
+        anim = 'hit';
+        animT = u.has('knockup') ? 0.5 : Math.min(0.999, (this.time - st.hitT) / 0.22);
+      } else if (this.battleDone && b.winner === u.team) {
+        anim = 'victory';
+        animT = (this.time * 0.9 + st.idlePh) % 1;
+      }
+      if (frozen && st.lastFrame) anim = '__hold';
+      const flash = Math.max(0, 1 - (this.time - st.hitT) / 0.09) * 0.75;
+      let tint: [number, number, number] = [1, 1, 1];
+      if (u.has('freeze')) tint = [0.62, 0.86, 1.35];
+      else if (u.has('chill')) tint = [0.85, 0.95, 1.12];
+      if (u.has('timestop')) tint = [0.7, 0.7, 0.78];
+      let alpha = 1;
+      if (!u.alive) alpha = Math.max(0, 1 - Math.max(0, this.time - st.deathT - 1.3) / 0.8);
+      if (u.has('untargetable')) alpha = Math.min(alpha, 0.55);
+      out.push({
+        key: u.uid, hero: u.hero, star: u.star, team: u.team, x: v.x, z: v.z, y: v.y, fx: u.fx, fz: u.fz, anim, animT, flash, tint, alpha,
+        bars: u.alive, hp: u.hp, maxHp: u.maxHp, shield: u.shield, mana: u.mana, maxMana: u.stat('mana'), special: u.special, specialReady: u.specialUsed < u.specialMax,
+        dead: !u.alive, frozen, augs: u.augments.length,
+      });
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------------ input helpers
+  /** screen (css px) -> internal px */
+  toInternal(cx: number, cy: number) {
+    const rect = this.r.canvas.getBoundingClientRect();
+    const ix = ((cx - rect.left) / rect.width) * this.r.iw;
+    const iy = ((cy - rect.top) / rect.height) * this.r.ih;
+    return { ix, iy };
+  }
+  /** what's under a screen point: board cell (player half), bench slot, or nothing */
+  pick(cx: number, cy: number): { board?: { col: number; row: number }; bench?: number; wx: number; wz: number } {
+    const { ix, iy } = this.toInternal(cx, cy);
+    const wx = this.cam.wx(ix), wz = this.cam.wz(iy);
+    if (Math.abs(wz - BENCH_Z) < 0.6) {
+      const i = Math.round(wx / 0.98 + (BENCH - 1) / 2);
+      if (i >= 0 && i < BENCH && Math.abs(benchX(i) - wx) < 0.55) return { bench: i, wx, wz };
+    }
+    const c = nearestCell(wx, wz);
+    const d = Math.hypot(hexX(c.col, c.row) - wx, hexZ(c.row) - wz);
+    if (d < HEX_W * 0.62) return { board: c, wx, wz };
+    return { wx, wz };
+  }
+  /** unit (plan or bench) under a screen point, using sprite bounds */
+  unitAt(cx: number, cy: number, list: VUnit[]): VUnit | null {
+    const { ix, iy } = this.toInternal(cx, cy);
+    let best: VUnit | null = null, bd = 1e9;
+    for (const u of list) {
+      const sx = this.cam.sx(u.x), sy = this.cam.sy(u.z, u.y);
+      if (ix < sx - 14 || ix > sx + 14 || iy < sy - 44 || iy > sy + 6) continue;
+      const d = Math.abs(ix - sx) + Math.abs(iy - (sy - 18)) * 0.5 - u.z * 0.01;
+      if (d < bd) { bd = d; best = u; }
+    }
+    return best;
+  }
+  screenOf(x: number, z: number, y = 0) {
+    const ix = this.cam.sx(x), iy = this.cam.sy(z, y);
+    const rect = this.r.canvas.getBoundingClientRect();
+    return { x: rect.left + (ix / this.r.iw) * rect.width, y: rect.top + (iy / this.r.ih) * rect.height };
+  }
+
+  // ------------------------------------------------------------------ draw
+  private out: FxOut | null = null;
+
+  render(rawDt: number) {
+    const geo: DrawItem[] = [], fx: DrawItem[] = [], add: DrawItem[] = [], over: DrawItem[] = [];
+    const out: FxOut = { geo, fx, add, lights: [], cam: this.cam };
+    this.out = out;
+    this.r.time = this.time;
+    this.r.camX = this.cam.x * PPU;
+    this.r.camY = this.cam.z * PPU * GROUND;
+    this.map.draw(out, this.time, rawDt);
+    // board overlays (plan)
+    if (this.showGrid) this.drawGrid(geo);
+    const units = this.battle ? this.battleUnits() : this.planUnits;
+    const all = [...units, ...this.benchUnits];
+    for (const u of all) this.drawUnit(u, geo, over);
+    // hero idle flourishes
+    if (this.battle) {
+      const c = this.ctx();
+      for (const u of this.battle.units) if (u.alive) HERO_FX[u.hero]?.idle?.(c, u.uid, rawDt, out);
+      commonFx.statusDraw(c, out, this.battle, (uid) => this.posOf(uid));
+    }
+    this.vfx.draw(out);
+    if (this.cine?.c.draw) this.cine.c.draw(this.ctx(), this.cine.t, out);
+    this.drawNumbers(over);
+    // sort: geometry by depth handled by depth buffer + painter order for equal depths
+    this.r.lights = out.lights.slice(0, 48);
+    this.r.render(geo, fx, add, over);
+  }
+
+  private drawGrid(geo: DrawItem[]) {
+    for (let r = 4; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const sx = Math.round(this.cam.sx(hexX(c, r))), sy = Math.round(this.cam.sy(hexZ(r)));
+      const hl = this.highlight && this.highlight.col === c && this.highlight.row === r;
+      const w = 30, h = Math.round(30 * GROUND);
+      geo.push({ i: { x: sx - w / 2, y: sy - h / 2, w, h, kind: Kind.Ring, p1: hl ? 2 : 1, col: hl ? (this.highlight!.ok ? [0.5, 1, 0.7, 1] : [1, 0.4, 0.4, 1]) : [0.85, 0.95, 1, 0.55], col2: hl ? [0.3, 0.8, 0.5, 1] : [0.6, 0.75, 0.9, 1], e0: hl ? 0.8 : 0.25, depth: 0.975 } });
+    }
+    for (let i = 0; i < BENCH; i++) {
+      const sx = Math.round(this.cam.sx(benchX(i))), sy = Math.round(this.cam.sy(BENCH_Z));
+      const hl = this.benchHighlight === i;
+      geo.push({ i: { x: sx - 13, y: sy - 8, w: 26, h: 16, kind: Kind.Ring, p1: hl ? 2 : 1, col: hl ? [0.5, 1, 0.7, 1] : [0.9, 0.85, 0.7, 0.6], col2: [0.6, 0.55, 0.45, 1], e0: hl ? 0.8 : 0.2, depth: 0.975 } });
+    }
+  }
+
+  private drawUnit(u: VUnit, geo: DrawItem[], over: DrawItem[]) {
+    if (!hasSheet(u.hero)) return;
+    const sh = sheet(u.hero);
+    const st = this.state(u.key);
+    const { d, flip } = dirFor(u.fx, u.fz);
+    let fr: FrameRect;
+    let pts: Record<string, [number, number]> | null = null;
+    if (u.anim === '__hold' && st.lastFrame) {
+      fr = st.lastFrame;
+      pts = st.lastPts;
+    } else {
+      const anim = sh.meta.anims[u.anim] ? u.anim : 'idle';
+      fr = frameOf(sh.meta, anim, d, u.animT);
+      const a = sh.meta.anims[anim];
+      const n = a.frames;
+      const f = a.loop ? Math.floor((((u.animT % 1) + 1) % 1) * n) % n : Math.min(n - 1, Math.floor(u.animT * n));
+      pts = a.pts?.[d]?.[f] ?? null;
+      st.lastFrame = fr;
+      st.lastPts = pts;
+      st.lastFlip = flip;
+    }
+    const sx = Math.round(this.cam.sx(u.x)), sy = Math.round(this.cam.sy(u.z, u.y));
+    const gy = Math.round(this.cam.sy(u.z, 0));
+    const depth = this.cam.depth(u.z);
+    // blob shadow + team ring (ground)
+    if (u.alpha > 0.05) {
+      const sw = u.hero === 'oakheart' ? 30 : 22;
+      const shrink = Math.max(0.5, 1 - u.y * 0.25);
+      geo.push({ i: { x: sx - Math.round((sw * shrink) / 2), y: gy - 4, w: Math.round(sw * shrink), h: 8, kind: Kind.Disc, col: [0.06, 0.05, 0.12, u.dead ? u.alpha * 0.5 : 0.62], depth: 0.97 } });
+      if (u.bars && this.battle) {
+        const tc = TEAM_COL[u.team];
+        geo.push({ i: { x: sx - 12, y: gy - 5, w: 24, h: 10, kind: Kind.Ring, p1: 1, col: [tc[0], tc[1], tc[2], 0.7], col2: [tc[0] * 0.6, tc[1] * 0.6, tc[2] * 0.6, 1], e0: 0.35, depth: 0.968 } });
+      }
+    }
+    const ox = flip ? -(fr[2] + fr[4]) : fr[4];
+    const flash = u.flash;
+    geo.push({
+      tex: sh.color, ntex: sh.nrm,
+      i: {
+        x: sx + ox, y: sy + fr[5], w: fr[2], h: fr[3], u: fr[0], v: fr[1], uw: fr[2], vh: fr[3], flip,
+        col: [u.tint[0], u.tint[1], u.tint[2], u.alpha], col2: [1, 1, 1, flash], depth, e0: u.lifted ? 0.2 : 0,
+      },
+    });
+    if (u.lifted) return;
+    // overlay bars
+    if (u.bars && this.battle) this.drawBars(u, sx, sy + Math.min(-34, fr[5] + 2), over);
+    else if (!this.battle && u.star > 1) this.drawStars(u, sx, sy + Math.min(-34, fr[5] + 2), over);
+  }
+
+  /** internal px -> screen px (follows zoom + shake) */
+  private toScreen(ix: number, iy: number): [number, number] {
+    const P = this.r.post;
+    const u = ix / this.r.iw - P.shake[0] / this.r.iw, v = 1 - iy / this.r.ih + P.shake[1] / this.r.ih;
+    const su = (u - P.focus[0]) * P.zoom + P.focus[0];
+    const sv = (v - P.focus[1]) * P.zoom + P.focus[1];
+    return [su * this.r.sw, (1 - sv) * this.r.sh];
+  }
+
+  private rect(over: DrawItem[], x: number, y: number, w: number, h: number, col: RGBA) {
+    const s = this.r.scale * this.zoomNow;
+    over.push({ i: { x: Math.round(x), y: Math.round(y), w: Math.max(1, Math.round(w * s)), h: Math.max(1, Math.round(h * s)), kind: Kind.Square, col } });
+  }
+
+  private drawBars(u: VUnit, sx: number, sy: number, over: DrawItem[]) {
+    const s = this.r.scale * this.zoomNow;
+    const W = 20;
+    const [X, Y] = this.toScreen(sx - W / 2, sy - 6);
+    const a = u.alpha;
+    const px = (n: number) => n * s;
+    // frame
+    this.rect(over, X - px(1), Y - px(1), W + 2, 5, [0.05, 0.04, 0.09, 0.9 * a]);
+    const hpF = Math.max(0, Math.min(1, u.hp / u.maxHp));
+    const tot = u.maxHp + u.shield;
+    const hpW = Math.round((W * u.hp) / Math.max(u.maxHp, tot));
+    const shW = Math.round((W * u.shield) / Math.max(u.maxHp, tot));
+    const hc: RGBA = u.team === 0 ? (hpF > 0.35 ? [0.35, 0.92, 0.45, a] : [0.98, 0.78, 0.25, a]) : [0.98, 0.3, 0.32, a];
+    this.rect(over, X, Y, W, 2, [0.16, 0.1, 0.16, a]);
+    this.rect(over, X, Y, hpW, 2, hc);
+    this.rect(over, X, Y, hpW, 1, [Math.min(1, hc[0] + 0.25), Math.min(1, hc[1] + 0.2), Math.min(1, hc[2] + 0.2), a]);
+    if (shW > 0) this.rect(over, X + px(hpW), Y, Math.min(shW, W - hpW + 0.0), 2, [0.95, 0.95, 1, a]);
+    // tick marks every 300 hp
+    for (let h = 300; h < u.maxHp; h += 300) {
+      const tx = Math.round((W * h) / Math.max(u.maxHp, tot));
+      this.rect(over, X + px(tx), Y, 1, 1, [0.05, 0.04, 0.09, 0.6 * a]);
+    }
+    // mana
+    const mF = Math.max(0, Math.min(1, u.mana / Math.max(1, u.maxMana)));
+    this.rect(over, X, Y + px(2), W, 1, [0.1, 0.1, 0.22, a]);
+    this.rect(over, X, Y + px(2), Math.round(W * mF), 1, mF >= 1 ? [0.75, 0.95, 1, a] : [0.35, 0.6, 1, a]);
+    // special gauge (gold sliver)
+    if (u.specialReady) {
+      const sF = Math.max(0, Math.min(1, u.special / 100));
+      this.rect(over, X, Y + px(3), Math.round(W * sF), 1, sF >= 1 ? [1, 1, 0.7, a] : [1, 0.72, 0.2, a]);
+    }
+    // star pips
+    for (let i = 0; i < u.star; i++) this.rect(over, X - px(1) + px(i * 3), Y - px(3), 2, 2, u.star === 3 ? [0.6, 1, 1, a] : [1, 0.85, 0.3, a]);
+    if (u.augs > 0) this.rect(over, X + px(W - 1), Y - px(3), 2, 2, [1, 0.5, 0.95, a]);
+  }
+
+  private drawStars(u: VUnit, sx: number, sy: number, over: DrawItem[]) {
+    const s = this.r.scale * this.zoomNow;
+    const [X, Y] = this.toScreen(sx - u.star * 1.5, sy - 2);
+    for (let i = 0; i < u.star; i++) {
+      this.rect(over, X + i * 3 * s - s, Y - s, 4, 4, [0.05, 0.04, 0.09, 0.9]);
+      this.rect(over, X + i * 3 * s, Y, 2, 2, u.star === 3 ? [0.6, 1, 1, 1] : [1, 0.85, 0.3, 1]);
+    }
+  }
+
+  private drawNumbers(over: DrawItem[]) {
+    const f = this.font;
+    for (const n of this.nums) {
+      const k = n.t / n.life;
+      const rise = E.out(Math.min(1, k * 1.6)) * 0.9;
+      const ix = this.cam.sx(n.x + n.vx * k), iy = this.cam.sy(n.z, n.y + rise);
+      const pop = n.big ? (k < 0.12 ? 1 + (1 - k / 0.12) * 1.2 : 1) : 1;
+      const s = Math.max(1, Math.round(this.r.scale * this.zoomNow * (n.big ? 1.5 : 1) * pop * 0.75)) ;
+      const w = f.width(n.text) * s;
+      const [X, Y] = this.toScreen(ix, iy);
+      const a = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1;
+      let x = Math.round(X - w / 2);
+      for (const ch of n.text) {
+        const rc = f.rect(ch);
+        if (rc) over.push({ tex: f.tex, i: { x, y: Math.round(Y), w: rc[2] * s, h: rc[3] * s, u: rc[0], v: rc[1], uw: rc[2], vh: rc[3], col: [n.col[0], n.col[1], n.col[2], a] } });
+        x += (rc ? rc[2] - 2 : 5) * s;
+      }
+    }
+  }
+}
