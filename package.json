@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "bake": "tsx tools/bake/main.ts",
+    "bake": "tsx tools/bake/main.ts && python3 tools/webp.py",
     "test": "tsx tests/run.ts"
   },
   "devDependencies": {

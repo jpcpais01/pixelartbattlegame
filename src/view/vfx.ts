@@ -138,7 +138,7 @@ export class Particles {
       this.grav[j] = o.gravity ?? 0; this.drag[j] = o.drag ?? 0;
       this.kind[j] = kinds[o.kind ?? 'square'];
       this.add[j] = o.additive === false ? 0 : 1;
-      this.inten[j] = o.inten ?? 1.6;
+      this.inten[j] = o.inten ?? (o.additive === false ? 0.85 : 1.6);
       this.cols[j] = o.colors;
       this.rot[j] = rand() * Math.PI * 2;
     }
@@ -317,7 +317,7 @@ export class Vfx {
         tex: s.tex,
         i: {
           x: Math.round(sx - w / 2), y: Math.round(sy - h / 2), w: Math.round(w), h: Math.round(h),
-          kind: s.kind, col: [col[0], col[1], col[2], alpha], col2: [col2[0], col2[1], col2[2], 1],
+          kind: s.kind, col: [col[0], col[1], col[2], alpha], col2: [col2[0], col2[1], col2[2], s.tex && !s.col2 ? 0 : 1],
           rot: ev(s.rot ?? 0, k), inten: ev(s.inten ?? 1.5, k), p1: ev(s.p1 ?? 0, k), p2: ev(s.p2 ?? 0, k), p3: ev(s.p3 ?? 0, k),
           e0: layer === 'ground' ? ev(s.inten ?? 0, k) * 0.6 : ev(s.e0 ?? 0, k), e3: ev(s.e3 ?? 0, k),
           depth: layer === 'ground' ? 0.97 - (s.depthBias ?? 0) * 0.001 : cam.depth(z, 40 + (s.depthBias ?? 0)),

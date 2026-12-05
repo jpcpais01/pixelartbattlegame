@@ -91,7 +91,7 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
   const [ground, props] = await Promise.all([sheet(r, 'ground'), sheet(r, 'props')]);
   const G = META.ground;
   // the map owns the mood: soft bloom that leaves clouds alone and lets aether glow
-  r.post.bloomThr = 0.95;
+  r.post.bloomThr = 1.05;
 
   const motes: Mote[] = [];
   let spawnAcc = 0;

@@ -67,6 +67,8 @@ interface Num {
   life: number;
   big: boolean;
   vx: number;
+  heal?: number;
+  amt?: number;
 }
 
 interface Track {
@@ -173,11 +175,24 @@ export class Stage {
     // sy(z) = (z - cam.z)*PPU*GROUND + ih/2 => choose cam.z so sy(midZ) = midY
     this.camBaseZ = midZ - (midY - r.ih / 2) / (PPU * GROUND);
     this.cam.z = this.camBaseZ;
-    this.cam.x = 0;
+    this.cam.x = 0.275; // board centre (odd rows are shifted right)
   }
 
   // ------------------------------------------------------------------ battle
+  /** drop any running cinematic cleanly and put the camera back */
+  private resetCinema() {
+    if (this.cine && this.battle) { try { this.cine.c.end?.(this.ctx()); } catch (err) { console.warn(err); } }
+    this.cine = null;
+    this.cineQueue = [];
+    this.letterTo = 0;
+    this.zoomTr = null;
+    this.darkTr = this.desatTr = this.tintTr = this.skyTr = null;
+    this.layout();
+  }
+
   startBattle(b: Battle) {
+    this.resetCinema();
+    this.healAcc.clear();
     this.battle = b;
     this.evIdx = 0;
     this.acc = 0;
@@ -195,6 +210,7 @@ export class Stage {
   }
 
   endBattle() {
+    this.resetCinema();
     this.battle = null;
     this.vfx.clear();
     this.projs.clear();
@@ -437,7 +453,7 @@ export class Stage {
         break;
       }
       case 'heal':
-        if (e.amount >= 8) this.number(e.u, '+' + e.amount, [0.45, 1, 0.5], false);
+        this.healNumber(e.u, e.amount);
         commonFx.heal(c, e.u, e.amount);
         break;
       case 'shield':
@@ -466,6 +482,11 @@ export class Stage {
           const f = L.fx?.[e.name];
           if (f) { f(c, e); return; }
         }
+        // chained hero fx are emitted from the previous target (e.g. arcs, ricochets): route by name
+        for (const H of Object.values(HERO_FX)) {
+          const f = H.fx?.[e.name];
+          if (f) { f(c, e); return; }
+        }
         commonFx.named(c, e);
         break;
       }
@@ -488,6 +509,23 @@ export class Stage {
     if (!s) { s = { hitT: -9, deathT: -1, lastFrame: null, lastPts: null, lastFlip: false, idlePh: (uid * 0.37) % 1 }; this.us.set(uid, s); }
     return s;
   }
+
+  /** heals tick often: merge into one rising number per unit instead of a stack of tiny ones */
+  private healNumber(uid: number, amount: number) {
+    const live = this.nums.find((n) => n.heal === uid && n.t < 0.45);
+    if (live) {
+      live.amt = (live.amt ?? 0) + amount;
+      live.text = '+' + live.amt;
+      return;
+    }
+    const pend = (this.healAcc.get(uid) ?? 0) + amount;
+    if (pend < 25) { this.healAcc.set(uid, pend); return; }
+    this.healAcc.delete(uid);
+    this.number(uid, '+' + pend, [0.45, 1, 0.5], false);
+    const n = this.nums[this.nums.length - 1];
+    if (n) { n.heal = uid; n.amt = pend; }
+  }
+  private healAcc = new Map<number, number>();
 
   private number(uid: number, text: string, col: C3, big: boolean) {
     const p = this.posOf(uid);
@@ -618,7 +656,7 @@ export class Stage {
       if (frozen && st.lastFrame) anim = '__hold';
       const flash = Math.max(0, 1 - (this.time - st.hitT) / 0.09) * 0.75;
       let tint: [number, number, number] = [1, 1, 1];
-      if (u.has('freeze')) tint = [0.62, 0.86, 1.35];
+      if (u.has('freeze')) tint = [0.72, 0.9, 1.08];
       else if (u.has('chill')) tint = [0.85, 0.95, 1.12];
       if (u.has('timestop')) tint = [0.7, 0.7, 0.78];
       let alpha = 1;

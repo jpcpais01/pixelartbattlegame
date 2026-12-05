@@ -99,7 +99,7 @@ vec4 shape(int kind, vec2 L, vec2 size, vec4 col, vec4 col2, vec4 P, vec4 E){
     return vec4(fxRamp(b, col.rgb, col2.rgb), b);
   }
   if (kind == 4) { // slash crescent; L.x forward. P.y progress 0..1, P.z arc span (rad), E.x thickness
-    float ang = atan(L.y, L.x);
+    float ang = atan(L.y, L.x + 1e-5);
     float span = P.z;
     float a0 = -span * 0.5;
     float head = a0 + span * clamp(P.y * 1.25, 0.0, 1.0);
@@ -150,7 +150,7 @@ vec4 shape(int kind, vec2 L, vec2 size, vec4 col, vec4 col2, vec4 P, vec4 E){
   }
   if (kind == 8) { // rune circle, P.y rotation speed, P.z thickness px
     float t = max(P.z, 2.0) / hp;
-    float ang = atan(L.y, L.x) + uTime * P.y;
+    float ang = atan(L.y, L.x + 1e-5) + uTime * P.y;
     if (r > 1.0) return vec4(0);
     bool outer = r > 1.0 - t * 0.35;
     bool band1 = r > 1.0 - t && r < 1.0 - t * 0.65;
@@ -173,7 +173,7 @@ vec4 shape(int kind, vec2 L, vec2 size, vec4 col, vec4 col2, vec4 P, vec4 E){
   }
   if (kind == 9) { // vortex: P.y arms, P.z twist
     if (r > 1.0) return vec4(0);
-    float ang = atan(L.y, L.x);
+    float ang = atan(L.y, L.x + 1e-5);
     float v = fract(ang / 6.28318 * P.y + r * P.z - uTime * 1.5);
     float m = smoothstep(0.0, 0.5, v) * (1.0 - smoothstep(0.5, 1.0, v));
     float b = band(m * (1.0 - r * 0.8), 4.0);
@@ -192,7 +192,7 @@ vec4 shape(int kind, vec2 L, vec2 size, vec4 col, vec4 col2, vec4 P, vec4 E){
     return vec4(col.rgb, 1.0);
   }
   if (kind == 12) { // fan / cone wedge along +x, P.y half angle, P.z progress (outer radius)
-    float ang = abs(atan(L.y, L.x));
+    float ang = abs(atan(L.y, L.x + 1e-5));
     if (ang > P.y || r > P.z || r < P.z - 0.45) return vec4(0);
     float v = (r - (P.z - 0.45)) / 0.45 * (1.0 - ang / P.y * 0.6);
     float b = band(clamp(v, 0.0, 1.0), 4.0);
@@ -200,7 +200,7 @@ vec4 shape(int kind, vec2 L, vec2 size, vec4 col, vec4 col2, vec4 P, vec4 E){
     return vec4(fxRamp(b, col.rgb, col2.rgb), b);
   }
   if (kind == 13) { // noisy shock ring, P.y thickness (0..1), P.z fade
-    float ang = atan(L.y, L.x);
+    float ang = atan(L.y, L.x + 1e-5);
     float n = vn(vec2(ang * 4.0 + E.w, uTime * 2.0)) * 0.12;
     float t = P.y;
     float d = abs(r - (1.0 - t * 0.5) + n);
@@ -219,7 +219,7 @@ vec4 shape(int kind, vec2 L, vec2 size, vec4 col, vec4 col2, vec4 P, vec4 E){
     return vec4(v > 0.45 ? col.rgb : col2.rgb, 1.0);
   }
   if (kind == 15) { // ground crack: radial jagged lines, P.y count, P.z glow
-    float ang = atan(L.y, L.x);
+    float ang = atan(L.y, L.x + 1e-5);
     float cnt = max(P.y, 5.0);
     float sector = floor((ang + 3.14159) / 6.28318 * cnt);
     float ca = (sector + 0.5) / cnt * 6.28318 - 3.14159 + (h21(vec2(sector, E.w)) - 0.5) * 0.5;
@@ -304,7 +304,7 @@ out vec4 o;
 ${SHAPES}
 void main(){
   int kind = int(vP.x + 0.5);
-  float inten = vQ.w > 0.0 ? vQ.w : 1.0;
+  float inten = max(vQ.w, 0.0);
   if (kind == 0) {
     vec4 c = texture(uColor, vUV);
     if (c.a < 0.5) discard;

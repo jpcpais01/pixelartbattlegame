@@ -308,7 +308,7 @@ function statusDraw(c: FxCtx, out: FxOut, battle: Battle, posFn: (uid: number) =
         const a = (i / 5) * Math.PI * 2 + u.uid;
         put(out, 'fx', Kind.Square, p.x + Math.cos(a) * 0.32, p.z + Math.sin(a) * 0.2 + 0.05, p.y + 0.25 + (i % 2) * 0.35, 4, 12 + (i % 3) * 4, ICE, ICE2, { rot: 0.3 * Math.cos(a), bias: Math.sin(a) > 0 ? 6 : -6 });
       }
-      put(out, 'add', Kind.Glow, p.x, p.z, p.y + 0.8, 40, 56, ICE, ICE2, { p1: 2.2, inten: 0.8 });
+      put(out, 'add', Kind.Glow, p.x, p.z, p.y + 0.8, 30, 42, ICE, ICE2, { p1: 2.6, inten: 0.45 });
     }
     if (u.has('chill') || u.has('slow')) {
       const k = (T * 0.8 + u.uid * 0.3) % 1;
@@ -354,7 +354,7 @@ export const commonFx = {
     if (!p) return;
     const col = TEAM[team];
     const d = 0.05 + ((uid * 0.137) % 1) * 0.35;
-    c.vfx.shape({ kind: Kind.Beam, x: p.x, z: p.z + 0.01, y: 2.4, w: 100, h: E.lerp(14, 0, E.in), rot: Math.PI / 2, col: mixc(col, WHITE, 0.5), col2: col, p2: 0.4, life: 0.4, delay: d, inten: 1.8 });
+    c.vfx.shape({ kind: Kind.Beam, x: p.x, z: p.z + 0.01, y: 2.4, w: 100, h: E.lerp(14, 0, E.in), rot: Math.PI / 2, col: mixc(col, WHITE, 0.3), col2: col, p2: 0.4, life: 0.4, delay: d, inten: 1.0 });
     ring(c, p.x, p.z, mixc(col, WHITE, 0.4), col, 50, 0.45, { delay: d + 0.05 });
     c.vfx.burst({ x: p.x, z: p.z, y: 0.1, n: 8, speed: [0.2, 1], up: [0.8, 2], life: [0.3, 0.6], size: [1, 2], colors: [WHITE, col], kind: 'square', radius: 0.3, delay: d + 0.05 });
   },
@@ -404,7 +404,7 @@ export const commonFx = {
     const wind = Math.max(0.25, (e.impact - e.t) * DT);
     c.dir.zoom(1.14, p.x, p.z, Math.min(0.25, wind * 0.5), wind * 0.6, 0.45);
     c.dir.darken(0.35, 0.15, wind, 0.4);
-    c.vfx.shape({ kind: Kind.Beam, follow: e.u, x: 0, z: 0.01, y: 2.2, w: 90, h: E.lerp(4, 20, E.out), rot: Math.PI / 2, col: mixc(a, WHITE, 0.4), col2: b, p2: 0.6, alpha: E.fadeOut(0.5), life: wind + 0.15, inten: 1.6 });
+    c.vfx.shape({ kind: Kind.Beam, follow: e.u, x: 0, z: 0.01, y: 2.2, w: 90, h: E.lerp(4, 12, E.out), rot: Math.PI / 2, col: mixc(a, WHITE, 0.2), col2: b, p2: 0.6, alpha: E.fadeOut(0.5), life: wind + 0.15, inten: 0.9 });
     c.vfx.shape({ kind: Kind.Sparkle, follow: e.u, x: 0, z: 0.02, y: 1.4, w: E.lerp(4, 30, E.outBack), col: WHITE, col2: a, alpha: E.fadeOut(0.6), life: 0.35, inten: 2.5 });
   },
 
