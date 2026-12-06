@@ -920,7 +920,16 @@ export class Battle {
         let focus = 0;
         for (const a of this.units) if (a.alive && a.team === u.team && a.melee && a.target === e.uid) focus++;
         sc -= Math.min(2, focus) * 0.35;
-      } else if (onBack && d < 3.4) sc -= role === 'tank' ? 1.8 : 0.9; // peel for the backline
+      } else {
+        if (onBack && d < 3.4) sc -= role === 'tank' ? 1.8 : 0.9; // peel for the backline
+        // a target already ringed by three of our melee is full: look for open work nearby instead of queueing
+        // behind them (big armies otherwise ball up around the first contact)
+        if (e !== cur) {
+          let ring = 0;
+          for (const a of this.units) if (a !== u && a.alive && a.team === u.team && a.melee && a.target === e.uid) ring++;
+          if (ring >= 3) sc += (ring - 2) * 0.9;
+        }
+      }
       if (e === cur) sc -= 1.2;
       sc += (e.uid % 97) * 1e-4;
       if (sc < bs) { bs = sc; best = e; }
