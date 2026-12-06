@@ -244,8 +244,8 @@ class App {
     this.stage.planUnits = [];
     this.stage.benchUnits = [];
     this.stage.startBattle(this.demo);
-    // the title screen's demo fights drift through the island's moods: day, golden hour, dusk, night, storm
-    this.stage.setTimeOfDay([1, 3, 4, 5, 9][this.demoN++ % 5]);
+    // the title screen's demo fights drift through the island's moods: day, golden hour, dusk, night, storm, snow
+    this.stage.setTimeOfDay([1, 3, 4, 5, 9, 12][this.demoN++ % 6]);
   }
 
   // ------------------------------------------------------------------ run
