@@ -63,7 +63,7 @@ interface UState {
   dieDx?: number;
   dieDz?: number;
   /** when the unit began its victory cheer */
-  vicT?: number; breathPh?: number;
+  vicT?: number;
   /** HP bar: lagging damage trail, its hold start, last seen hp and draw time */
   trail?: number;
   trailHold?: number;
@@ -1039,15 +1039,6 @@ export class Stage {
         }
       }
       if (anim !== 'victory') st.vicT = undefined;
-      // cold rounds: every couple of seconds a hero's breath fogs in front of their face (runners and fighters puff faster)
-      if (mapEnv.snow > 0.5 && u.alive && !u.mem.flying) {
-        const per = anim === 'idle' ? 2.6 : 1.5, ph = ((this.time + u.uid * 0.77) % per + per) % per;
-        if (ph < (st.breathPh ?? 0)) {
-          const h = this.pointOf(u.uid, 'head');
-          if (h) this.vfx.burst({ x: h.x + u.fx * 0.14, z: h.z + 0.02, y: h.y - 0.05, n: 2, speed: [0.05, 0.18], up: [0.04, 0.14], life: [0.5, 0.85], size: [2, 3], colors: [[0.95, 0.97, 1], [0.84, 0.89, 0.96]], kind: 'smoke', drag: 3, additive: false, radius: 0.04 });
-        }
-        st.breathPh = ph;
-      }
       st.runAt = T;
       if ((frozen || this.time < (st.holdT ?? 0)) && st.lastFrame && u.alive) anim = '__hold';
       const flash = Math.max(0, 1 - (this.time - st.hitT) / 0.08) * (st.hitK ?? 0.4);
