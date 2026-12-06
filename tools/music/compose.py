@@ -540,11 +540,10 @@ def battle():
              ('G5', 1), ('F5', 1), ('D5', 1), ('F5', 1),
              ('E5', 4)]
     lead3 = lead1[:22] + [('G5', 2), ('Bb5', 2), ('A5', 2), ('E5', 1), ('C#5', 1)]
-    notes(tr, 'lead', 8, lead1, brass, 0.0, 1.0, octave=-1)
-    notes(tr, 'lead', 16, lead2, brass, 0.0, 1.0, octave=-1)
-    notes(tr, 'lead', 24, lead3, brass, 0.0, 1.0, octave=-1)
-    # doubling an octave up, softer, in the last section for lift
-    notes(tr, 'lead', 24, lead3, brass, 0.15, 0.4, octave=0)
+    # the lead sits above the ostinato (trumpet range) with a softer horn an octave below for body
+    for bar, ph in ((8, lead1), (16, lead2), (24, lead3)):
+        notes(tr, 'lead', bar, ph, brass, 0.05, 0.85, octave=0)
+        notes(tr, 'lead', bar, ph, brass, -0.15, 0.4, octave=-1)
     return finish(tr, {'choir': 0.6, 'str': 0.25, 'lead': 0.35, 'drums': 0.12, 'taiko': 0.3, 'bass': 0.0}, -18, 'battle',
                   {'drums': -4.5, 'str': 7, 'choir': 5, 'bass': 3.5, 'lead': 1.5, 'taiko': 1})
 
