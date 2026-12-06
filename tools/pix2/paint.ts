@@ -85,6 +85,7 @@ export interface Layer extends LayerOpts {
   cny: Float32Array;
   x0: number; y0: number; x1: number; y1: number;
   order: number;
+  key: string;
 }
 
 /** screen light: from the upper left, a little toward the viewer */
@@ -95,15 +96,24 @@ export class Painter {
   /** global size factor applied to stroke widths and ellipse radii (positions are scaled by the view) */
   k = 1;
   private n = 0;
+  /** per-frame depth overrides by layer key (name#occurrence), set by the layering stabiliser (zfix.ts) */
+  zo?: Map<string, number>;
+  private seen = new Map<string, number>();
   constructor(public W: number, public H: number) {}
+
+  /** stable key of a layer within one frame: its name and how many layers of that name came before */
+  keyOf(name: string) { const k = this.seen.get(name) ?? 0; this.seen.set(name, k + 1); return k ? `${name}#${k}` : name; }
 
   layer(name: string, mat: Mat, z: number, o: LayerOpts = {}): Layer {
     const N = this.W * this.H;
+    const key = this.keyOf(name);
+    const oz = this.zo?.get(key);
+    if (oz !== undefined) z = oz;
     const L: Layer = {
       name, mat, z, form: o.form ?? mat.form ?? 'round', ...o,
       mask: new Uint8Array(N), fixed: new Int8Array(N).fill(-1), rgbI: new Int16Array(N).fill(-1), rgbs: [],
       cs: new Float32Array(N).fill(NaN), cnx: new Float32Array(N), cny: new Float32Array(N),
-      x0: 1e9, y0: 1e9, x1: -1, y1: -1, order: this.n++,
+      x0: 1e9, y0: 1e9, x1: -1, y1: -1, order: this.n++, key,
     };
     if (L.form === undefined) L.form = 'round';
     this.layers.push(L);

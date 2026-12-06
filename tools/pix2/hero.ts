@@ -95,9 +95,10 @@ export function frameT(spec: AnimSpec, f: number) {
 }
 
 /** draw one frame into a painter of size W x H with the feet at (ax, ay) */
-export function drawFrame(H: Hero2, an: string, f: number, d: number, strands: Record<string, Record<string, V3[][]>>, W = H.W, Hh = H.H, ax = H.ax, ay = H.ay) {
+export function drawFrame(H: Hero2, an: string, f: number, d: number, strands: Record<string, Record<string, V3[][]>>, W = H.W, Hh = H.H, ax = H.ax, ay = H.ay, zo?: Map<string, number>) {
   const spec = H.anims[an];
   const P = new Painter(W, Hh);
+  P.zo = zo;
   const vw0 = view(d, ax, ay);
   const k = H.scale ?? 1;
   P.k = k;

@@ -130,6 +130,8 @@ function draw(c: Ctx) {
   const lampBase = at(SF, 0, 9.6, 2.4);
   const LT = vs(lampBase, [0, 0, 0]);
   const lz = zOf(c, lampBase) + 0.5 + (back > -0.2 ? 0.4 : -0.2);
+  // whatever sits on the shell's crown is behind the head and hat whenever we see his front
+  const shrineZ = () => (back > 0.05 ? Math.max(lz, shz + 0.1) : Math.min(Math.max(lz, shz + 0.1), zOf(c, Fh.o) - 1.5));
   if (SKIN === 'lotus') {
     // lily pads overlapping across the shell, a lotus in bloom on the crown
     for (const [x, h, zz, r] of [[-6, 4, 4, 3.6], [5.5, 5, -3, 3.2], [-3, 7.5, -5, 2.8], [7, 2, 5, 3], [0, 3, 9, 3.2]] as [number, number, number, number][]) {
@@ -142,7 +144,7 @@ function draw(c: Ctx) {
       P.line(PD, q, pts[7], 2, true);
     }
     const q = c.pr(LT);
-    const LZ = Math.max(lz, shz + 0.1);
+    const LZ = shrineZ();
     const PT = c.L('petals', MX.petal, LZ, { form: 'round', sep: true });
     for (const [a, l, w] of [[-75, 6, 3.6], [75, 6, 3.6], [-35, 7.5, 3.8], [35, 7.5, 3.8], [0, 8.5, 4]] as [number, number, number][]) {
       const r = (a * Math.PI) / 180;
@@ -153,7 +155,7 @@ function draw(c: Ctx) {
   } else if (SKIN === 'pagoda') {
     // a three-tier pagoda: red posts, dark curved roofs with gilt tips, lit windows and little bells
     const q = c.pr(LT);
-    const LZ = Math.max(lz, shz + 0.1);
+    const LZ = shrineZ();
     const tiers = [{ w: 6.5, h: 6, rw: 11 }, { w: 5, h: 5, rw: 8.6 }, { w: 3.6, h: 4.2, rw: 6.4 }];
     let y = 0;
     const la = n(p, 'lamp');
@@ -184,12 +186,12 @@ function draw(c: Ctx) {
     for (const k of [1.5, 3, 4.5]) P.ellipse(GD, add2(q, { x: 0, y: -y - k + 0.5 }), 1.6 - k * 0.2, 0.7);
   } else {
     const q = c.pr(LT);
-    const ST = c.L('lantern', M.stone, Math.max(lz, shz + 0.1), { form: 'round', sep: true });
+    const ST = c.L('lantern', M.stone, shrineZ(), { form: 'round', sep: true });
     P.poly(ST, [add2(q, { x: -1.6, y: 0 }), add2(q, { x: 1.6, y: 0 }), add2(q, { x: 1.4, y: -3 }), add2(q, { x: -1.4, y: -3 })]);
     P.poly(ST, [add2(q, { x: -3, y: -3 }), add2(q, { x: 3, y: -3 }), add2(q, { x: 2.6, y: -7 }), add2(q, { x: -2.6, y: -7 })]);
     P.poly(ST, [add2(q, { x: -4.4, y: -7 }), add2(q, { x: 4.4, y: -7 }), add2(q, { x: 0.6, y: -10.4 }), add2(q, { x: -0.6, y: -10.4 })]);
     P.dot(ST, q.x, q.y - 11, 3);
-    const LM = c.L('lanternLight', M.light, Math.max(lz, shz + 0.1) + 0.01, { form: 'glow', noInk: true, noLine: true, noCast: true });
+    const LM = c.L('lanternLight', M.light, shrineZ() + 0.01, { form: 'glow', noInk: true, noLine: true, noCast: true });
     const la = n(p, 'lamp');
     P.ellipse(LM, add2(q, { x: 0, y: -5 }), 1.4 + la * 0.3, 1.4 + la * 0.2);
     if (la > 1.5) { P.ellipse(LM, add2(q, { x: 0, y: -5 }), 3.4, 3); }

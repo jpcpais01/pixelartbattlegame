@@ -340,10 +340,19 @@ function draw(c: Ctx) {
   };
 
   // ---------------------------------------------------------------- shield (left arm)
-  const shield = () => {
+  const shield = (azL: number) => {
     const U = vn(p.shU as V3), N = vn(p.shN as V3);
     const R = vn(vcross(U, N)); // shield's right in its own plane
-    const o = va(hL, va(vm(N, 2.2), vm(U, -3)));
+    let o = va(hL, va(vm(N, 2.2), vm(U, -3)));
+    // never let the shield sink into the torso: keep its centre outside the chest's radius
+    {
+      const dx = o[0] - Fc.o[0], dz = o[2] - Fc.o[2], len = Math.hypot(dx, dz);
+      const RMIN = 10.5;
+      if (o[1] > Fc.o[1] - 16 && o[1] < Fc.o[1] + 12 && len < RMIN) {
+        const dir: V3 = len > 0.5 ? [dx / len, 0, dz / len] : vn([N[0], 0, N[2]]);
+        o = va(o, vm(dir, RMIN - len));
+      }
+    }
     let shape: [number, number][] = [[-9, 9], [-9.4, 5], [-9, 0], [-7.5, -5], [-4.8, -9.5], [0, -13], [4.8, -9.5], [7.5, -5], [9, 0], [9.4, 5], [9, 9], [0, 10.2]];
     let inner: [number, number][] = shape.map(([a, b]) => [a * 0.8, b * 0.82 - 0.2]);
     if (SKIN === 'frost') {
@@ -355,8 +364,11 @@ function draw(c: Ctx) {
       shape = Array.from({ length: 32 }, (_, i) => { const a = (i / 32) * Math.PI * 2, r = i % 2 ? 10 : 13.2; return [Math.cos(a) * r, Math.sin(a) * r - 1] as [number, number]; });
       inner = Array.from({ length: 20 }, (_, i) => { const a = (i / 20) * Math.PI * 2; return [Math.cos(a) * 7.6, Math.sin(a) * 7.6 - 1] as [number, number]; });
     }
-    const fz = Math.max(z(va(o, vm(N, 1))), z(hL) + 0.6);
     const showFront = facing(c, N) > -0.05;
+    // the face of the shield hides the arm that holds it; seen from behind, the arm and strap are in front
+    let fz = Math.max(z(va(o, vm(N, 1))), z(hL) + 0.6);
+    if (showFront) fz = Math.max(fz, azL + 0.4, z(o) > tz ? tz + 0.6 : -Infinity);
+    else fz = Math.min(fz, azL - 0.05);
     const rim = c.L('shRim', M.gold, fz, { form: 'metal' });
     plate(c, rim, o, R, U, shape);
     if (showFront) {
@@ -516,7 +528,10 @@ function draw(c: Ctx) {
       const v = vn(va(vm(Fc.y, 1), vm(Fc.z, -0.25)));
       const K = 1.15;
       const Q = (x: number, y: number) => onPlate(c, o, vm(u, K), vm(v, K), x, y);
-      const zw = z(o) - 0.6;
+      // seen from behind the wings grow out over the cape; from the front they sit behind the body
+      const backView = facing(c, vm(Fc.z, -1)) > -0.1;
+      const zo = z(va(o, vm(u, 7)));
+      const zw = backView && zo > z(Fc.o) - 2 ? Math.max(zo, z(at(Fc, 0, 4, -6)) + 0.4) : Math.min(zo, z(o)) - 0.6;
       // primaries: long rounded flight feathers fanning down and out
       const PR = c.L('wingP' + sx, MX.feather, zw - 0.05, { form: 'round', sep: true, shade: 0.8 });
       const prim: [number, number, number, number][] = [[23, 14.5, 30, 7.5], [20.5, 13, 27, 2.5], [17.5, 11.5, 22.5, -2], [14.5, 9.5, 18, -5], [11.5, 7.5, 13.5, -7], [8.5, 5.5, 9, -7.5], [5.5, 3.5, 4.8, -6.5], [3, 1.5, 1.2, -4.5]];
@@ -651,11 +666,11 @@ function draw(c: Ctx) {
   // ---------------------------------------------------------------- order: far arm, far pauldron, torso stack, near arm, near pauldron, head
   if (SKIN === 'sun') wings();
   arm('R');
-  arm('L');
+  const azL = arm('L');
   pauldron('R');
   pauldron('L');
   if (SKIN === 'frost') mantle();
-  shield();
+  shield(azL);
   const sw = sword();
   drawSmear();
   head();
