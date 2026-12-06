@@ -38,7 +38,7 @@ const list: AugDef[] = [
   // ------------------------------------------------------------ BRONZE
   { id: 'ironSkin', name: 'Iron Skin', tier: 'bronze', icon: 'shield', desc: '+30 Armor.', apply: (b, u) => perm(b, u, 'armor', { add: 30 }, 'a_ironSkin') },
   { id: 'spellward', name: 'Spellward', tier: 'bronze', icon: 'ward', desc: '+30 Magic Resist.', apply: (b, u) => perm(b, u, 'mr', { add: 30 }, 'a_spellward') },
-  { id: 'vigor', name: 'Heart of Oak', tier: 'bronze', icon: 'heart', desc: '+220 max Health.', apply: (b, u) => perm(b, u, 'hp', { add: 220 }, 'a_vigor') },
+  { id: 'vigor', name: 'Heart of Oak', tier: 'bronze', icon: 'heart', desc: '+160 max Health.', apply: (b, u) => perm(b, u, 'hp', { add: 160 }, 'a_vigor') },
   { id: 'whetstone', name: 'Whetstone', tier: 'bronze', icon: 'sword', desc: '+18% Attack Damage.', apply: (b, u) => perm(b, u, 'ad', { mul: 1.18 }, 'a_whet') },
   { id: 'quickdraw', name: 'Quickdraw', tier: 'bronze', icon: 'bolt', desc: '+18% Attack Speed.', apply: (b, u) => perm(b, u, 'as', { mul: 1.18 }, 'a_quick') },
   { id: 'focusCrystal', name: 'Focus Crystal', tier: 'bronze', icon: 'crystal', desc: '+20 Ability Power.', apply: (b, u) => perm(b, u, 'ap', { add: 20 }, 'a_focus') },
@@ -72,16 +72,16 @@ const list: AugDef[] = [
   { id: 'frostRune', name: 'Rime Rune', tier: 'silver', icon: 'snow', desc: 'Attacks Chill (-25% Attack Speed) and deal +30 magic damage.', apply: (b, u) => u.onAttackHit.push((b, s, t) => { if (t.alive) { b.status(t, 'chill', 2, 0, s.uid); b.damage(s, t, 30, 'magic', { tag: 'rune' }); } }) },
   { id: 'emberRune', name: 'Cinder Rune', tier: 'silver', icon: 'flame', desc: 'Attacks Burn for 3% of max Health per second for 3s.', apply: (b, u) => u.onAttackHit.push((b, s, t) => { if (t.alive) b.status(t, 'burn', 3, t.maxHp * 0.03, s.uid); }) },
   {
-    id: 'arcaneSurge', name: 'Arcane Surge', tier: 'silver', icon: 'rune', desc: 'Each cast grants +18 Ability Power for the rest of combat (stacks).',
+    id: 'arcaneSurge', name: 'Arcane Surge', tier: 'silver', icon: 'rune', desc: 'Each cast grants +30 Ability Power for the rest of combat (stacks).',
     apply: (b, u, k) => {
       let n = 0;
-      u.onCast.push((b, s) => { n++; b.buff(s, { stat: 'ap', add: 18 * n, dur: -1, key: 'a_surge' + k }); });
+      u.onCast.push((b, s) => { n++; b.buff(s, { stat: 'ap', add: 30 * n, dur: -1, key: 'a_surge' + k }); });
     },
   },
   { id: 'longbow', name: 'Hawk Sight', tier: 'silver', icon: 'bow', desc: '+1 Range and +10% damage.', apply: (b, u) => { perm(b, u, 'range', { add: 1 }); perm(b, u, 'amp', { mul: 1.1 }); } },
   { id: 'giantSlayer', name: 'Giant Slayer', tier: 'silver', icon: 'axe', desc: 'Deals 25% more damage to enemies with more max Health than this hero.', apply: (b, u) => u.onDealt.push((b, s, t, amt) => { if (t.alive && t.maxHp > s.maxHp) b.damage(s, t, amt * 0.25, 'true', { tag: 'x:slay', noVamp: true }); }) },
   {
-    id: 'warcry', name: 'Rallying Cry', tier: 'silver', icon: 'banner', desc: 'At combat start, this hero and adjacent allies gain +15% Attack Speed and +15 Ability Power.',
+    id: 'warcry', name: 'War Cry', tier: 'silver', icon: 'banner', desc: 'At combat start, this hero and adjacent allies gain +15% Attack Speed and +15 Ability Power.',
     apply: (b, u, k) => { for (const a of b.alliesNear(u, u, 1)) { b.buff(a, { stat: 'as', mul: 1.15, dur: -1, key: 'a_cry' + u.uid + k }); b.buff(a, { stat: 'ap', add: 15, dur: -1, key: 'a_cry2' + u.uid + k }); } },
   },
 
@@ -95,10 +95,10 @@ const list: AugDef[] = [
     apply: (b, u) => u.onDealt.push((b, s, t, _a, _d, tag) => { if (tag !== 'attack' && !DOTS.has(tag) && t.alive) b.status(t, 'shred', 4, 0, s.uid); }),
   },
   {
-    id: 'rally', name: 'Rallying Cry', tier: 'silver', icon: 'banner', desc: 'When this hero uses its Special, allies within 3 hexes gain +25% Attack Speed and +15% damage for 4s.',
+    id: 'rally', name: 'Rallying Cry', tier: 'silver', icon: 'banner', desc: 'When this hero uses its Special, allies within 3 hexes gain +30% Attack Speed and +20% damage for 4s.',
     apply: (b, u, k) => u.onSpecial.push((b, s) => {
       b.fx('rally', { u: s });
-      for (const a of b.alliesNear(s, s, 3)) { b.buff(a, { stat: 'as', mul: 1.25, dur: 4, key: 'a_rallyS' + k }); b.buff(a, { stat: 'amp', mul: 1.15, dur: 4, key: 'a_rallyD' + k }); }
+      for (const a of b.alliesNear(s, s, 3)) { b.buff(a, { stat: 'as', mul: 1.3, dur: 4, key: 'a_rallyS' + k }); b.buff(a, { stat: 'amp', mul: 1.2, dur: 4, key: 'a_rallyD' + k }); }
     }),
   },
   {
@@ -124,14 +124,14 @@ const list: AugDef[] = [
     },
   },
   {
-    id: 'stormSpark', name: 'Storm Spark', tier: 'gold', icon: 'bolt', desc: 'Every 4th attack calls lightning on the target for 150% AD magic damage, arcing to one more enemy.',
+    id: 'stormSpark', name: 'Storm Spark', tier: 'gold', icon: 'bolt', desc: 'Every 3rd attack calls lightning on the target for 190% AD magic damage, arcing to one more enemy.',
     apply: (b, u) => {
       let n = 0;
       u.onAttackHit.push((b, s, t) => {
         n++;
-        if (n % 4 || !t.alive) return;
+        if (n % 3 || !t.alive) return;
         b.fx('lightningStrike', { u: s, target: t });
-        b.damage(s, t, s.stat('ad') * 1.5, 'magic', { tag: 'spark' });
+        b.damage(s, t, s.stat('ad') * 1.9, 'magic', { tag: 'spark' });
         const m = b.enemies(s).filter((e) => e !== t).sort((a, c) => hd(a, t) - hd(c, t) || a.uid - c.uid)[0];
         if (m) { b.fx('arc', { u: t, target: m }); b.damage(s, m, s.stat('ad') * 0.9, 'magic', { tag: 'spark' }); }
       });
@@ -151,21 +151,21 @@ const list: AugDef[] = [
     },
   },
   {
-    id: 'echoBlade', name: 'Echoing Blade', tier: 'gold', icon: 'swords', desc: 'Attacks have a 40% chance to strike a second time.',
-    apply: (b, u) => u.onAttackHit.push((b, s, t) => { if (t.alive && b.rng.chance(0.4)) { b.damage(s, t, s.stat('ad'), 'phys', { attack: true, tag: 'echo' }); b.fx('doubleStrike', { u: s, target: t }); } }),
+    id: 'echoBlade', name: 'Echoing Blade', tier: 'gold', icon: 'swords', desc: 'Attacks have a 55% chance to strike a second time.',
+    apply: (b, u) => u.onAttackHit.push((b, s, t) => { if (t.alive && b.rng.chance(0.55)) { b.damage(s, t, s.stat('ad'), 'phys', { attack: true, tag: 'echo' }); b.fx('doubleStrike', { u: s, target: t }); } }),
   },
-  { id: 'overflow', name: 'Mana Overflow', tier: 'gold', icon: 'mana', desc: 'After casting, refund 55% of max Mana.', apply: (b, u) => u.onCast.push((b, s) => { s.mana = Math.max(s.mana, s.stat('mana') * 0.55); }) },
+  { id: 'overflow', name: 'Mana Overflow', tier: 'gold', icon: 'mana', desc: 'After casting, refund 65% of max Mana.', apply: (b, u) => u.onCast.push((b, s) => { s.mana = Math.max(s.mana, s.stat('mana') * 0.65); }) },
   {
-    id: 'titan', name: "Titan's Resolve", tier: 'gold', icon: 'crown', desc: 'Each hit taken or attack made grants +2 Armor, +2 Magic Resist and +2% damage (up to 15 stacks).',
+    id: 'titan', name: "Titan's Resolve", tier: 'gold', icon: 'crown', desc: 'Each hit taken or attack made grants +2 Armor, +2 Magic Resist and +2% damage (up to 12 stacks).',
     apply: (b, u, k) => {
       let n = 0;
       const add = (b: Battle, s: Unit) => {
-        if (n >= 15) return;
+        if (n >= 12) return;
         n++;
         b.buff(s, { stat: 'armor', add: 2 * n, dur: -1, key: 'a_titanA' + k });
         b.buff(s, { stat: 'mr', add: 2 * n, dur: -1, key: 'a_titanM' + k });
         b.buff(s, { stat: 'amp', mul: 1 + 0.02 * n, dur: -1, key: 'a_titanD' + k });
-        if (n === 15) b.fx('titanMax', { u: s });
+        if (n === 12) b.fx('titanMax', { u: s });
       };
       u.onDamaged.push((b, s) => add(b, s));
       u.onAttackHit.push((b, s) => add(b, s));
@@ -173,16 +173,16 @@ const list: AugDef[] = [
   },
   { id: 'headstart', name: 'Burning Soul', tier: 'gold', icon: 'star', desc: 'The Special gauge starts at 30%.', apply: (b, u) => { u.special = Math.max(u.special, 30); } },
   {
-    id: 'bloodlust', name: 'Bloodlust', tier: 'gold', icon: 'skull', desc: 'Kills grant +50% Attack Speed for 5s and heal 20% of max Health.',
-    apply: (b, u, k) => u.onKill.push((b, s) => { b.buff(s, { stat: 'as', mul: 1.5, dur: 5, key: 'a_lust' + k }); b.heal(s, s.maxHp * 0.2, s); b.fx('bloodlust', { u: s }); }),
+    id: 'bloodlust', name: 'Bloodlust', tier: 'gold', icon: 'skull', desc: '+12% Attack Speed. Kills grant +60% Attack Speed for 5s and heal 25% of max Health.',
+    apply: (b, u, k) => (perm(b, u, 'as', { mul: 1.12 }), u.onKill.push((b, s) => { b.buff(s, { stat: 'as', mul: 1.6, dur: 5, key: 'a_lust' + k }); b.heal(s, s.maxHp * 0.25, s); b.fx('bloodlust', { u: s }); })),
   },
   {
     id: 'quakeFists', name: 'Quaking Fists', tier: 'gold', icon: 'fist', desc: 'Casting knocks up adjacent enemies for 0.6s and deals 220 magic damage (scales with star level).',
     apply: (b, u) => u.onCast.push((b, s) => { b.fx('quake', { u: s, x: s.x, z: s.z }); for (const e of b.enemiesNear(s, s, 1)) { b.damage(s, e, 220 * s.star, 'magic'); b.status(e, 'knockup', 0.6, 0, s.uid); } }),
   },
   {
-    id: 'aegis', name: 'Aegis Field', tier: 'gold', icon: 'ward', desc: 'Combat start: allies within 2 hexes gain a 240 shield (scales with star level) for 8s.',
-    apply: (b, u, k) => b.schedule(2, () => { b.fx('aegis', { u, x: u.x, z: u.z }); for (const a of b.alliesNear(u, u, 2)) b.shieldUnit(a, 240 * u.star, 8, u, 'a_aegis' + u.uid + k); }),
+    id: 'aegis', name: 'Aegis Field', tier: 'gold', icon: 'ward', desc: 'Combat start: allies within 2 hexes gain a 210 shield (scales with star level) for 8s.',
+    apply: (b, u, k) => b.schedule(2, () => { b.fx('aegis', { u, x: u.x, z: u.z }); for (const a of b.alliesNear(u, u, 2)) b.shieldUnit(a, 210 * u.star, 8, u, 'a_aegis' + u.uid + k); }),
   },
 
   {
@@ -269,7 +269,7 @@ const list: AugDef[] = [
   },
   { id: 'colossus', name: 'Colossus', tier: 'prismatic', icon: 'crown', desc: 'Grows huge: +45% max Health, +20% damage, crowd control immune. -10% Attack Speed.', apply: (b, u) => { perm(b, u, 'hp', { mul: 1.45 }); perm(b, u, 'amp', { mul: 1.2 }); perm(b, u, 'as', { mul: 0.9 }); u.ccImmune++; u.mem.giant = 1; } },
   {
-    id: 'undying', name: 'Undying Oath', tier: 'prismatic', icon: 'skull', desc: 'The first time this hero would die, it becomes unkillable for 3s, then heals 30% of max Health.',
+    id: 'undying', name: 'Undying Oath', tier: 'prismatic', icon: 'skull', desc: 'The first time this hero would die, it becomes unkillable for 3s, then heals 20% of max Health.',
     apply: (b, u) => {
       let state = 0; // 0 unused, 1 unkillable, 2 spent
       u.beforeDeath.push((b, s) => {
@@ -278,14 +278,14 @@ const list: AugDef[] = [
         state = 1;
         s.hp = 1;
         b.fx('undying', { u: s, data: { dur: 4 } });
-        b.schedule(90, () => { state = 2; if (s.alive) b.heal(s, s.maxHp * 0.3, s); });
+        b.schedule(90, () => { state = 2; if (s.alive) b.heal(s, s.maxHp * 0.2, s); });
         return true;
       });
     },
   },
   {
-    id: 'chainReaction', name: 'Chain Reaction', tier: 'prismatic', icon: 'burst', desc: 'Enemies this hero kills explode for 60% of their max Health as magic damage to enemies within 2 hexes.',
-    apply: (b, u) => u.onKill.push((b, s, v) => { b.fx('corpseBlast', { u: s, x: v.x, z: v.z }); for (const e of b.enemiesNear(s, v, 2)) b.damage(s, e, v.maxHp * 0.6, 'magic', { tag: 'chain' }); }),
+    id: 'chainReaction', name: 'Chain Reaction', tier: 'prismatic', icon: 'burst', desc: 'Enemies this hero kills explode for 85% of their max Health as magic damage to enemies within 2 hexes.',
+    apply: (b, u) => u.onKill.push((b, s, v) => { b.fx('corpseBlast', { u: s, x: v.x, z: v.z }); for (const e of b.enemiesNear(s, v, 2)) b.damage(s, e, v.maxHp * 0.85, 'magic', { tag: 'chain' }); }),
   },
   { id: 'timeWarp', name: 'Haste Sigil', tier: 'prismatic', icon: 'clock', desc: '+50% Attack Speed and +40% move speed. Mana costs are 25% lower.', apply: (b, u) => { perm(b, u, 'as', { mul: 1.5 }); perm(b, u, 'speed', { mul: 1.4 }); perm(b, u, 'mana', { mul: 0.75 }); } },
   {
@@ -480,7 +480,7 @@ const list: AugDef[] = [
   },
   {
     id: 'chrono', name: 'Chrono Fracture', tier: 'legendary', icon: 'clock',
-    desc: 'At 5s, time stops for everyone but this hero for 3s. It attacks at triple speed while frozen enemies cannot act; all the damage it dealt lands again as one shattering burst when time resumes.',
+    desc: 'At 5s, time stops for everyone but this hero for 3s. It attacks at triple speed while frozen enemies cannot act; all the damage it dealt lands again, a third stronger, as one shattering burst when time resumes.',
     apply: (b, u) => {
       let done = false, active = false, store = 0;
       u.onDealt.push((b, me, t, amt, dt, tag) => { if (active && tag !== 'chronoBurst') { store += amt; me.mem.chronoStore = store; } });
@@ -499,7 +499,7 @@ const list: AugDef[] = [
           s.mem.chrono = 0;
           b.fx('chronoShatter', { u: s });
           const foes = b.units.filter((o) => o.alive && o.team !== s.team);
-          for (const e of foes) b.damage(s, e, (store / Math.max(1, foes.length)) * Math.min(2, L(s)), 'true', { tag: 'chronoBurst', noVamp: true });
+          for (const e of foes) b.damage(s, e, (store / Math.max(1, foes.length)) * 1.33 * Math.min(2, L(s)), 'true', { tag: 'chronoBurst', noVamp: true });
         });
       });
     },
