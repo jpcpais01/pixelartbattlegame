@@ -344,6 +344,7 @@ uniform vec4 uSkyTop;
 uniform vec4 uSkyBot;
 uniform vec4 uCloud;
 uniform float uSkyDark;
+uniform float uCloudShadow;
 out vec4 o;
 float bayer4(vec2 p){
   ivec2 i = ivec2(mod(p, 4.0));
@@ -401,7 +402,18 @@ void main(){
   // quantise light into bands with ordered dither => pixel-art lighting
   float b = bayer4(gl_FragCoord.xy);
   vec3 q = floor(acc * 5.0 + b * 0.85) / 5.0;
-  vec3 lit = a * (uAmb + q) + a * n.b * uEmis;
+  vec3 amb = uAmb;
+  if (uCloudShadow > 0.0) {
+    // drifting cloud shadows (world-anchored, two dithered bands, slightly cool)
+    vec2 w = px + uCam;
+    float cn = fbm(vec2(w.x * 0.0042 + uTime * 0.018, w.y * 0.0065 + uTime * 0.007));
+    float k = cn - 0.52 + (b - 0.5) * 0.03;
+    float sh = k > 0.07 ? 1.0 : k > 0.035 ? 0.66 : k > 0.0 ? 0.33 : 0.0;
+    vec3 m = mix(vec3(1.0), vec3(0.7, 0.74, 0.88), sh * uCloudShadow / 0.2);
+    amb *= m;
+    q *= mix(vec3(1.0), m, 0.5);
+  }
+  vec3 lit = a * (amb + q) + a * n.b * uEmis;
   o = vec4(lit, 1.0);
 }`;
 

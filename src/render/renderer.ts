@@ -124,6 +124,8 @@ export interface Post {
   bloomThr: number;
   /** additive glow soft knee: values above glowKnee roll off toward glowMax */
   glowKnee: number;
+  /** strength of drifting cloud shadows on lit surfaces (0 = off) */
+  cloudShadow: number;
   glowMax: number;
 }
 
@@ -132,7 +134,7 @@ export function defaultPost(): Post {
     zoom: 1, focus: [0.5, 0.5], shake: [0, 0], bloom: 0.8, ca: 0, sat: 1.08, contrast: 1.04, vignette: 0.55,
     flash: [1, 1, 1, 0], desat: 0, letter: 0, tint: [1, 1, 1], amb: [1, 1, 1], emis: 1.6, shocks: [],
     speedLines: 0, speedCenter: [0.5, 0.5],
-    skyTop: [0.22, 0.36, 0.62], skyBot: [0.62, 0.74, 0.9], cloud: [0.93, 0.95, 1.0], skyDark: 0, bloomThr: 0.82, glowKnee: 0.5, glowMax: 1.05,
+    skyTop: [0.22, 0.36, 0.62], skyBot: [0.62, 0.74, 0.9], cloud: [0.93, 0.95, 1.0], skyDark: 0, bloomThr: 0.82, glowKnee: 0.5, glowMax: 1.05, cloudShadow: 0,
   };
 }
 
@@ -319,7 +321,7 @@ export class Renderer {
     }
     lp.f4v('uL0', this.l0).f4v('uL1', this.l1).i1('uNL', nl);
     lp.f3('uAmb', P.amb[0], P.amb[1], P.amb[2]).f1('uEmis', P.emis).f1('uTime', this.time).f2('uView', iw, ih).f2('uCam', this.camX, this.camY);
-    lp.f4('uSkyTop', P.skyTop[0], P.skyTop[1], P.skyTop[2], 1).f4('uSkyBot', P.skyBot[0], P.skyBot[1], P.skyBot[2], 1).f4('uCloud', P.cloud[0], P.cloud[1], P.cloud[2], 1).f1('uSkyDark', P.skyDark);
+    lp.f4('uSkyTop', P.skyTop[0], P.skyTop[1], P.skyTop[2], 1).f4('uSkyBot', P.skyBot[0], P.skyBot[1], P.skyBot[2], 1).f4('uCloud', P.cloud[0], P.cloud[1], P.cloud[2], 1).f1('uSkyDark', P.skyDark).f1('uCloudShadow', P.cloudShadow);
     gl.bindVertexArray(this.fullVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 

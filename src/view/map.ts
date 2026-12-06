@@ -187,6 +187,7 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
   const grid = buildGridArt(r);
   // the map owns the mood: soft bloom that leaves clouds alone and lets aether glow
   r.post.bloomThr = 1.05;
+  r.post.cloudShadow = 0.2;
 
   const motes: Mote[] = [];
   let spawnAcc = 0;

@@ -54,11 +54,13 @@ export interface Tex {
   h: number;
 }
 
-export function texFromImage(gl: GL, img: TexImageSource & { width: number; height: number }, linear = false): Tex {
+export function texFromImage(gl: GL, img: TexImageSource & { width: number; height: number }, linear = false, packed = false): Tex {
   const tex = gl.createTexture()!;
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+  // packed: 16-bit RGB565 (normal/emissive maps need no alpha and little precision; halves their memory)
+  if (packed) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB565, gl.RGB, gl.UNSIGNED_BYTE, img);
+  else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
   const f = linear ? gl.LINEAR : gl.NEAREST;
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);

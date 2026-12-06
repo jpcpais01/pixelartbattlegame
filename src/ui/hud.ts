@@ -14,6 +14,7 @@
 import { h, U, clear, clamp } from './core';
 import { icon } from './icons';
 import { heroCanvas } from './art';
+import { ensureTex } from '../render/sprites';
 import { HEROES, type HeroId } from '../data/heroes';
 import { CLASSES, CLASS_IDS, BREAKS, tierFor, type ClassId } from '../data/classes';
 import { TIER_INFO } from '../data/augments';
@@ -432,6 +433,8 @@ export class Hud {
     const m = this.metrics();
     if (key !== this.shopKey) {
       this.shopKey = key;
+      // warm the battle atlases of what's on offer so a bought hero appears without a pop-in
+      void ensureTex(me.shop.filter((x): x is HeroId => !!x));
       clear(this.shopEl);
       me.shop.forEach((hero, i) => {
         if (!hero) { this.shopEl.appendChild(h('div', { class: 'card empty' })); return; }
