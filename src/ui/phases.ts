@@ -30,6 +30,8 @@ export interface RoundResult {
   streak: number;
   /** draft mode has no gold */
   noGold?: boolean;
+  /** the player's top damage dealers this fight */
+  top?: { hero: HeroId; dmg: number; star: number }[];
 }
 
 export function resultBanner(parent: HTMLElement, r: RoundResult, onDone: () => void, fast: boolean, words?: Callouts) {
@@ -44,7 +46,12 @@ export function resultBanner(parent: HTMLElement, r: RoundResult, onDone: () => 
     h('div', { class: 'res-facts' },
       h('span', { class: 'rf hp' + (hurt ? ' hurt' : '') }, icon('heart'), h('b', null, String(Math.max(0, r.hpAfter))), hurt ? h('span', { class: 'rf-d' }, `-${r.hpBefore - Math.max(0, r.hpAfter)}`) : null),
       r.noGold ? null : h('span', { class: 'rf gold' }, icon('coin'), h('b', null, `+${total}`)),
-      r.streak >= 2 || r.streak <= -2 ? h('span', { class: 'rf streak ' + (r.streak > 0 ? 'win' : 'loss') }, icon(r.streak > 0 ? 'flame' : 'frost'), h('b', null, String(Math.abs(r.streak)))) : null));
+      r.streak >= 2 || r.streak <= -2 ? h('span', { class: 'rf streak ' + (r.streak > 0 ? 'win' : 'loss') }, icon(r.streak > 0 ? 'flame' : 'frost'), h('b', null, String(Math.abs(r.streak)))) : null),
+    // who carried: the player's three biggest damage dealers, bars relative to the best
+    r.top && r.top.length && r.top[0].dmg > 0 ? h('div', { class: 'res-top' }, r.top.map((t, i) => h('div', { class: 'rt', style: `--d:${0.75 + i * 0.12}s;--w:${Math.max(0.08, t.dmg / r.top![0].dmg)};--hc:${HEROES[t.hero].color}` },
+      h('span', { class: 'rt-face' }, heroCanvas(t.hero, 20, 20)),
+      h('span', { class: 'rt-bar' }, h('i')),
+      h('b', { class: 'rt-n' }, String(t.dmg))))) : null);
   parent.appendChild(el);
   const y = Math.round(innerHeight * 0.4);
   el.style.setProperty('--ry', `${y}px`);
