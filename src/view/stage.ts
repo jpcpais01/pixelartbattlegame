@@ -263,6 +263,7 @@ export class Stage {
     this.us.clear();
     this.projs.clear();
     this.pendingImpacts = [];
+    this.scars = [];
     this.nums = [];
     this.battleDone = false;
     this.finalBlow = false;
@@ -276,6 +277,7 @@ export class Stage {
 
   endBattle() {
     this.resetCinema();
+    this.scars = [];
     this.battle = null;
     this.vfx.clear();
     this.projs.clear();
@@ -533,8 +535,36 @@ export class Stage {
           sfx.setPan((this.cam.sx(u.x) / Math.max(1, this.r.iw)) * 2 - 1);
           if (hf?.impact) hf.impact(c, e);
           else commonFx.impact(c, e);
+          if (e.slot === 'special') this.scar(c, e, u);
         }
       }
+    }
+  }
+
+  /**
+   * battle scars: a special leaves its mark on the plaza where it landed, a scorched patch with hairline
+   * cracks that hold an ember of the hero's colour, then weather away over several seconds
+   */
+  private scars: { x: number; z: number; w: number; t0: number; life: number }[] = [];
+  private scar(c: FxCtx, e: ActEv, u: Unit) {
+    const t = this.battle?.byId.get(e.target);
+    const p = t && t.team !== u.team ? { x: t.x, z: t.z } : { x: u.x, z: u.z };
+    if (this.scars.length >= 8) this.scars.shift();
+    const life = 7;
+    this.scars.push({ x: p.x, z: p.z, w: 1.5 + ((e.t * 7) % 5) * 0.08, t0: this.time, life });
+    const [a] = c.colors(u.uid);
+    const ink: C3 = [0.16 + a[0] * 0.12, 0.13 + a[1] * 0.1, 0.14 + a[2] * 0.1];
+    c.vfx.shape({ kind: Kind.Crack, layer: 'ground', flat: true, x: p.x, z: p.z, y: 0, w: 46, p1: 7, p2: (k: number) => (k < 0.22 ? 1 : 0), col: ink, col2: a, inten: E.lerp(1.1, 0, (k) => Math.min(1, k * 4.5)), alpha: E.fadeOut(0.6), life, e3: e.t * 0.37 + u.uid, depthBias: 3 });
+  }
+  private drawScars() {
+    this.scars = this.scars.filter((s) => this.time - s.t0 < s.life);
+    for (const s of this.scars) {
+      const k = (this.time - s.t0) / s.life;
+      const fade = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+      const m = (v: number) => 1 - (1 - v) * fade;
+      const sx = Math.round(this.cam.sx(s.x)), gy = Math.round(this.cam.sy(s.z, 0));
+      const w = Math.round(s.w * PPU) & ~1, h = Math.max(4, Math.round(w * GROUND * 0.5) & ~1);
+      this.mulItems.push({ i: { x: sx - w / 2, y: gy - h / 2, w, h, kind: Kind.Disc, p1: 3, col: [m(0.8), m(0.77), m(0.76), 1], col2: [m(0.9), m(0.88), m(0.87), 1], depth: 0.988 } });
     }
   }
 
@@ -1011,6 +1041,7 @@ export class Stage {
     mapEnv.avoid = this.battle ? this.battle.units.filter((u) => u.alive).map((u) => ({ x: u.x, z: u.z })) : [...this.planUnits, ...this.benchUnits].map((u) => ({ x: u.x, z: u.z }));
     this.map.draw(out, this.time, rawDt);
     if (mapEnv.rain > 0.04) this.drawPuddles(out, mapEnv.rain);
+    if (this.scars.length) this.drawScars();
     // board overlays (plan)
     this.drawGrid(geo);
     const units = this.battle ? this.battleUnits() : this.planUnits;
