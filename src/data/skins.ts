@@ -130,6 +130,9 @@ export const AUG_SKINS: AugSkin[] = [
   as('phoenix', 'azure', 'Azure Phoenix', 'AZURE PHOENIX', '#3ab0ff', '#0a2a6a', 170, 1.05, { kind: 'ember', colors: ['#d8f8ff', '#3ab0ff', '#0a3a8a'], rise: 1 }, 'Reborn in colder, brighter fire.'),
   as('chrono', 'gilded', 'Gilded Hour', 'CHRONO FRACTURE: GILDED HOUR', '#ffd45a', '#5a3a08', -142, 1.05, { kind: 'spark', colors: ['#fff8d0', '#ffd45a', '#a8661c'], rise: 0.3 }, 'Time stops, and turns to gold.'),
   as('leviathan', 'abyssal', 'Abyssal Leviathan', 'WAKE OF THE ABYSS', '#b46bff', '#1a0a3a', 95, 1.1, { kind: 'glow', colors: ['#f0d8ff', '#b46bff', '#3a1060'], rise: 0.8 }, 'Something older stirs beneath the tide.'),
+  as('worldTree', 'autumn', 'Autumn Yggdrasil', 'THE WORLD TREE IN AUTUMN', '#ff8a2a', '#5a2a08', 30, 0.95, { kind: 'petal', colors: ['#ffe0a0', '#ff8a2a', '#a8400a'], rise: -0.5 }, 'Every falling leaf is a blessing.', true),
+  as('stormKing', 'crimson', 'Crimson Tempest', 'WRATH OF THE CRIMSON KING', '#ff3a4a', '#3a0810', 130, 1.15, { kind: 'spark', colors: ['#fff0f0', '#ff5a6a', '#8a0a1a'], rise: 0.6 }, 'His lightning runs red now.'),
+  as('abyssalRift', 'celestial', 'Celestial Rift', 'THE CELESTIAL RIFT', '#5ae0ff', '#0a2a4a', -95, 1.05, { kind: 'star', colors: ['#ffffff', '#9af0ff', '#2a7aaa'], rise: 0.4 }, 'The void opens onto a sky full of stars.'),
 ];
 
 export const COSMETICS: Cosmetic[] = [...HERO_SKINS, ...AUG_SKINS];
