@@ -35,6 +35,8 @@ export interface VUnit {
   anim: string;
   animT: number;
   flash: number;
+  /** colour of the hit flash (damage type); white when absent */
+  flashCol?: [number, number, number];
   tint: [number, number, number];
   alpha: number;
   bars: boolean;
@@ -55,6 +57,8 @@ export interface VUnit {
 
 interface UState {
   hitT: number;
+  /** hit flash colour by damage type (gold crits, violet magic): coloured flashes read better than white blobs */
+  hitCol?: [number, number, number];
   /** death knock: the fallen body skids a little away from whoever felled it */
   dieDx?: number;
   dieDz?: number;
@@ -635,6 +639,7 @@ export class Stage {
         if (!(e.tag === 'burn' || e.tag === 'bleed' || e.tag === 'poison')) {
           st.hitT = this.time;
           st.hitK = e.crit || e.amount >= u.maxHp * 0.12 ? 0.55 : 0.32;
+          st.hitCol = e.crit ? [1, 0.8, 0.5] : e.dtype === 'magic' ? [0.84, 0.7, 1] : e.dtype === 'true' ? [1, 1, 1] : [1, 0.95, 0.88];
           // impact freeze: victim and striker hold their pose for a beat on heavy blows
           if (e.crit || e.amount >= u.maxHp * 0.12) {
             st.holdT = this.time + 0.075;
@@ -986,7 +991,7 @@ export class Stage {
       if (u.has('untargetable')) alpha = Math.min(alpha, 0.55);
       if (u.mem.swallowed) alpha = 0;
       out.push({
-        key: u.uid, hero: u.hero, star: u.star, team: u.team, x: v.x, z: v.z, y: v.y, fx: u.fx, fz: u.fz, anim, animT, flash, tint, alpha,
+        key: u.uid, hero: u.hero, star: u.star, team: u.team, x: v.x, z: v.z, y: v.y, fx: u.fx, fz: u.fz, anim, animT, flash, flashCol: st.hitCol, tint, alpha,
         bars: u.alive && !u.mem.swallowed, hp: u.hp, maxHp: u.maxHp, shield: u.shield, mana: u.mana, maxMana: u.stat('mana'), special: u.special, specialReady: u.specialUsed < u.specialMax,
         dead: !u.alive, frozen, augs: u.augments.length, scale: u.mem.giant ? 1.4 : 1,
       });
@@ -1242,7 +1247,7 @@ export class Stage {
       i: {
         x: sx + ox, y: sy + Math.round(fr[5] * sc), w: Math.round(fr[2] * sc), h: Math.round(fr[3] * sc), u: fr[0], v: fr[1], uw: fr[2], vh: fr[3], flip,
         // after dark the heroes keep a little extra fill so they stay readable against the night
-        col: [u.tint[0] * nightFill, u.tint[1] * nightFill, u.tint[2] * nightFill * 1.04, u.alpha], col2: [1, 1, 1, flash], depth, e0: u.lifted ? 0.2 : 0,
+        col: [u.tint[0] * nightFill, u.tint[1] * nightFill, u.tint[2] * nightFill * 1.04, u.alpha], col2: [u.flashCol?.[0] ?? 1, u.flashCol?.[1] ?? 1, u.flashCol?.[2] ?? 1, flash], depth, e0: u.lifted ? 0.2 : 0,
         // skins carry much more glowing art than base heroes: damp their emissive so a crowded fight doesn't bloom into white blobs
         e3: key !== u.hero ? SKIN_EMIS : 0,
       },
