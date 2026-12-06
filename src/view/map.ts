@@ -311,7 +311,7 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
       }
 
       // ---- ground
-      out.geo.push({ tex: ground.color, ntex: ground.nrm, i: { x: ox - G.ax, y: oy - G.ay, w: G.w, h: G.h, u: 0, v: 0, uw: G.w, vh: G.h, depth: 0.99 } });
+      out.geo.push({ tex: ground.color, ntex: ground.nrm, i: { x: ox - G.ax, y: oy - G.ay, w: G.w, h: G.h, u: 0, v: 0, uw: G.w, vh: G.h, depth: 0.99, ground: true } });
 
       // ---- waterfalls: spouts into the canal, spills off both canal mouths, front spouts into the sky.
       // The sheets are baked loops (tools/bake/map/falls.ts); here they get drifting mist puffs and

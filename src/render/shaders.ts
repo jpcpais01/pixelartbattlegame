@@ -306,9 +306,10 @@ void main(){
     float nx = n.r;
     if (mod(vQ.z, 2.0) >= 1.0) nx = 1.0 - nx; // mirrored sprite: flip normal x
     float unlit = mod(floor(vQ.z / 2.0), 2.0);
+    float gnd = mod(floor(vQ.z / 4.0), 2.0);
     oC = vec4(col, 1.0);
     // e3 > 0 scales the atlas emissive (skins)
-    oN = vec4(nx, n.g, max(n.b * (vE.w > 0.0 ? vE.w : 1.0), vE.x), unlit > 0.5 ? 0.5 : 1.0);
+    oN = vec4(nx, n.g, max(n.b * (vE.w > 0.0 ? vE.w : 1.0), vE.x), unlit > 0.5 ? 0.5 : gnd > 0.5 ? 0.875 : 1.0);
     return;
   }
   vec4 s = shape(kind, vL, vSize, vCol, vCol2, vP, vE);
@@ -371,6 +372,7 @@ uniform vec4 uSkyBot;
 uniform vec4 uCloud;
 uniform float uSkyDark;
 uniform float uCloudShadow;
+uniform float uSnow;
 out vec4 o;
 float bayer4(vec2 p){
   ivec2 i = ivec2(mod(p, 4.0));
@@ -410,6 +412,16 @@ void main(){
   if (n.a < 0.75) { o = vec4(a * (1.0 + n.b * uEmis), 1.0); return; } // unlit
   vec3 nv = vec3(n.r * 2.0 - 1.0, n.g * 2.0 - 1.0, 0.0);
   nv.z = sqrt(max(0.0, 1.0 - dot(nv.xy, nv.xy)));
+  if (uSnow > 0.0 && n.a < 0.95) {
+    // fresh snow on the open ground: settles first on flat, upward-facing stone and grass in
+    // world-anchored drifts, stepped into two dithered bands so it reads as pixel art
+    vec2 w = px + uCam;
+    float up = clamp(nv.y * 1.6 + 0.2, 0.0, 1.0);
+    float dr = fbm(w * vec2(0.018, 0.026)) * 0.8 + vn(w * 0.11) * 0.2;
+    float k = dr * up + uSnow - 1.0 + (bayer4(gl_FragCoord.xy) - 0.5) * 0.08;
+    float cov = k > 0.1 ? 0.64 : k > 0.0 ? 0.32 : 0.0;
+    a = mix(a, vec3(0.86, 0.9, 0.98), cov);
+  }
   vec3 acc = vec3(0.0);
   for (int i = 0; i < 48; i++) {
     if (i >= uNL) break;

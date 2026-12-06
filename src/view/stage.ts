@@ -280,6 +280,7 @@ export class Stage {
     this.projs.clear();
     this.pendingImpacts = [];
     this.scars = [];
+    this.prints = [];
     this.nums = [];
     this.battleDone = false;
     this.finalBlow = false;
@@ -294,6 +295,7 @@ export class Stage {
   endBattle() {
     this.resetCinema();
     this.scars = [];
+    this.prints = [];
     this.battle = null;
     this.vfx.clear();
     this.projs.clear();
@@ -590,6 +592,24 @@ export class Stage {
     const [a] = c.colors(u.uid);
     const ink: C3 = [0.16 + a[0] * 0.12, 0.13 + a[1] * 0.1, 0.14 + a[2] * 0.1];
     c.vfx.shape({ kind: Kind.Crack, layer: 'ground', flat: true, x: p.x, z: p.z, y: 0, w: 46, p1: 7, p2: (k: number) => (k < 0.22 ? 1 : 0), col: ink, col2: a, inten: E.lerp(1.1, 0, (k) => Math.min(1, k * 4.5)), alpha: E.fadeOut(0.6), life, e3: e.t * 0.37 + u.uid, depthBias: 3 });
+  }
+  /** snow rounds: each footfall presses a small cool print into the fresh dusting, which fills back in */
+  private prints: { x: number; z: number; t0: number }[] = [];
+  private snowCover = 0;
+  private footprint(x: number, z: number) {
+    if (this.prints.length >= 90) this.prints.shift();
+    this.prints.push({ x, z, t0: this.time });
+  }
+  private drawPrints() {
+    const life = 3.2;
+    this.prints = this.prints.filter((p) => this.time - p.t0 < life);
+    for (const p of this.prints) {
+      const k = (this.time - p.t0) / life;
+      const fade = (k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5) * Math.min(1, mapEnv.snow * 1.5);
+      const m = (v: number) => 1 - (1 - v) * fade;
+      const sx = Math.round(this.cam.sx(p.x)), gy = Math.round(this.cam.sy(p.z, 0));
+      this.mulItems.push({ i: { x: sx - 3, y: gy - 2, w: 6, h: 4, kind: Kind.Disc, p1: 2, col: [m(0.78), m(0.82), m(0.92), 1], col2: [m(0.88), m(0.9), m(0.96), 1], depth: 0.989 } });
+    }
   }
   private drawScars() {
     this.scars = this.scars.filter((s) => this.time - s.t0 < s.life);
@@ -993,7 +1013,8 @@ export class Stage {
         const step = Math.floor(st.runPh * 2);
         if (st.lastStep !== undefined && step !== st.lastStep && !u.mem.flying) {
           const dash = !!m && m.kind === 'dash';
-          this.vfx.burst({ x: v.x - u.fx * 0.12, z: v.z - u.fz * 0.12 + 0.02, y: 0.04, n: dash ? 3 : 1, speed: [0.05, dash ? 0.5 : 0.25], up: [0.05, 0.3], life: [0.3, 0.55], size: [2, dash ? 5 : 4], colors: [[0.86, 0.8, 0.7], [0.7, 0.65, 0.58]], kind: 'smoke', drag: 5, additive: false, radius: 0.1 });
+          this.vfx.burst({ x: v.x - u.fx * 0.12, z: v.z - u.fz * 0.12 + 0.02, y: 0.04, n: dash ? 3 : 1, speed: [0.05, dash ? 0.5 : 0.25], up: [0.05, 0.3], life: [0.3, 0.55], size: [2, dash ? 5 : 4], colors: mapEnv.snow > 0.3 ? [[0.96, 0.97, 1], [0.82, 0.87, 0.95]] : [[0.86, 0.8, 0.7], [0.7, 0.65, 0.58]], kind: 'smoke', drag: 5, additive: false, radius: 0.1 });
+          if (mapEnv.snow > 0.3) this.footprint(v.x + (step % 2 ? 0.07 : -0.07) * u.fz, v.z - (step % 2 ? 0.07 : -0.07) * u.fx * 0.5);
           if (step % 2 === 0) sfx.play('step', dash ? 0.18 : 0.08, 0.9 + (u.uid % 5) * 0.05);
         }
         st.lastStep = step;
@@ -1123,10 +1144,14 @@ export class Stage {
     this.r.camY = this.cam.z * PPU * GROUND;
     // doves on the plaza keep clear of heroes and leave when a battle starts
     mapEnv.calm = !this.battle;
+    // snow rounds: a dusting gathers on the plaza over the first half minute and thaws fast after
+    this.snowCover = Math.max(0, Math.min(0.5, this.snowCover + rawDt * (mapEnv.snow > 0.5 ? 1 / 30 : -1 / 3)));
+    this.r.post.snowCover = this.snowCover;
     mapEnv.avoid = this.battle ? this.battle.units.filter((u) => u.alive).map((u) => ({ x: u.x, z: u.z })) : [...this.planUnits, ...this.benchUnits].map((u) => ({ x: u.x, z: u.z }));
     this.map.draw(out, this.time, rawDt);
     if (mapEnv.rain > 0.04) this.drawPuddles(out, mapEnv.rain);
     if (this.scars.length) this.drawScars();
+    if (this.prints.length) this.drawPrints();
     // board overlays (plan)
     this.drawGrid(geo);
     const units = this.battle ? this.battleUnits() : this.planUnits;
