@@ -436,9 +436,11 @@ function installHomeStyle() {
 .hm-plate-t{display:flex;flex-direction:column;gap:${P(3)};min-width:0;text-align:left}
 .hm-name{white-space:nowrap;overflow:hidden;text-overflow:clip;max-width:${P(84)};color:var(--tx)}
 .hm-xp{display:flex;align-items:center;gap:${P(2)}}
-.hm-lv-b{${frameCss('hm-lv', lvF)}display:inline-flex;align-items:baseline;gap:${P(1)};padding:0 ${P(1)};height:${P(11)};color:#fff;flex:none}
+.hm-lv-b{${frameCss('hm-lv', lvF)}display:inline-flex;align-items:center;gap:${P(1)};padding:0 ${P(2)};height:${P(12)};min-width:${P(20)};color:#fff;flex:none}
+.hm-lv-b b{font-size:${P(10)};line-height:${P(10)};font-weight:700;white-space:nowrap}
+.hm-lv-b .mini{line-height:${P(7)}}
 .hm-lv-b .mini{color:#bfe6ff}
-.hm-bar{display:block;width:${P(34)};height:${P(5)};background:#0b0918;box-shadow:inset 0 0 0 ${P(1)} var(--ink)}
+.hm-bar{display:block;overflow:hidden;width:${P(34)};height:${P(5)};background:#0b0918;box-shadow:inset 0 0 0 ${P(1)} var(--ink)}
 .hm-bar.wide{width:auto;flex:1}
 .hm-bar i{display:block;height:100%;background:linear-gradient(180deg,#bff0ff 0 34%,#3fa2ff 34% 70%,#1e6ad0 70%);box-shadow:inset 0 0 0 ${P(1)} var(--ink)}
 

@@ -235,6 +235,14 @@ export function heroCanvas(hero: HeroId, w: number, h: number, o: { splash?: boo
     g.filter = 'none';
     return cv;
   }
+  // icons and busts: framed on the face the hero data marks
+  const fb = o.splash || o.scale ? null : faceBox(hero);
+  if (fb) {
+    if (o.gray) g.filter = 'grayscale(1) brightness(0.6)';
+    drawFace(g, sh, fb, cv.width, cv.height);
+    g.filter = 'none';
+    return cv;
+  }
   const rc = o.splash ? sh.meta.splash : sh.meta.portrait;
   const ps = o.scale ?? Math.max(1, Math.round(k / 2));
   const dw = rc[2] * ps, dh = rc[3] * ps;
@@ -323,12 +331,24 @@ export function faceCanvas(hero: HeroId, w: number, h: number, key: string = her
   g.drawImage(heroGlow(hero, w, h), 0, 0, w * k, h * k);
   const b = faceBox(key) ?? (key !== hero ? faceBox(hero) : null);
   if (!b || !hasSheet(key)) return heroCanvas(hero, w, h);
-  const sh = sheet(key), fr = b.fr;
-  // device-pixel scale that makes the head box fill the view (whole pixels when close)
-  let sc = Math.max(cv.width, cv.height) / b.s;
-  if (Math.round(sc) / sc >= 0.88 && Math.round(sc) / sc <= 1.12) sc = Math.max(1, Math.round(sc));
-  const ox = Math.round(cv.width / 2 - (b.x + b.s / 2 - fr[0]) * sc);
-  const oy = Math.round(-(b.y - fr[1]) * sc);
-  g.drawImage(sh.img, fr[0], fr[1], fr[2], fr[3], ox, oy, Math.round(fr[2] * sc), Math.round(fr[3] * sc));
+  drawFace(g, sheet(key), b, cv.width, cv.height);
   return cv;
+}
+
+/**
+ * Draws a portrait framed on its face box into a cw x ch canvas. Icons (up to
+ * ~40 art px) fill with the face; bigger views zoom out to head and shoulders.
+ * The portrait never leaves a gap at an edge it can cover.
+ */
+function drawFace(g: CanvasRenderingContext2D, sh: { img: CanvasImageSource }, b: { x: number; y: number; s: number; fr: Rect }, cw: number, ch: number) {
+  const fr = b.fr, big = Math.max(cw, ch) / U.k > 40;
+  let sc = big ? Math.max(cw / fr[2], Math.max(cw, ch) / (b.s * 1.7)) : Math.max(cw, ch) / b.s;
+  const r = Math.round(sc) / sc;
+  if (r >= 0.88 && r <= 1.12) sc = Math.max(1, Math.round(sc));
+  const dw = Math.round(fr[2] * sc), dh = Math.round(fr[3] * sc);
+  let ox = Math.round(cw / 2 - (b.x + b.s / 2 - fr[0]) * sc);
+  let oy = Math.round(ch * (big ? 0.4 : 0.5) - (b.y + b.s / 2 - fr[1]) * sc);
+  if (dw >= cw) ox = Math.min(0, Math.max(cw - dw, ox));
+  if (dh >= ch) oy = Math.min(0, Math.max(ch - dh, oy));
+  g.drawImage(sh.img, fr[0], fr[1], fr[2], fr[3], ox, oy, dw, dh);
 }
