@@ -59,6 +59,25 @@ export const TREES = [
   { x: CX - 5.35, z: -7.95, seed: 1, s: 1.05 },
   { x: CX + 5.45, z: -8.2, seed: 2, s: 1.0 },
 ];
+/** blossom trees out on the side meadows (main level) */
+export const MEADOW_TREES = [
+  { x: CX - 6.95, z: -2.85, seed: 3, s: 0.8 },
+  { x: CX + 6.55, z: 3.35, seed: 4, s: 0.62 },
+];
+/** a ring of rune-cut standing stones on the right meadow */
+export const STONE_RING = { x: CX + 7.45, z: 0.15, r: 0.95 };
+export const RING_STONES = [0, 1, 2, 3, 4, 5].map((i) => {
+  const a = (i / 6) * Math.PI * 2 + 0.35;
+  const h = [0.95, 0.7, 1.05, 0.55, 0.85, 0.4][i];
+  return { x: STONE_RING.x + Math.cos(a) * STONE_RING.r, z: STONE_RING.z + Math.sin(a) * STONE_RING.r * 0.8, h, tilt: (hash2(i, 4.4) - 0.5) * 0.25, a };
+});
+/** a toppled column on the left meadow: [x, z] of its base, lying along angle ang */
+export const FALLEN = { x: CX - 6.05, z: 0.45, ang: 3.45, len: 1.5 };
+/** round leafy bushes [x, z, size] around the plaza edges */
+export const BUSHES: number[][] = [
+  [CX - 5.75, -4.35, 0.3], [CX - 7.85, -4.0, 0.36], [CX - 5.85, -1.05, 0.27], [CX - 7.55, 0.15, 0.3], [CX - 6.55, 2.95, 0.28], [CX - 5.7, 4.75, 0.25],
+  [CX + 5.85, -1.25, 0.3], [CX + 8.35, -2.0, 0.36], [CX + 5.9, 2.0, 0.27], [CX + 8.4, 1.75, 0.3], [CX + 6.1, -4.4, 0.28], [CX + 7.75, -3.7, 0.32], [CX + 5.75, 4.9, 0.25],
+];
 export const CLUSTERS: { x: number; z: number; y: number; s: number; seed: number }[] = [
   { x: CX - 3.65, z: -7.25, y: Y_TERRACE, s: 0.95, seed: 1 },
   { x: CX + 3.75, z: -7.2, y: Y_TERRACE, s: 0.85, seed: 2 },
@@ -132,6 +151,8 @@ const leafy = (f: number) => (x: number, y: number, z: number) => {
 };
 mat('blossom', { ramp: R5('#5c3466', '#9a4f86', '#d97ea4', '#f4adc0', '#ffdfe3'), pattern: leafy(5), sheen: 0.95 });
 mat('blossom2', { ramp: R5('#64386a', '#a65a8c', '#e693b0', '#f9c3cd', '#fff0ef'), pattern: leafy(6), sheen: 0.95 });
+mat('leaf', { ramp: R5('#1c4038', '#2f6b45', '#4f8f47', '#78b04e', '#a8cf68'), pattern: leafy(7), sheen: 0.6 });
+mat('leafDark', { ramp: R5('#183a3c', '#245244', '#3a7446', '#5a9549', '#83b458'), pattern: leafy(8), sheen: 0.5 });
 mat('tuft', { ramp: R5('#2f6b45', '#4f8f47', '#78b04e', '#a4cc66', '#cfe68e'), outline: hex('#2a5a40'), noRim: true });
 mat('tuftDark', { ramp: R5('#245244', '#3a7446', '#5a9549', '#83b458', '#a4cc66'), outline: hex('#2a5a40'), noRim: true });
 mat('fern', { ramp: R5('#1f4a3f', '#2f6b45', '#4f8f47', '#78b04e', '#a4cc66'), outline: hex('#1d4238'), noRim: true });
@@ -496,7 +517,7 @@ function columnsD(x: number, y: number, z: number) {
 export const RUBBLE: number[][] = [
   [CX - 2.0, Y_TERRACE + 0.08, -7.0, 0.1], [CX - 2.9, Y_TERRACE + 0.07, -6.8, 0.08], [CX + 2.1, Y_TERRACE + 0.08, -7.05, 0.09],
   [CX - 5.35, 0.07, 3.6, 0.1], [CX + 5.5, 0.08, 1.9, 0.11], [CX - 5.6, 0.06, -3.2, 0.09], [CX + 5.2, 0.06, -4.3, 0.08],
-  [CX - 6.4, 0.08, 0.9, 0.14], [CX + 6.6, 0.07, -0.8, 0.12], [CX - 4.6, 0.06, 6.15, 0.08], [CX + 4.9, 0.07, 6.1, 0.1],
+  [CX - 5.75, 0.08, 1.45, 0.12], [CX + 6.1, 0.07, -0.55, 0.1], [CX - 4.6, 0.06, 6.15, 0.08], [CX + 4.9, 0.07, 6.1, 0.1],
 ];
 function columnsMat(x: number, y: number, z: number, _nx: number, ny: number) {
   if (ny > 0.6 && vnoise3(x * 7, y * 7, z * 7) > 0.5) return M.moss;
@@ -599,9 +620,8 @@ function crystalMat(list: Cry[]) {
 
 // ------------------------------------------------------------------ blossom trees
 
-function treeParts(t: { x: number; z: number; seed: number; s: number }) {
+function treeParts(t: { x: number; z: number; seed: number; s: number }, y0 = Y_TERRACE) {
   const R = (k: number) => hash2(t.seed * 7.3, k * 2.1);
-  const y0 = Y_TERRACE;
   const s = t.s;
   const blobs: number[][] = [];
   const cx = t.x + (R(1) - 0.5) * 0.3, cy = y0 + 2.1 * s, cz = t.z;
@@ -619,7 +639,8 @@ function treeParts(t: { x: number; z: number; seed: number; s: number }) {
   blobs.push([cx + 0.1, cy + 0.55 * s, cz, 0.42 * s]);
   return { blobs, trunk: [t.x, y0, t.z, cx, cy - 0.3, cz] };
 }
-const TREE_PARTS = TREES.map(treeParts);
+const TREE_PARTS = TREES.map((t) => treeParts(t));
+const MEADOW_PARTS = MEADOW_TREES.map((t) => treeParts(t, 0));
 function treeD(p: ReturnType<typeof treeParts>, x: number, y: number, z: number) {
   const [tx, ty, tz, cx, cy, cz] = p.trunk;
   let d = sdTaper(x, y, z, tx, ty - 0.1, tz, (tx + cx) / 2 + 0.12, (ty + cy) / 2, (tz + cz) / 2, 0.19, 0.12);
@@ -639,6 +660,114 @@ function treeMat(p: ReturnType<typeof treeParts>) {
     if (c < 0.12) return vnoise3(x * 2.5, y * 2.5, z * 2.5) > 0.62 ? M.blossom2 : M.blossom;
     return M.bark;
   };
+}
+
+// ------------------------------------------------------------------ meadow dressing: standing stones, toppled column, bushes
+
+function ringD(x: number, y: number, z: number) {
+  const dx = x - STONE_RING.x, dz = z - STONE_RING.z;
+  if (Math.abs(dx) > 1.6 || Math.abs(dz) > 1.4) return Math.hypot(dx, dz) - 1.3;
+  // low worn altar slab in the middle
+  let d = sdBox(dx, y - 0.07, dz, 0.3, 0.07, 0.22, 0.03) + (vnoise3(x * 7, y * 7, z * 7) - 0.5) * 0.025;
+  for (const st of RING_STONES) {
+    const lx = x - st.x, lz = z - st.z;
+    if (Math.abs(lx) > 0.45 || Math.abs(lz) > 0.45) { d = Math.min(d, Math.hypot(lx, lz) - 0.3); continue; }
+    // slab faces the ring centre; leans a little; tapers and rounds at the top
+    const c = Math.cos(st.a), sn = Math.sin(st.a);
+    const u = c * lx + sn * lz, v = -sn * lx + c * lz; // u: radial, v: tangential
+    const yy = y;
+    const uu = u - yy * st.tilt;
+    const k = clamp(yy / st.h, 0, 1);
+    const hw = 0.2 - 0.06 * k, hd = 0.11 - 0.03 * k;
+    let s = sdBox(uu, yy - st.h / 2, v, hd, st.h / 2, hw, 0.04);
+    s = Math.max(s, yy - st.h + (v * v) * 1.6 - 0.02);
+    s += (vnoise3(x * 6, y * 6, z * 6) - 0.5) * 0.05;
+    d = Math.min(d, s);
+  }
+  return d;
+}
+function ringMat(x: number, y: number, z: number, nx: number, ny: number, nz: number) {
+  const dx = x - STONE_RING.x, dz = z - STONE_RING.z;
+  if (y < 0.16 && Math.hypot(dx / 0.32, dz / 0.24) < 1.05) {
+    // the altar: a glowing rune ring cut in its top
+    const r = Math.hypot(dx / 0.22, dz / 0.16);
+    if (ny > 0.8 && r > 0.55 && r < 0.75) return M.rune;
+    return ny > 0.8 && vnoise3(x * 9, y * 9, z * 9) > 0.62 ? M.moss : M.stoneDark;
+  }
+  for (const st of RING_STONES) {
+    const lx = x - st.x, lz = z - st.z;
+    if (Math.hypot(lx, lz) > 0.42) continue;
+    const c = Math.cos(st.a), sn = Math.sin(st.a);
+    const v = -sn * lx + c * lz;
+    const inward = -(nx * c + nz * sn); // faces the ring centre
+    if (inward > 0.55 && Math.abs(v) < 0.05 && y > 0.18 && y < st.h - 0.15) {
+      const kk = (y * 9) % 1;
+      if (kk > 0.25 && kk < 0.75 && hash2(Math.floor(y * 9), st.x) > 0.25) return M.rune;
+    }
+    if (ny > 0.55 || (y < 0.22 && vnoise3(x * 8, y * 8, z * 8) > 0.45)) return M.moss;
+    return vnoise3(x * 4, y * 4, z * 4) > 0.6 ? M.stoneDark : M.slate;
+  }
+  return M.slate;
+}
+
+function fallenD(x: number, y: number, z: number) {
+  const F = FALLEN;
+  const lx = x - F.x, lz = z - F.z;
+  if (Math.abs(lx) > 2.2 || Math.abs(lz) > 2.2) return Math.hypot(lx, lz) - 1.8;
+  const c = Math.cos(F.ang), sn = Math.sin(F.ang);
+  const u = c * lx + sn * lz, v = -sn * lx + c * lz;
+  // the broken stump still on its plinth
+  let d = sdBox(lx, y - 0.08, lz, 0.3, 0.08, 0.3, 0.02);
+  let stump = sdCylY(lx, y - 0.4, lz, 0.22, 0.24, 0.01);
+  stump = Math.max(stump, y - (0.5 + lx * 0.4 + (vnoise3(x * 8, 0, z * 8) - 0.5) * 0.2));
+  d = Math.min(d, stump);
+  // two fluted drums lying in the grass, the second cracked off and rolled a little aside
+  const drum = (u0: number, u1: number, off: number) => {
+    const uc = (u0 + u1) / 2, hl = (u1 - u0) / 2;
+    const ly = y - 0.2, lv = v - off;
+    const a = Math.atan2(ly, lv);
+    const fl = Math.abs(Math.sin(a * 6)) * 0.02;
+    return Math.max(Math.hypot(ly, lv) - (0.2 - fl), Math.abs(u - uc) - hl + (vnoise3(y * 9, v * 9, u0) - 0.5) * 0.08);
+  };
+  d = Math.min(d, drum(0.42, 1.05, 0.02), drum(1.12, F.len, 0.12));
+  return d;
+}
+function fallenMat(x: number, y: number, z: number, _nx: number, ny: number) {
+  if (ny > 0.6 && vnoise3(x * 7, y * 7, z * 7) > 0.48) return M.moss;
+  if (y < 0.06 && vnoise3(x * 5, 0, z * 5) > 0.5) return M.ivy;
+  return M.stone;
+}
+
+const BUSH_BLOBS = BUSHES.map((b, i) => {
+  const R = (k: number) => hash2(i * 3.7 + 1, k * 1.3);
+  const out: number[][] = [[b[0], b[2] * 0.75, b[1], b[2]]];
+  for (let k = 0; k < 5; k++) {
+    const a = (k / 5) * Math.PI * 2 + R(k);
+    out.push([b[0] + Math.cos(a) * b[2] * 0.75, b[2] * (0.45 + R(k + 7) * 0.35), b[1] + Math.sin(a) * b[2] * 0.55, b[2] * (0.55 + R(k + 3) * 0.25)]);
+  }
+  return out;
+});
+function bushD(x: number, y: number, z: number) {
+  let d = 1e9;
+  for (let i = 0; i < BUSHES.length; i++) {
+    const b = BUSHES[i];
+    if (Math.abs(x - b[0]) > b[2] * 2.2 || Math.abs(z - b[1]) > b[2] * 2) { d = Math.min(d, Math.hypot(x - b[0], z - b[1]) - b[2] * 1.7); continue; }
+    let c = 1e9;
+    for (const s of BUSH_BLOBS[i]) c = smin(c, sdSphere(x - s[0], y - s[1], z - s[2], s[3]), 0.06);
+    c += (vnoise3(x * 9, y * 9, z * 9) - 0.5) * 0.07;
+    d = Math.min(d, c * 0.85);
+  }
+  return d;
+}
+function bushMat(x: number, y: number, z: number) {
+  // a few bushes carry tiny blossoms
+  for (let i = 0; i < BUSHES.length; i++) {
+    const b = BUSHES[i];
+    if (Math.hypot(x - b[0], z - b[1]) > b[2] * 1.9) continue;
+    if (i % 3 === 1 && y > b[2] * 0.6 && vnoise3(x * 16, y * 16, z * 16) > 0.74) return i % 2 ? M.flowerP : M.flowerY;
+    return y < b[2] * 0.35 || vnoise3(x * 3 + i, y * 3, z * 3) > 0.62 ? M.leafDark : M.leaf;
+  }
+  return M.leaf;
 }
 
 // ------------------------------------------------------------------ hanging roots
@@ -891,6 +1020,13 @@ export function buildScene(p: SceneParams): Obj[] {
     const b = TREES[i];
     out.push(obj('tree' + i, g, [b.x - 1.7, Y_TERRACE - 0.2, b.z - 1.4, b.x + 1.7, Y_TERRACE + 3.5, b.z + 1.4], (x, y, z) => treeD(tp, x, y, z), treeMat(tp)));
   });
+  MEADOW_PARTS.forEach((tp, i) => {
+    const b = MEADOW_TREES[i];
+    out.push(obj('meadowTree' + i, g, [b.x - 1.5, -0.2, b.z - 1.2, b.x + 1.5, 2.9, b.z + 1.2], (x, y, z) => treeD(tp, x, y, z), treeMat(tp)));
+  });
+  out.push(obj('stoneRing', g, [STONE_RING.x - 1.5, -0.02, STONE_RING.z - 1.3, STONE_RING.x + 1.5, 1.2, STONE_RING.z + 1.3], ringD, ringMat));
+  out.push(obj('fallen', g, [FALLEN.x - 1.9, -0.02, FALLEN.z - 1.0, FALLEN.x + 0.5, 0.75, FALLEN.z + 1.0], fallenD, fallenMat));
+  out.push(obj('bushes', g, [CX - 9, -0.05, -5, CX + 9, 0.8, 5.4], bushD, bushMat));
   out.push(obj('roots', g, [CX - 10.5, -5, -10.5, CX + 10.5, -0.25, 7.7], rootsD, (x, y, z) => (vnoise3(x * 4, y * 4, z * 4) > 0.74 ? M.rootMoss : M.root)));
   // animated props: in the ground bake they only cast shadows
   const pl = (name: string) => (p.mode === name ? 'sprite' : 'shadow');
