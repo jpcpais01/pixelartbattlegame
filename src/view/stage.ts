@@ -1244,7 +1244,7 @@ export class Stage {
     mapEnv.night = night;
     mapEnv.rain = (A.rain ?? 0) + ((B.rain ?? 0) - (A.rain ?? 0)) * k;
     mapEnv.snow = (A.snow ?? 0) + ((B.snow ?? 0) - (A.snow ?? 0)) * k;
-    sfx.weather(mapEnv.rain);
+    sfx.weather(mapEnv.rain, mapEnv.snow);
     this.r.post.cloudShadow = A.shadow + (B.shadow - A.shadow) * k;
     this.r.post.bloomThr = A.bloom + (B.bloom - A.bloom) * k;
     return { skyTop: m(A.skyTop, B.skyTop), skyBot: m(A.skyBot, B.skyBot), cloud: m(A.cloud, B.cloud), amb: m(A.amb, B.amb), skyDark: A.dark + (B.dark - A.dark) * k };
