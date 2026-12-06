@@ -268,7 +268,7 @@ export class Hud {
       this.placeSelBar();
       this.updateTips();
     }
-    if (this.mode === 'battle') this.renderBattleCounts();
+    if (this.mode === 'battle') { this.renderBattleCounts(); this.battleTip(dt); }
     this.syncUnits(dt);
   }
 
@@ -892,6 +892,20 @@ export class Hud {
     }
   }
 
+  /** second battle onward, once: point at one of your heroes mid-fight to teach tap-to-inspect */
+  private inspTipT = 0;
+  private battleTip(dt: number) {
+    const st = this.stage, b = st.battle;
+    if (tipSeen('inspect') || this.host.fast || !b || st.battleDone || this.game.round < 2 || st.inspect >= 0) { if (this.tipId === 'inspect') this.setTip(''); return; }
+    this.inspTipT += dt;
+    if (this.inspTipT < 2.5) return;
+    if (this.inspTipT > 7.5) { markTip('inspect'); this.setTip(''); return; }
+    const u = b.units.find((x) => x.alive && x.team === 0);
+    const p = u ? st.posOf(u.uid) : null;
+    if (!p) { this.setTip(''); return; }
+    this.setTip('inspect', 'Tap a hero to inspect', st.screenOf(p.x, p.z, p.y + 2.3));
+  }
+
   private updateTips() {
     if (this.host.fast || this.host.sheets.isOpen() || this.drag?.active) { this.setTip(''); return; }
     const g = this.game, me = g.me;
@@ -969,6 +983,8 @@ export class Hud {
     if (uid < 0 || uid === st.inspect) { if (st.inspect >= 0) sfx.play('click', 0.5, 0.8); this.inspectUnit(-1); return; }
     sfx.play('click');
     buzz(6);
+    markTip('inspect');
+    if (this.tipId === 'inspect') this.setTip('');
     this.inspectUnit(uid);
   }
 
