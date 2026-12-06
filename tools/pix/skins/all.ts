@@ -17,7 +17,7 @@ const cols = 3 * shots.length;
 const png = new PNG({ width: cw * cols * S, height: ch * ids.length * S });
 for (let i = 0; i < png.data.length; i += 4) png.data.set([46, 52, 68, 255], i);
 ids.forEach((hero, row) => {
-  const H = HEROES[hero], HS = SKIN_ART[hero];
+  const H = HEROES[hero], HS = SKIN_ART[hero] ?? { hero, M: {}, skins: [] };
   [undefined, ...HS.skins].forEach((sk, si) => {
     SWAP.clear();
     if (sk) for (const [k, m] of Object.entries(sk.mats)) SWAP.set(HS.M[k], m);

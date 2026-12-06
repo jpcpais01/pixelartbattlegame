@@ -184,16 +184,16 @@ export function mandala(cv: Canvas, m: Mat, c: ExtraCtx, o: { r?: number; y?: nu
 }
 
 /** a tail from the base of the spine */
-export function tail(cv: Canvas, m: Mat, c: ExtraCtx, o: { len?: number; w?: number; tip?: Mat; curl?: number; n?: number } = {}) {
+export function tail(cv: Canvas, m: Mat, c: ExtraCtx, o: { len?: number; w?: number; tip?: Mat; curl?: number; n?: number; side?: number; name?: string; phase?: number } = {}) {
   const r = rig();
   const n = o.n ?? 6, L = (o.len ?? 0.45) * 1.4;
   let p = ppt(r, LAST.p!, 0, -0.02, -0.1);
   for (let i = 0; i < n; i++) {
     const k = i / n;
-    const sw = Math.sin((c.t + k * 0.5) * TAU) * 0.35 * k;
+    const sw = Math.sin((c.t + k * 0.5 + (o.phase ?? 0)) * TAU) * 0.35 * k + (o.side ?? 0) * (0.3 + k * 0.6);
     const dir = norm(apply(r.Rp, [sw, -0.45 + k * (o.curl ?? 1.2), -1]));
     const q = add(p, mul(dir, L / n));
-    cv.capsule('tail' + i, i >= n - 1 && o.tip ? o.tip : m, p, q, (o.w ?? 0.04) * (1 - k * 0.7), (o.w ?? 0.04) * (1 - (k + 1 / n) * 0.7), { bias: -0.02 });
+    cv.capsule((o.name ?? 'tail') + i, i >= n - 1 && o.tip ? o.tip : m, p, q, (o.w ?? 0.04) * (1 - k * 0.7), (o.w ?? 0.04) * (1 - (k + 1 / n) * 0.7), { bias: -0.02 });
     p = q;
   }
 }
