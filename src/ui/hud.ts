@@ -41,6 +41,13 @@ export interface HudHost {
   history: ('win' | 'loss' | 'draw')[];
 }
 
+/** statuses worth naming on the battle inspect card: key, label, colour */
+const STATUS_TAGS: [string, string, string][] = [
+  ['burn', 'BURN', '#ff9a4a'], ['poison', 'POISON', '#a6f05a'], ['bleed', 'BLEED', '#ff5a5a'], ['chill', 'CHILL', '#8fdcff'],
+  ['freeze', 'FROZEN', '#bfeaff'], ['stun', 'STUN', '#ffd45a'], ['root', 'ROOT', '#9ccf5a'], ['silence', 'SILENCE', '#c9a6ff'],
+  ['mark', 'MARKED', '#ff6b8a'], ['taunt', 'TAUNT', '#ffb02e'], ['grievous', 'WOUND', '#d05050'], ['untargetable', 'HIDDEN', '#d8d0ff'],
+];
+
 const COST_COL = ['#9aa7bd', '#4fd189', '#3fa2ff', '#c46bff', '#ffb02e'];
 export const costColor = (c: number) => COST_COL[c - 1] ?? '#ffffff';
 const HOLD_MS = 450;
@@ -993,6 +1000,7 @@ export class Hud {
         h('div', { class: 'bi-bar hp' }, h('i'), h('em'), h('span', { class: 'mini' })),
         h('div', { class: 'bi-bar mp' }, h('i'), h('span', { class: 'mini' })),
         h('div', { class: 'bi-stats mini' }),
+        h('div', { class: 'bi-fx' }),
         u.augments.length ? h('div', { class: 'bi-augs' }, u.augments.map((id) => { const a = AUGS[id]; return a ? icon(a.icon, { color: TIER_INFO[a.tier].color }) : null; })) : null,
       ]);
     }
@@ -1006,6 +1014,15 @@ export class Hud {
     (mpEl.querySelector('span') as HTMLElement).textContent = `${Math.round(u.mana)} / ${Math.round(mm)}`;
     const stats = el.querySelector('.bi-stats') as HTMLElement;
     stats.textContent = `DMG ${Math.round(u.dmgDealt)}` + (u.healed > 0 ? `  HEAL ${Math.round(u.healed)}` : '') + `  TAKEN ${Math.round(u.dmgTaken)}`;
+    // active statuses as small coloured tags (rebuilt only when the set changes)
+    const fxEl = el.querySelector('.bi-fx') as HTMLElement;
+    const tags = STATUS_TAGS.filter(([k]) => u.has(k));
+    const sig = tags.map((t) => t[0]).join(',');
+    if (fxEl.dataset.sig !== sig) {
+      fxEl.dataset.sig = sig;
+      clear(fxEl);
+      for (const [, name, col] of tags) fxEl.appendChild(h('span', { class: 'bi-tag mini', style: `--sc:${col}` }, name));
+    }
     el.classList.toggle('dead', !u.alive);
     if (!u.alive) {
       // fallen: the card greys out, then closes on its own

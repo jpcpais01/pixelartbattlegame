@@ -225,6 +225,9 @@ function css() {
 .bi-bar span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;text-shadow:${P(1)} ${P(1)} 0 #000}
 .bi-stats{color:#d8d0ff;white-space:nowrap}
 .bi-augs{display:flex;gap:${P(2)};flex-wrap:wrap}
+.bi-fx{display:flex;gap:${P(2)};flex-wrap:wrap}
+.bi-fx:empty{display:none}
+.bi-tag{color:var(--sc);padding:${P(1)} ${P(2)};box-shadow:inset 0 0 0 ${P(1)} color-mix(in srgb,var(--sc) 50%,#0d0a18);background:color-mix(in srgb,var(--sc) 14%,#0d0a18)}
 .vs-c{min-width:${P(16)};height:${P(14)};padding:0 ${P(3)};display:grid;place-items:center;font-weight:700;color:#fff;background:color-mix(in srgb,var(--pc) 35%,#0d0a18);box-shadow:inset 0 ${P(-2)} 0 var(--pc),0 0 0 ${P(1)} var(--ink)}
 .vs-c.me{box-shadow:inset 0 ${P(-2)} 0 #8fe0ff,0 0 0 ${P(1)} var(--ink);background:#1d2a4a}
 .vs-name{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:${P(3)};white-space:nowrap;text-shadow:${P(1)} 0 0 var(--ink),${P(-1)} 0 0 var(--ink),0 ${P(1)} 0 var(--ink),0 ${P(-1)} 0 var(--ink)}
