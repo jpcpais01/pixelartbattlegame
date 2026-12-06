@@ -8,7 +8,7 @@ import { sfx } from '../audio/sfx';
 import { profile, saveProfile, spend, owns, grant, dailyReady, claimDaily, claimWelcome, DAILY, WELCOME, today, type Currency } from '../meta/profile';
 import { HERO_SKINS, AUG_SKINS, RARITY, type Cosmetic } from '../data/skins';
 import { featured } from '../meta/gacha';
-import { cosArt, price, rarityTag, cosName, burstText, dialog, fmt, curIcon, previewBtn, type Hub, type HubTabImpl } from './meta';
+import { cosArt, cachedArt, price, rarityTag, cosName, burstText, dialog, fmt, curIcon, previewBtn, type Hub, type HubTabImpl } from './meta';
 
 export const SKIN_PRICE = { shards: { epic: 980, legendary: 1980 }, dust: { epic: 300, legendary: 900 } } as const;
 
@@ -92,6 +92,9 @@ function packCard(pk: (typeof PACKS)[number], hub: Hub) {
 
 /** a heap of starshards: more crystals for bigger packs */
 function packArt(n: number) {
+  return cachedArt('pack|' + n, () => ({ cv: packArtPaint(n), wait: null }));
+}
+function packArtPaint(n: number) {
   const W = 128, H = 70;
   const cv = document.createElement('canvas');
   const k = Math.max(1, Math.round(window.devicePixelRatio || 1));

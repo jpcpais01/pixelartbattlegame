@@ -57,6 +57,7 @@ export async function startApp(canvas: HTMLCanvasElement, ui: HTMLElement) {
   ]);
   void prog;
   await stage.init();
+  r.warm();
   load.set(1);
   const app = new App(r, stage, ui);
   addEventListener('resize', () => { resize(); app.onResize(); });
