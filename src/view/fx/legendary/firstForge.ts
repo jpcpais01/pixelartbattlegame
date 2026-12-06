@@ -17,6 +17,7 @@ import type { LegendaryFx, FxCtx, LegEv, Cinematic } from '../api';
 import { E } from '../../vfx';
 import { CamRig, SimSync, Once, Mood, seg, sstep, lerp, hx, light, atlas, sprite, assetsOf, foesOf } from './_cineA';
 import { Kind, put, ring, puff } from '../heroes/_kitB';
+import { Epic } from './_epic';
 
 const EMBER = hx('#ffb050');
 const EMBER2 = hx('#c8300c');
@@ -38,6 +39,7 @@ function start(c: FxCtx, e: LegEv): Cinematic {
   const T_DROP = late ? 0.05 : 0.45, T_RESUME = late ? 0.3 : 1.3;
   const mood = new Mood(c, { darken: 0.35, desat: 0.15, tint: [1.12, 0.96, 0.86], sky: [hx('#3a1a12'), hx('#a8481e'), hx('#ffb070'), 0.45] }, 0.6);
   let lift = -1, end = -1;
+  const epic = new Epic(c, e, { col: EMBER, col2: EMBER2, x: X, z: Z, r: 2.6, rays: 3, storm: { kind: 'ember', colors: [HOT, EMBER, EMBER2], rise: -1, rate: 34 } });
   c.dir.letterbox(true);
   sim.set(0);
   c.sound('legendary', 0.75, 0.8);
@@ -51,16 +53,17 @@ function start(c: FxCtx, e: LegEv): Cinematic {
     update(c, t, dt) {
       sim.update(dt);
       mood.update(t);
+      epic.update(dt);
       once.at('title', t > (late ? 0.1 : 0.35), () => c.dir.title('HAMMER OF THE FIRST FORGE', 'the anvil of the world rings', '#ffb050', 2.3));
       once.at('drop', t > T_DROP, () => { c.sound('whoosh', 0.7, 0.5); c.dir.shake(1, 0.3); });
       once.at('resume', t > T_RESUME, () => sim.set(1));
       // embers drifting down from the fire ring while it hangs
       if (t < T_RESUME + 1 && Math.random() < 0.8) c.vfx.burst({ x: X + (Math.random() - 0.5) * 3, z: Z + (Math.random() - 0.5) * 1.2, y: 6, n: 1, speed: [0, 0.3], up: [-1.6, -0.8], life: [1.2, 1.8], size: [1, 2], colors: [HOT, EMBER, EMBER2], kind: 'ember', gravity: 0.3, inten: 1.6 });
       once.at('swing', sim.ticks >= IMPACT - 9, () => { c.sound('whoosh', 0.9, 0.6); c.dir.speedLines(0.6, 0.35, X, Z); });
-      once.at('impact', sim.ticks >= IMPACT, () => impact(c, X, Z, e.u));
-      for (let i = 0; i < 4; i++) once.at('molten' + i, sim.ticks >= 58 + i * 20, () => molten(c, X, Z, i));
+      once.at('impact', sim.ticks >= IMPACT, () => { impact(c, X, Z, e.u); epic.impact(X, Z, 1, { crack: false }); });
+      for (let i = 0; i < 4; i++) once.at('molten' + i, sim.ticks >= 58 + i * 20, () => { molten(c, X, Z, i); epic.impact(X, Z, 0.25 + i * 0.05, { crack: false, debris: false }); });
       once.at('lift', sim.ticks >= IMPACT + 22, () => { lift = t; c.sound('whoosh', 0.5, 0.8); });
-      once.at('end', sim.ticks >= 130 || (c.battle.winner !== null && t > T_RESUME + 1), () => { end = t; mood.release(1.2); });
+      once.at('end', sim.ticks >= 130 || (c.battle.winner !== null && t > T_RESUME + 1), () => { end = t; mood.release(1.2); epic.finale(); });
       once.at('lb', end > 0 && t > end + 0.5, () => c.dir.letterbox(false));
       if (end > 0 && t > end + 1.2) cine.dur = Math.min(cine.dur, t + 0.05);
       // camera: lean in toward the raised hammer, punch at the impact, settle back
@@ -151,6 +154,13 @@ function impact(c: FxCtx, X: number, Z: number, uid: number) {
 }
 
 function molten(c: FxCtx, X: number, Z: number, i: number) {
+  // lava geysers burst through the cracks around the crater
+  for (let j = 0; j < 3; j++) {
+    const an = i * 2.1 + j * 2.09, r = 1.1 + 0.3 * Math.sin(i + j);
+    const gx = X + Math.cos(an) * r, gz = Z + Math.sin(an) * r * 0.7;
+    c.vfx.shape({ kind: Kind.Flame, x: gx, z: gz + 0.05, y: E.lerp(0.4, 1.1, E.out), w: E.lerp(10, 22, E.outBack), h: E.lerp(16, 64, E.out), col: HOT, col2: EMBER2, alpha: E.fadeOut(0.5), life: 0.8, delay: j * 0.12, inten: 1.5, e3: an });
+    c.vfx.burst({ x: gx, z: gz, y: 0.3, n: 8, speed: [0.3, 1.2], up: [3, 6], gravity: 9, life: [0.5, 0.9], size: [1, 2], colors: [HOT, EMBER, EMBER2], kind: 'ember', inten: 1.8, delay: j * 0.12 });
+  }
   c.sound('fire', 0.4, 0.8 + i * 0.05);
   c.vfx.shape({ kind: Kind.Shock, layer: 'add', flat: true, x: X, z: Z, y: 0.03, w: E.lerp(40, 190, E.out), p1: 0.18, p2: E.lerp(0, 1, E.in), col: EMBER, col2: EMBER2, life: 0.6, inten: 1.2 });
   c.vfx.burst({ x: X, z: Z, y: 0.1, n: 16, speed: [0.2, 1], up: [1.2, 2.6], life: [0.6, 1.1], size: [1, 2], colors: [HOT, EMBER, EMBER2], kind: 'ember', gravity: -0.4, radius: 1.4, inten: 1.8 });

@@ -17,6 +17,7 @@ import type { LegendaryFx, FxCtx, LegEv, Cinematic } from '../api';
 import { E } from '../../vfx';
 import { CamRig, SimSync, Once, Mood, EvWatch, seg, sstep, lerp, hx, light, atlas, sprite, assetsOf } from './_cineA';
 import { Kind, put, h1, ring } from '../heroes/_kitB';
+import { Epic, allyCentre } from './_epic';
 
 const WARM = hx('#ffb060');
 const WARM2 = hx('#c8401a');
@@ -48,6 +49,8 @@ function start(c: FxCtx, e: LegEv): Cinematic {
   }
   let end = -1, bloom = -1;
   const mood = new Mood(c, { darken: 0.62, desat: 0.2, tint: [1.08, 0.96, 0.9], sky: [hx('#070818'), hx('#1c1638'), hx('#3a2a58'), 0.85] }, 0.5);
+  const ac = allyCentre(c, e.u, caster.x, caster.z);
+  const epic = new Epic(c, e, { col: WARM, col2: WARM2, x: ac.x, z: ac.z, r: 3, rays: 2, storm: { kind: 'glow', colors: [CREAM, WARM, WARM2], rise: 0.8, rate: 18 } });
   c.dir.letterbox(true);
   sim.set(0);
   c.sound('legendary', 0.7, 1.15);
@@ -65,10 +68,11 @@ function start(c: FxCtx, e: LegEv): Cinematic {
     update(c, t, dt) {
       sim.update(dt);
       mood.update(t);
+      epic.update(dt);
       once.at('title', t > (late ? 0.1 : 0.3), () => c.dir.title('NIGHT OF A HUNDRED LANTERNS', 'every light a wish', '#ffc080', 2.4));
       once.at('rise', t > T_RISE, () => { c.sound('fire', 0.35, 1.3); c.sound('holy', 0.4, 0.9); });
       once.at('resume', t > T_RESUME, () => sim.set(1));
-      once.at('bloom', sim.ticks >= HEAL, () => { bloom = t; heal(c, e.u); });
+      once.at('bloom', sim.ticks >= HEAL, () => { bloom = t; heal(c, e.u); epic.impact(ac.x, ac.z, 0.6, { crack: false, debris: false, col: CREAM, col2: WARM }); });
       // dives: the sim names a lantern and a target 8 ticks before the hit
       watch.poll(c, (ev) => {
         if (ev.type !== 'fx' || ev.name !== 'lanternDive' || ev.u !== e.u) return;
@@ -85,7 +89,7 @@ function start(c: FxCtx, e: LegEv): Cinematic {
         c.sound('whoosh', 0.35, 1.5 + (ev.data.i ?? 0) * 0.02);
       });
       for (const l of L) if (l.dive && !l.dive.hit && t >= l.dive.t + DIVE) { burst(c, l.dive.tx, l.dive.tz); l.dive.hit = true; }
-      once.at('end', sim.ticks >= HEAL + 110 || (c.battle.winner !== null && t > T_RESUME + 1.2), () => { end = t; mood.release(1.6); });
+      once.at('end', sim.ticks >= HEAL + 110 || (c.battle.winner !== null && t > T_RESUME + 1.2), () => { end = t; mood.release(1.6); epic.finale(); });
       once.at('lb', end > 0 && t > end + 0.6, () => c.dir.letterbox(false));
       if (end > 0 && t > end + 1.6) cine.dur = Math.min(cine.dur, t + 0.05);
       // camera: tilt up with the rising lanterns, come back down for the dives

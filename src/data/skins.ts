@@ -108,6 +108,18 @@ export const AUG_SKINS: AugSkin[] = [
   as('greatBell', 'void', 'Void Bell', 'TOLL OF THE HOLLOW BELL', '#a86aff', '#1a0a3a', 230, 1.1, { kind: 'star', colors: ['#f0d8ff', '#a86aff', '#3a1060'], rise: 0.4 }, 'It rings from the other side.'),
   as('drownedMoon', 'blood', 'Blood Tide', 'TIDE OF THE BLOOD MOON', '#ff3a4a', '#3a0810', 160, 1.15, { kind: 'ember', colors: ['#ff9a8a', '#ff3a4a', '#4a0408'], rise: -0.5 }, 'The tide comes in red tonight.'),
   as('drownedMoon', 'sun', 'Sunken Sun', 'TIDE OF THE DROWNED SUN', '#ffd45a', '#6a3a10', 42, 0.9, { kind: 'spark', colors: ['#ffffff', '#ffe88a', '#c88a1a'], rise: 0.5 }, 'Even the sun sank here once.', true),
+  as('heavensVerdict', 'infernal', 'Infernal Verdict', 'INFERNAL VERDICT', '#ff3a2a', '#5a0a08', -55, 1.15, { kind: 'ember', colors: ['#ffd27a', '#ff6a1a', '#a01a08'], rise: 1 }, 'The sky judges. Hell carries out the sentence.'),
+  as('heavensVerdict', 'moonlit', 'Moonlit Verdict', 'VERDICT OF THE PALE MOON', '#a8d8ff', '#1a2a5a', 175, 0.8, { kind: 'star', colors: ['#ffffff', '#cfe8ff', '#5a7ab8'], rise: -0.3 }, 'Judged by silver light.', true),
+  as('dragonCovenant', 'jade', 'Jade Covenant', 'JADE COVENANT', '#2affa0', '#0a4a30', 130, 1.05, { kind: 'glow', colors: ['#d8ffe8', '#2affa0', '#0a6a3a'], rise: 0.6 }, 'An older dragon answers the oath.'),
+  as('dragonCovenant', 'storm', 'Storm Covenant', 'COVENANT OF THE STORM DRAGON', '#7ab0ff', '#0a1a4a', -150, 1.1, { kind: 'spark', colors: ['#ffffff', '#9ac8ff', '#2a4aa8'], rise: 0.6 }, 'It breathes lightning now.'),
+  as('blackSun', 'bloodmoon', 'Blood Moon Eclipse', 'ECLIPSE OF THE BLOOD MOON', '#ff2a3a', '#2a0408', 95, 1.2, { kind: 'ember', colors: ['#ff9a8a', '#ff2a3a', '#4a0408'], rise: -0.5 }, 'The moon bleeds over the battlefield.'),
+  as('blackSun', 'white', 'White Sun', 'THE BLINDING WHITE SUN', '#fff0c0', '#5a4a2a', 40, 0.6, { kind: 'spark', colors: ['#ffffff', '#fff0c0', '#b8a060'], rise: 0.3 }, 'Too bright to look at.', true),
+  as('starfall', 'golden', 'Golden Requiem', 'REQUIEM OF GOLDEN STARS', '#ffd45a', '#6a3a10', 42, 0.85, { kind: 'star', colors: ['#ffffff', '#ffe88a', '#c88a1a'], rise: -0.8 }, 'Every falling star is a gold coin from heaven.', true),
+  as('starfall', 'comet', 'Emerald Comets', 'RAIN OF EMERALD COMETS', '#5affa0', '#0a4a2a', 120, 1.1, { kind: 'glow', colors: ['#e0ffe8', '#5affa0', '#0a6a3a'], rise: -0.6 }, 'Green fire from a far sky.'),
+  as('phoenix', 'azure', 'Azure Phoenix', 'AZURE PHOENIX', '#3ab0ff', '#0a2a6a', 170, 1.05, { kind: 'ember', colors: ['#d8f8ff', '#3ab0ff', '#0a3a8a'], rise: 1 }, 'Reborn in colder, brighter fire.'),
+  as('phoenix', 'shadow', 'Shadow Phoenix', 'PHOENIX OF THE BLACK FLAME', '#c86aff', '#1a0a2a', 250, 1.1, { kind: 'ember', colors: ['#f0d0ff', '#c86aff', '#3a0a58'], rise: 1 }, 'It rises from its own shadow.'),
+  as('leviathan', 'abyssal', 'Abyssal Leviathan', 'WAKE OF THE ABYSS', '#b46bff', '#1a0a3a', 95, 1.1, { kind: 'glow', colors: ['#f0d8ff', '#b46bff', '#3a1060'], rise: 0.8 }, 'Something older stirs beneath the tide.'),
+  as('leviathan', 'coral', 'Coral Leviathan', 'WAKE OF THE CORAL KING', '#ff8a6a', '#5a1a10', -160, 1.05, { kind: 'petal', colors: ['#ffe0d8', '#ff8a6a', '#a83a2a'], rise: 0.6 }, 'Its scales grew a reef.'),
 ];
 
 export const COSMETICS: Cosmetic[] = [...HERO_SKINS, ...AUG_SKINS];
@@ -122,4 +134,6 @@ export const cosmeticOwner = (c: Cosmetic) => (c.kind === 'hero' ? HEROES[c.hero
 export const AUG_NAMES: Record<string, string> = {
   firstForge: 'Hammer of the First Forge', lanternNight: 'Night of a Hundred Lanterns', heavenBrush: 'The Heavenly Brushstroke',
   auroraCrown: 'Crown of the Aurora', greatBell: 'Toll of the Great Bell', drownedMoon: 'Tide of the Drowned Moon',
+  heavensVerdict: "Heaven's Verdict", dragonCovenant: "Dragon's Covenant", blackSun: 'Black Sun',
+  starfall: 'Falling Stars', phoenix: 'Phoenix', leviathan: "Leviathan's Wake",
 };

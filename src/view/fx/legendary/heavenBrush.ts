@@ -16,6 +16,7 @@ import type { LegendaryFx, FxCtx, LegEv, Cinematic } from '../api';
 import { E, type C3, type FxOut } from '../../vfx';
 import { CamRig, SimSync, Once, Mood, seg, sstep, lerp, hx, atlas, sprite, assetsOf, foesOf, UNDER_UNITS } from './_cineA';
 import { Kind, h1, ring } from '../heroes/_kitB';
+import { Epic } from './_epic';
 
 const INK = hx('#0e0c16');
 const INK2 = hx('#2a2438');
@@ -34,6 +35,7 @@ function start(c: FxCtx, e: LegEv): Cinematic {
   const late = sim.ticks > 0;
   const T_DESC = late ? 0.05 : 0.35, T_RESUME = late ? 0.3 : 1.3;
   const mood = new Mood(c, { darken: 0.12, desat: 0.78, tint: [1.06, 1.03, 0.95], sky: [hx('#d8d0c0'), hx('#ece4d4'), hx('#ffffff'), 0.1] }, 0.5);
+  const epic = new Epic(c, e, { col: RED, col2: RED2, x: X, z: Z, r: 3, rays: 2, storm: { kind: 'square', colors: [INK2, INK], rise: -0.5, rate: 16, size: [1, 2] } });
   let sealT = -1, end = -1;
   const inked = new Set<number>();
   c.dir.letterbox(true);
@@ -69,6 +71,7 @@ function start(c: FxCtx, e: LegEv): Cinematic {
     update(c, t, dt) {
       sim.update(dt);
       mood.update(t);
+      epic.update(dt);
       once.at('title', t > (late ? 0.1 : 0.35), () => c.dir.title('THE HEAVENLY BRUSHSTROKE', 'heaven writes your name', '#ff5a40', 2.3));
       once.at('resume', t > T_RESUME, () => sim.set(1));
       // ink drops falling upward into the sky while time is held
@@ -84,6 +87,7 @@ function start(c: FxCtx, e: LegEv): Cinematic {
         once.at('e' + i, sim.ticks >= S0 + i * SGAP + SLEN, () => {
           const s = seg0(i);
           splash(c, s.bx, s.bz, STROKES[i][0], STROKES[i][1], 8);
+          epic.impact((s.ax + s.bx) / 2, (s.az + s.bz) / 2, 0.4, { col: INK2, col2: INK, debris: false });
           // remember who the stroke touched (for the glyph flash at the seal)
           for (const f of foesOf(c, e.u)) {
             const dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz;
@@ -92,8 +96,8 @@ function start(c: FxCtx, e: LegEv): Cinematic {
           }
         });
       }
-      once.at('seal', sim.ticks >= SEAL, () => { sealT = t; seal(c, X, Z, inked); mood.release(0.9); });
-      once.at('end', (sealT > 0 && t > sealT + 1.4) || (c.battle.winner !== null && t > T_RESUME + 1.5), () => { end = t; mood.release(0.8); });
+      once.at('seal', sim.ticks >= SEAL, () => { sealT = t; seal(c, X, Z, inked); mood.release(0.9); epic.impact(X, Z, 1, { col: RED, col2: RED2 }); });
+      once.at('end', (sealT > 0 && t > sealT + 1.4) || (c.battle.winner !== null && t > T_RESUME + 1.5), () => { end = t; mood.release(0.8); epic.finale(); });
       once.at('lb', end > 0 && t > end + 0.3, () => c.dir.letterbox(false));
       if (end > 0 && t > end + 1.2) cine.dur = Math.min(cine.dur, t + 0.05);
       const lean = sstep(seg(t, 0.2, 1)) * (1 - sstep(seg(sim.ticks, SEAL - 4, SEAL + 20)));

@@ -16,6 +16,7 @@ import type { LegendaryFx, FxCtx, LegEv, Cinematic } from '../api';
 import { E } from '../../vfx';
 import { CamRig, SimSync, Once, Mood, seg, sstep, lerp, hx, light, atlas, sprite, assetsOf, foesOf } from './_cineA';
 import { Kind, h1, ring } from '../heroes/_kitB';
+import { Epic, foeCentre } from './_epic';
 
 const SEA = hx('#2a7ab0');
 const SEA2 = hx('#0e3a68');
@@ -37,6 +38,8 @@ function start(c: FxCtx, e: LegEv): Cinematic {
   const Z0 = 0.3 * -dir, Z1 = 5.2 * dir;
   let end = -1;
   const mood = new Mood(c, { darken: 0.5, desat: 0.3, tint: [0.82, 0.92, 1.12], sky: [hx('#040c1c'), hx('#0c2440'), hx('#2a4a6a'), 0.8] }, 0.6);
+  const fc = foeCentre(c, e.u, e.x, e.z);
+  const epic = new Epic(c, e, { col: MANA, col2: SEA2, x: fc.x, z: fc.z, r: 3, rays: 2, storm: { kind: 'glow', colors: [FOAM, MANA, SEA], rise: -1.4, rate: 40, size: [1, 1] } });
   c.dir.letterbox(true);
   sim.set(0);
   c.sound('legendary', 0.7, 0.85);
@@ -47,13 +50,14 @@ function start(c: FxCtx, e: LegEv): Cinematic {
     update(c, t, dt) {
       sim.update(dt);
       mood.update(t);
+      epic.update(dt);
       once.at('title', t > (late ? 0.1 : 0.4), () => c.dir.title('TIDE OF THE DROWNED MOON', 'the sea remembers', '#8ad8ff', 2.3));
       once.at('resume', t > T_RESUME, () => sim.set(1));
       WAVES.forEach((tk, i) => {
         once.at('roll' + i, sim.ticks >= tk - ROLL, () => { c.sound('whoosh', 0.8, 0.45 + i * 0.05); });
-        once.at('hit' + i, sim.ticks >= tk, () => crash(c, e.u, tm, i));
+        once.at('hit' + i, sim.ticks >= tk, () => { crash(c, e.u, tm, i); const p = foeCentre(c, e.u, fc.x, fc.z); epic.at(p.x, p.z); epic.impact(p.x, p.z, i === 2 ? 1 : 0.5, { col: FOAM, col2: SEA, crack: i === 2 }); });
       });
-      once.at('end', sim.ticks >= WAVES[2] + 30 || (c.battle.winner !== null && t > T_RESUME + 1.2), () => { end = t; mood.release(1.4); });
+      once.at('end', sim.ticks >= WAVES[2] + 30 || (c.battle.winner !== null && t > T_RESUME + 1.2), () => { end = t; mood.release(1.4); epic.finale(); });
       once.at('lb', end > 0 && t > end + 0.5, () => c.dir.letterbox(false));
       if (end > 0 && t > end + 1.4) cine.dur = Math.min(cine.dur, t + 0.05);
       const up = sstep(seg(t, 0.1, 0.9)) * (1 - sstep(seg(t, T_RESUME - 0.2, T_RESUME + 0.5)));
