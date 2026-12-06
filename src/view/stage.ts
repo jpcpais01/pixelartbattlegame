@@ -52,6 +52,7 @@ export interface VUnit {
 
 interface UState {
   hitT: number;
+  hitK?: number;
   deathT: number;
   lastFrame: FrameRect | null;
   lastPts: Record<string, [number, number]> | null;
@@ -76,6 +77,8 @@ interface Num {
   big: boolean;
   vx: number;
   heal?: number;
+  dmg?: number;
+  dt?: string;
   amt?: number;
 }
 
@@ -484,12 +487,16 @@ export class Stage {
         const u = b.byId.get(e.u);
         if (!u) break;
         const st = this.state(e.u);
-        st.hitT = this.time;
+        // damage-over-time ticks don't flinch or flash (only real blows do); crits/big hits flash harder
+        if (!(e.tag === 'burn' || e.tag === 'bleed' || e.tag === 'poison')) {
+          st.hitT = this.time;
+          st.hitK = e.crit || e.amount >= u.maxHp * 0.12 ? 0.55 : 0.32;
+        }
         const src = b.byId.get(e.src);
         const hf = src ? HERO_FX[src.hero] : undefined;
         const custom = hf?.hit?.(c, e);
         if (!custom) commonFx.hit(c, e);
-        this.number(e.u, String(e.amount) + (e.crit ? '!' : ''), e.dtype === 'phys' ? (e.crit ? [1, 0.6, 0.2] : [1, 0.92, 0.85]) : e.dtype === 'magic' ? [0.75, 0.55, 1] : [1, 1, 1], e.crit || e.amount > 400);
+        this.dmgNumber(e.u, e.amount, e.dtype, !!e.crit);
         break;
       }
       case 'heal':
@@ -567,6 +574,27 @@ export class Stage {
     if (n) { n.heal = uid; n.amt = pend; }
   }
   private healAcc = new Map<number, number>();
+
+  /**
+   * damage numbers: hits on the same unit within a short window fold into one rising number that
+   * re-pops as it grows (a flurry reads as one tally, not a stack of digits); crits always pop on their own
+   */
+  private dmgNumber(uid: number, amount: number, dtype: string, crit: boolean) {
+    const col: C3 = dtype === 'phys' ? (crit ? [1, 0.6, 0.2] : [1, 0.92, 0.85]) : dtype === 'magic' ? [0.75, 0.55, 1] : [1, 1, 1];
+    if (!crit) {
+      const live = this.nums.find((n) => n.dmg === uid && n.dt === dtype && n.t < 0.35);
+      if (live) {
+        live.amt = (live.amt ?? 0) + amount;
+        live.text = String(live.amt);
+        live.big = live.amt >= 350;
+        live.t = Math.min(live.t, 0.06);
+        return;
+      }
+    }
+    this.number(uid, String(amount) + (crit ? '!' : ''), col, crit || amount >= 350);
+    const n = this.nums[this.nums.length - 1];
+    if (n && !crit) { n.dmg = uid; n.dt = dtype; n.amt = amount; }
+  }
 
   private number(uid: number, text: string, col: C3, big: boolean) {
     const p = this.posOf(uid);
@@ -686,10 +714,12 @@ export class Stage {
         const a = u.action;
         anim = a.slot === 'attack' ? 'attack' : a.slot === 'cast' ? 'cast' : 'special';
         animT = Math.max(0, Math.min(0.999, (T - a.start) / Math.max(1, a.end - a.start)));
-      } else if ((u.motion && T < u.motion.end && u.motion.kind === 'walk') || (!u.motion && b.tick - u.lastMoved <= 2 && u.vx * u.vx + u.vz * u.vz > 0.2)) {
+      } else if ((u.motion && T < u.motion.end && (u.motion.kind === 'walk' || u.motion.kind === 'dash')) || (!u.motion && b.tick - u.lastMoved <= 2 && u.vx * u.vx + u.vz * u.vz > 0.2)) {
         anim = 'run';
-        // stride phase follows distance travelled so feet don't skate
-        st.runPh = (st.runPh ?? st.idlePh) + Math.sqrt(u.vx * u.vx + u.vz * u.vz) * Math.max(0, T - (st.runAt ?? T)) * DT * (sheet(u.hero)?.meta.runCycle ?? RUN_CYCLE_PER_UNIT) / (u.mem.giant ? 1.4 : 1);
+        // stride phase follows distance travelled so feet don't skate (dashes: a fast, low stride)
+        const m = u.motion && T < u.motion.end ? u.motion : null;
+        const spd = m ? Math.hypot(m.tx - m.fx, m.tz - m.fz) / Math.max(DT, (m.end - m.start) * DT) * (m.kind === 'dash' ? 0.55 : 1) : Math.sqrt(u.vx * u.vx + u.vz * u.vz);
+        st.runPh = (st.runPh ?? st.idlePh) + spd * Math.max(0, T - (st.runAt ?? T)) * DT * (sheet(u.hero)?.meta.runCycle ?? RUN_CYCLE_PER_UNIT) / (u.mem.giant ? 1.4 : 1);
         animT = ((st.runPh % 1) + 1) % 1;
       } else if (u.has('knockup') || (this.time - st.hitT < 0.22 && !u.has('stun'))) {
         anim = 'hit';
@@ -700,7 +730,7 @@ export class Stage {
       }
       st.runAt = T;
       if (frozen && st.lastFrame) anim = '__hold';
-      const flash = Math.max(0, 1 - (this.time - st.hitT) / 0.09) * 0.75;
+      const flash = Math.max(0, 1 - (this.time - st.hitT) / 0.08) * (st.hitK ?? 0.4);
       let tint: [number, number, number] = [1, 1, 1];
       if (u.has('freeze')) tint = [0.72, 0.9, 1.08];
       else if (u.has('chill')) tint = [0.85, 0.95, 1.12];
@@ -942,8 +972,8 @@ export class Stage {
       const k = n.t / n.life;
       const rise = E.out(Math.min(1, k * 1.6)) * 0.9;
       const ix = this.cam.sx(n.x + n.vx * k), iy = this.cam.sy(n.z, n.y + rise);
-      const pop = n.big ? (k < 0.12 ? 1 + (1 - k / 0.12) * 1.2 : 1) : 1;
-      const s = Math.max(1, Math.round(this.r.scale * this.zoomNow * PX * (n.big ? 1.5 : 1) * pop * 0.75));
+      const pop = n.big ? (k < 0.12 ? 1 + (1 - k / 0.12) * 0.6 : 1) : 1;
+      const s = Math.max(1, Math.round(this.r.scale * this.zoomNow * (n.big ? 1.3 : 1) * pop * 0.82));
       const w = f.width(n.text) * s;
       const [X, Y] = this.toScreen(ix, iy);
       const a = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1;
