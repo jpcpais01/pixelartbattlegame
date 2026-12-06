@@ -280,7 +280,7 @@ export class Stage {
     this.projs.clear();
     this.pendingImpacts = [];
     this.scars = [];
-    this.prints = [];
+    this.prints = []; this.splashes = [];
     this.nums = [];
     this.battleDone = false;
     this.finalBlow = false;
@@ -295,7 +295,7 @@ export class Stage {
   endBattle() {
     this.resetCinema();
     this.scars = [];
-    this.prints = [];
+    this.prints = []; this.splashes = [];
     this.battle = null;
     this.vfx.clear();
     this.projs.clear();
@@ -598,6 +598,12 @@ export class Stage {
   }
   /** snow rounds: each footfall presses a small cool print into the fresh dusting, which fills back in */
   private prints: { x: number; z: number; t0: number }[] = [];
+  /** storm rounds: ripples where a hero's foot lands in a puddle */
+  private splashes: { x: number; z: number; t0: number }[] = [];
+  private inPuddle(x: number, z: number) {
+    for (const [px, pz, ps] of PUDDLES) { const dx = (x - px) / (ps * 0.42), dz = (z - pz) / (ps * 0.3); if (dx * dx + dz * dz < 1) return true; }
+    return false;
+  }
   private snowCover = 0;
   private footprint(x: number, z: number) {
     if (this.prints.length >= 90) this.prints.shift();
@@ -1024,6 +1030,11 @@ export class Stage {
           // storm rounds: wet stone flicks up droplets instead of dust
           const wet = mapEnv.rain > 0.5;
           this.vfx.burst({ x: v.x - u.fx * 0.12, z: v.z - u.fz * 0.12 + 0.02, y: 0.04, n: dash ? 3 : 1, speed: [0.05, dash ? 0.5 : 0.25], up: [0.05, 0.3], size: wet ? [1, dash ? 3 : 2] : [2, dash ? 5 : 4], life: wet ? [0.18, 0.32] : [0.3, 0.55], colors: mapEnv.snow > 0.3 ? [[0.96, 0.97, 1], [0.82, 0.87, 0.95]] : wet ? [[0.78, 0.86, 0.96], [0.62, 0.72, 0.86]] : [[0.86, 0.8, 0.7], [0.7, 0.65, 0.58]], kind: 'smoke', drag: 5, additive: false, radius: 0.1 });
+          // a foot landing in a storm puddle splashes: a taller spray and a ring spreading from the heel
+          if (wet && this.splashes.length < 24 && this.inPuddle(v.x, v.z)) {
+            this.splashes.push({ x: v.x, z: v.z, t0: this.time });
+            this.vfx.burst({ x: v.x, z: v.z + 0.02, y: 0.04, n: dash ? 6 : 4, speed: [0.2, dash ? 0.8 : 0.55], up: [0.4, 0.9], size: [1, 2], life: [0.25, 0.4], colors: [[0.82, 0.9, 1], [0.6, 0.72, 0.9]], kind: 'smoke', drag: 2, gravity: 4, additive: false, radius: 0.08 });
+          }
           if (this.snowCover > 0.15) this.footprint(v.x + (step % 2 ? 0.07 : -0.07) * u.fz, v.z - (step % 2 ? 0.07 : -0.07) * u.fx * 0.5);
           if (step % 2 === 0) { const sn = this.snowCover > 0.2; sfx.play('step', (dash ? 0.18 : 0.08) * (sn ? 1.25 : 1), (0.9 + (u.uid % 5) * 0.05) * (sn ? 0.76 : 1)); } // snow: a lower, muffled crunch
         }
@@ -1145,6 +1156,17 @@ export class Stage {
     }
   }
 
+  private drawSplashes(out: FxOut, k: number) {
+    const cam = this.cam, T = this.time;
+    this.splashes = this.splashes.filter((sp) => T - sp.t0 < 0.7);
+    for (const sp of this.splashes) {
+      const ph = (T - sp.t0) / 0.7, a = (1 - ph) * k;
+      const rw = (6 + Math.round(ph * 22)) & ~1, rh = Math.max(2, Math.round(rw * 0.42) & ~1);
+      const sx = Math.round(cam.sx(sp.x)), sy = Math.round(cam.sy(sp.z, 0));
+      out.add.push({ i: { x: sx - rw / 2, y: sy - rh / 2, w: rw, h: rh, kind: Kind.Ring, p1: 1, p2: Math.min(1, 0.15 + ph * 0.85), col: [0.85 * a, 0.92 * a, 1.1 * a, 1], col2: [0.55 * a, 0.62 * a, 0.8 * a, 1], depth: 0.968 } });
+    }
+  }
+
   render(rawDt: number) {
     const geo: DrawItem[] = [], fx: DrawItem[] = [], add: DrawItem[] = [], over: DrawItem[] = [];
     const out: FxOut = { geo, fx, add, lights: [], cam: this.cam };
@@ -1159,7 +1181,7 @@ export class Stage {
     this.r.post.snowCover = this.snowCover;
     mapEnv.avoid = this.battle ? this.battle.units.filter((u) => u.alive).map((u) => ({ x: u.x, z: u.z })) : [...this.planUnits, ...this.benchUnits].map((u) => ({ x: u.x, z: u.z }));
     this.map.draw(out, this.time, rawDt);
-    if (mapEnv.rain > 0.04) this.drawPuddles(out, mapEnv.rain);
+    if (mapEnv.rain > 0.04) { this.drawPuddles(out, mapEnv.rain); if (this.splashes.length) this.drawSplashes(out, Math.min(1, mapEnv.rain * 1.25)); }
     if (this.scars.length) this.drawScars();
     if (this.prints.length) this.drawPrints();
     // board overlays (plan)
