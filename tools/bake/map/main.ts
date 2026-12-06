@@ -18,7 +18,7 @@ import {
   materials, matId, buildScene, ARCH_CRYSTAL, BANNERS, CLUSTERS, UNDER_CRYSTALS, FRONT_SPOUTS, TREES, MEADOW_TREES, BRAZIERS, BRAZIER_H, STONE_RING, RING_STONES, OBELISKS, OBELISK_H,
   SPOUTS, Z_WALL, CANAL, Y_TERRACE, LANTERNS, LANTERN_Y, SIDE_FALLS, CX, ISLET_S, type SceneParams,
 } from './scene';
-import { paintGround } from './ground';
+import { paintGround, groundOpts } from './ground';
 import { bakeWater } from './water';
 import { paintBirds, paintDoves, paintCloud, paintCloudBank, hazeImg } from './paint2d';
 import { sideFall, frontFall, cascade, isletFall, paintPuffs, FALL_FRAMES } from './falls';
@@ -120,6 +120,26 @@ async function main() {
   writePng(`${OUT}/ground_n.png`, gr.img.w, gr.img.h, gr.img.nrm);
   if (args.has('--preview')) preview('/tmp/map3/ground_preview.png', gr.img, 2);
   console.log('ground', gr.img.w, 'x', gr.img.h, Date.now() - t0, 'ms');
+  // draft games have no bench: a patch of the same ground painted without the pads, laid over them
+  groundOpts.pads = false;
+  const plain = shade(g, mats, SHADE);
+  paintGround({ g, img: plain, paintMat: matId('paint'), waterMat: matId('water'), ax: GROUND_VIEW.ax, ay: GROUND_VIEW.ay });
+  groundOpts.pads = true;
+  const gp = trim(plain, GROUND_VIEW.ax, GROUND_VIEW.ay);
+  let px0 = 1e9, py0 = 1e9, px1 = -1, py1 = -1;
+  for (let y = 0; y < gr.img.h; y++) for (let x = 0; x < gr.img.w; x++) {
+    const i = (y * gr.img.w + x) * 4;
+    if (gr.img.color[i] !== gp.img.color[i] || gr.img.color[i + 1] !== gp.img.color[i + 1] || gr.img.color[i + 2] !== gp.img.color[i + 2] || gr.img.nrm[i] !== gp.img.nrm[i] || gr.img.nrm[i + 1] !== gp.img.nrm[i + 1]) {
+      px0 = Math.min(px0, x); py0 = Math.min(py0, y); px1 = Math.max(px1, x); py1 = Math.max(py1, y);
+    }
+  }
+  const pw = px1 - px0 + 1, ph = py1 - py0 + 1;
+  const patch: Img = { w: pw, h: ph, color: new Uint8ClampedArray(pw * ph * 4), nrm: new Uint8ClampedArray(pw * ph * 4) };
+  for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
+    const si = ((y + py0) * gp.img.w + x + px0) * 4, di = (y * pw + x) * 4;
+    for (let k = 0; k < 4; k++) { patch.color[di + k] = gp.img.color[si + k]; patch.nrm[di + k] = gp.img.nrm[si + k]; }
+  }
+  console.log('bench patch', pw, 'x', ph);
   if (args.has('--ground-only')) { pool.close(); return; }
 
   // ---------------- water (reflections of the quay wall, foam, flow tiles)
@@ -129,6 +149,7 @@ async function main() {
   // ---------------- sprites
   const anims: Record<string, Frame[]> = {};
   anims.archCrystal = [await bakeSprite(pool, { mode: 'archCrystal' }, 'archCrystal')];
+  anims.noBench = [{ img: patch, ox: gr.ox + px0, oy: gr.oy + py0 }];
   for (let b = 0; b < BANNERS.length; b++) {
     const fr: Frame[] = [];
     for (let f = 0; f < 8; f++) fr.push(await bakeSprite(pool, { mode: 'banner' + b, t: f / 8 }, 'banner' + b));
