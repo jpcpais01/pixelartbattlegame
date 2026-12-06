@@ -275,6 +275,39 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
         }
       }
 
+      // ---- koi in the canal: dim shapes gliding under the surface, now and then rising with a ripple.
+      // Stateless (pure functions of time) so they cost nothing to keep.
+      {
+        const cz0 = META.canal.z0, cz1 = META.canal.z1;
+        for (let f = 0; f < 4; f++) {
+          const side = f % 2 ? 1 : -1, sp = 0.32 + f * 0.05;
+          // ping-pong along the side's channel (1.3 .. 6.8 from the centre), turning at the ends
+          const span = 5.5, ph = (t * sp / span + f * 0.37) % 2;
+          const fwd = ph < 1, q = fwd ? ph : 2 - ph;
+          const e = q * q * (3 - 2 * q) * 0.25 + q * 0.75;
+          const x = side * (1.3 + e * span);
+          const lane = cz0 + 0.3 + ((f * 0.61) % 1) * (cz1 - cz0 - 0.6);
+          const z = lane + Math.sin(t * 1.7 + f * 2.1) * 0.12;
+          const dx = (fwd ? 1 : -1) * side;
+          const sx = X(x), sy = Y(z, META.canal.y);
+          if (!onScreen(sx, sy, 20)) continue;
+          // surfacing: one rise every ~9 s per fish, lasting 1.2 s
+          const rp = (t / 9 + f * 0.29) % 1, rise = rp < 0.13 ? Math.sin((rp / 0.13) * Math.PI) : 0;
+          const a = 0.7 + rise * 0.3;
+          const koi: RGBA[] = f === 2 ? [[0.98, 0.96, 0.92, a], [0.95, 0.5, 0.2, a], [0.9, 0.88, 0.84, a]] : [[0.98, 0.55, 0.2, a], [0.95, 0.9, 0.85, a], [0.85, 0.36, 0.16, a]];
+          for (let k = 0; k < 3; k++) {
+            const wig = Math.round(Math.sin(t * 6 + f + k * 0.9) * (k === 2 ? 1 : 0));
+            out.geo.push({ i: { x: sx - dx * k * 3 - 1, y: sy + wig - (k === 0 ? 0 : 0), w: k === 2 ? 2 : 3, h: k === 2 ? 2 : 3, kind: Kind.Square, col: koi[k], depth: 0.9915, unlit: true } });
+            if (k === 2) out.geo.push({ i: { x: sx - dx * 9 - (dx < 0 ? 0 : 1), y: sy + wig - 1 + Math.round(Math.sin(t * 9 + f)), w: 2, h: 1, kind: Kind.Square, col: koi[2], depth: 0.9915, unlit: true } });
+          }
+          if (rise > 0) {
+            const rk = Math.min(1, (rp / 0.13) * 1.3);
+            const w = Math.round(6 + rk * 16);
+            out.add.push({ i: { x: sx - (w >> 1), y: sy - Math.round(w * 0.22), w, h: Math.max(3, Math.round(w * 0.45)), kind: Kind.Ring, p1: 1, p2: rk, col: [0.85, 0.97, 1, 1], col2: [0.5, 0.8, 0.95, 1], inten: 0.6, depth: 0.9912 } });
+          }
+        }
+      }
+
       // ---- ground
       out.geo.push({ tex: ground.color, ntex: ground.nrm, i: { x: ox - G.ax, y: oy - G.ay, w: G.w, h: G.h, u: 0, v: 0, uw: G.w, vh: G.h, depth: 0.99 } });
 
