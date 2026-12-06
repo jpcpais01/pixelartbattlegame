@@ -13,7 +13,7 @@
  */
 import { h, clear, p, U } from './core';
 import { icon } from './icons';
-import { heroCanvas, frameCss, INK, lighten, darken, hex2rgb, rgb2hex, type FrameSpec } from './art';
+import { faceCanvas, frameCss, INK, lighten, darken, hex2rgb, rgb2hex, type FrameSpec } from './art';
 import { F } from './style';
 import { sfx } from '../audio/sfx';
 import type { Mode, Variant } from '../game/game';
@@ -156,7 +156,7 @@ function commanderPlate(onTap: () => void) {
   const fill = h('i');
   const draw = () => {
     clear(av);
-    av.appendChild(heroCanvas(profile.avatar in HEROES ? profile.avatar : 'garrick', 22, 22));
+    av.appendChild(faceCanvas(profile.avatar in HEROES ? profile.avatar : 'garrick', 22, 22));
     name.textContent = profile.name || 'Commander';
     const L = levelOf();
     lv.textContent = String(L.lv);
@@ -254,7 +254,7 @@ function profileSheet(host: MenuHost) {
   const grid = h('div', { class: 'pf-grid' });
   const drawGrid = () => {
     clear(grid);
-    for (const id of HERO_IDS) grid.appendChild(h('button', { class: 'pf-av' + (id === profile.avatar ? ' on' : ''), 'aria-label': HEROES[id].name, onclick: () => { if (id === profile.avatar) return; profile.avatar = id; saveProfile(); sfx.play('click', 1, 1.15); drawGrid(); drawBig(); } }, heroCanvas(id, 24, 24)));
+    for (const id of HERO_IDS) grid.appendChild(h('button', { class: 'pf-av' + (id === profile.avatar ? ' on' : ''), 'aria-label': HEROES[id].name, onclick: () => { if (id === profile.avatar) return; profile.avatar = id; saveProfile(); sfx.play('click', 1, 1.15); drawGrid(); drawBig(); } }, faceCanvas(id, 24, 24)));
   };
   drawGrid();
   const stat = (l: string, v: string | number) => h('div', { class: 'pf-stat' }, h('b', { class: 'mono' }, String(v)), h('span', { class: 'mini dim' }, l));
@@ -504,7 +504,7 @@ function installHomeStyle() {
 .pf-name{font:inherit;font-weight:700;font-size:${P(20)};line-height:${P(20)};height:${P(24)};color:var(--gold);background:#0b0918;border:0;box-shadow:inset 0 0 0 ${P(1)} var(--ink),inset 0 0 0 ${P(2)} #2e2659;padding:${P(2)} ${P(4)};width:100%;outline:none;pointer-events:auto;user-select:text;-webkit-user-select:text}
 .pf-name:focus{box-shadow:inset 0 0 0 ${P(1)} var(--ink),inset 0 0 0 ${P(2)} var(--gold3)}
 .pf-lv{display:flex;align-items:center;gap:${P(3)}}
-.pf-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:${P(3)}}
+.pf-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:${P(3)}}
 .pf-stat{${frameCss('inset', F.inset)}display:flex;flex-direction:column;align-items:center;gap:${P(3)};padding:${P(3)} 0}
 .pf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(${P(28)},1fr));gap:${P(3)}}
 .pf-av{pointer-events:auto;display:grid;place-items:center;padding:${P(2)};box-shadow:inset 0 0 0 ${P(1)} var(--ink),inset 0 0 0 ${P(2)} #2e2659;position:relative}

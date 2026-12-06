@@ -13,9 +13,8 @@ import { Renderer } from './render/renderer';
 import { PPU, GROUND } from './render/proj';
 import { loadSheets } from './render/sprites';
 import { Stage } from './view/stage';
-import { calloutColor } from './view/fx/skinned';
 import { Battle, type UnitSpec } from './sim/battle';
-import { HERO_IDS, HEROES, type HeroId } from './data/heroes';
+import { HERO_IDS, type HeroId } from './data/heroes';
 import { Rng } from './sim/rng';
 import { classCounts } from './sim/traits';
 import { Game, type Mode, type Variant } from './game/game';
@@ -112,16 +111,7 @@ class App {
     d.ca = (a, dur) => ca(settings.reducedFx ? 0 : a, dur);
     // legendary cinematics: just the name, typed big in the rune face (the subtitle is dropped on purpose)
     stage.onTitle = (n, _s, c, dur) => { if (this.screen === 'game') this.words.title(n, c, dur); };
-    // every hero special: its name typed above the caster
-    stage.onSpecial = (uid, hero) => {
-      if (this.screen !== 'game') return;
-      const d = HEROES[hero as HeroId];
-      if (!d) return;
-      this.words.special(d.special.name, calloutColor(hero, stage.battle?.units.find((x) => x.uid === uid)?.team ?? 1), uid, () => {
-        const p = stage.posOf(uid);
-        return p ? stage.screenOf(p.x, p.z, p.y + 2.05) : null;
-      });
-    };
+    // hero specials are not named in battle (only legendary cinematics get a title)
     stage.onBattleEnd = () => this.battleEnded();
     stage.onOvertime = () => {
       if (this.screen !== 'game' || this.words.titleActive) return;

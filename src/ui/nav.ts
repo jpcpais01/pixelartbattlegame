@@ -58,7 +58,7 @@ function installNavStyle() {
   const medalOn: FrameSpec = { rings: [{ c: INK }, { c: '#c47a1c', top: '#fff3c0', bot: '#7a3e0e' }, { c: '#ffcf4f', top: '#ffe68f', bot: '#d8862a' }, { c: '#7a3e0e' }], fill: '#b8641a', chamfer: 5 };
   const el = document.createElement('style');
   el.textContent = `
-.nv{${frameCss('nv-bar', bar)}border-bottom-width:0;position:relative;z-index:3;width:calc(100% + ${P(2)});max-width:${P(440)};display:flex;align-items:flex-end;padding:0 ${P(2)} calc(var(--sab) + ${P(1)});pointer-events:auto}
+.nv{${frameCss('nv-bar', bar)}border-bottom-width:0;position:relative;z-index:3;width:100%;max-width:${P(440)};display:flex;align-items:flex-end;padding:0 ${P(2)} calc(var(--sab) + ${P(1)});pointer-events:auto}
 .nv-tab{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:${P(2)};height:${P(30)};padding-bottom:${P(3)};color:var(--tx3);pointer-events:auto}
 .nv-tab::after{content:'';position:absolute;inset:min(0px,calc(50% - 22px))}
 .nv-tab:not(.mid).on{color:var(--gold2);background:linear-gradient(180deg,rgba(255,212,90,0) 0,rgba(255,212,90,.16) 100%)}
@@ -68,7 +68,8 @@ function installNavStyle() {
 .nv-tab:not(.on) .nv-ic{filter:saturate(.55) brightness(.8)}
 .nv-l{letter-spacing:${P(0.5)}}
 .nv-tab.mid{flex:1.25}
-.nv-medal{${frameCss('nv-medal', medal)}position:absolute;left:50%;bottom:${P(10)};width:${P(40)};height:${P(40)};margin-left:${P(-20)};display:grid;place-items:center;transition:transform .15s}
+.nv-medal{${frameCss('nv-medal', medal)}position:absolute;left:50%;bottom:${P(10)};width:${P(40)};height:${P(40)};margin-left:${P(-20)};transition:transform .15s}
+.nv-medal>.ic{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
 .nv-tab.mid.on .nv-medal{${frameCss('nv-medalOn', medalOn)}animation:nv-glow 2.4s steps(12) infinite}
 .nv-tab.mid.on{color:var(--gold)}
 .nv-tab.mid:active .nv-medal{transform:translateY(${P(1)})}

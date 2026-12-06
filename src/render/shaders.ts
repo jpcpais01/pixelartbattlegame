@@ -53,10 +53,12 @@ float bayer4(vec2 p){
   return (float(m[idx]) + 0.5) / 16.0;
 }
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// exact integer lattice hash: identical on every GPU and for any cell (float hashes drifted on some phones and broke the noise into seams)
+float ih21(vec2 c){ uvec2 q = uvec2(ivec2(c) + 131072); q = q * uvec2(1597334677u, 3812015801u); uint n = (q.x ^ q.y) * 1597334677u; n ^= n >> 16; return float(n >> 8) * (1.0 / 16777216.0); }
 float vn(vec2 p){
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(h21(i), h21(i + vec2(1,0)), f.x), mix(h21(i + vec2(0,1)), h21(i + vec2(1,1)), f.x), f.y);
+  return mix(mix(ih21(i), ih21(i + vec2(1,0)), f.x), mix(ih21(i + vec2(0,1)), ih21(i + vec2(1,1)), f.x), f.y);
 }
 float fbm2(vec2 p){ float s = 0.0, a = 0.5; for(int i=0;i<4;i++){ s += a * vn(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
 // quantize v (0..1) to n bands with ordered dither at band edges
@@ -381,8 +383,10 @@ float bayer4(vec2 p){
   return (float(m[idx]) + 0.5) / 16.0;
 }
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// exact integer lattice hash: identical on every GPU and for any cell (float hashes drifted on some phones and broke the noise into seams)
+float ih21(vec2 c){ uvec2 q = uvec2(ivec2(c) + 131072); q = q * uvec2(1597334677u, 3812015801u); uint n = (q.x ^ q.y) * 1597334677u; n ^= n >> 16; return float(n >> 8) * (1.0 / 16777216.0); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-  return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
+  return mix(mix(ih21(i), ih21(i+vec2(1,0)), f.x), mix(ih21(i+vec2(0,1)), ih21(i+vec2(1,1)), f.x), f.y); }
 float fbm(vec2 p){ float s=0.0,a=0.5; for(int i=0;i<5;i++){ s+=a*vn(p); p=p*2.02+3.7; a*=0.5;} return s; }
 vec3 sky(vec2 px){
   // px in internal pixels, y down
@@ -400,7 +404,7 @@ vec3 sky(vec2 px){
   if (c2 + d * 0.06 > 0.0) c = mix(c, uCloud.rgb * 1.05, 0.65);
   if (c2 + d * 0.06 > 0.1) c = mix(c, mix(uCloud.rgb, vec3(1.0), 0.35), 0.8);
   // stars on dark sky
-  if (uSkyDark > 0.0 && h21(floor(w * 0.5)) > 0.995) c += vec3(0.6, 0.65, 0.8) * uSkyDark * (0.5 + 0.5 * sin(uTime * 3.0 + h21(floor(w)) * 30.0));
+  if (uSkyDark > 0.0 && ih21(floor(w * 0.5)) > 0.995) c += vec3(0.6, 0.65, 0.8) * uSkyDark * (0.5 + 0.5 * sin(uTime * 3.0 + ih21(floor(w)) * 30.0));
   return c;
 }
 void main(){
@@ -542,6 +546,8 @@ uniform float uSpeedLines;
 uniform vec2 uSpeedCenter;
 out vec4 o;
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// exact integer lattice hash: identical on every GPU and for any cell (float hashes drifted on some phones and broke the noise into seams)
+float ih21(vec2 c){ uvec2 q = uvec2(ivec2(c) + 131072); q = q * uvec2(1597334677u, 3812015801u); uint n = (q.x ^ q.y) * 1597334677u; n ^= n >> 16; return float(n >> 8) * (1.0 / 16777216.0); }
 vec3 sampleScene(vec2 uv){ return texture(uScene, uv).rgb; }
 void main(){
   vec2 uv = vUV;

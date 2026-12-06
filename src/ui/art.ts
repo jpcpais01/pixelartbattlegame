@@ -131,6 +131,36 @@ export function frameCss(key: string, f: FrameSpec) {
 }
 
 // ------------------------------------------------------------------ portraits
+const heroGlowCache = new Map<string, HTMLCanvasElement>();
+/** dithered glow of the hero colour behind the bust (art-pixel grain), cached at 1x */
+function heroGlow(hero: HeroId, w: number, h: number) {
+  const key = `${hero}|${w}x${h}`;
+  let cv = heroGlowCache.get(key);
+  if (cv) return cv;
+  const d = HEROES[hero];
+  const c1 = hex2rgb(d.color), c2 = hex2rgb(d.color2);
+  cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  const id = g.createImageData(w, h);
+  const px = id.data;
+  const base = [22, 18, 41];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const dx = (x - w / 2) / (w * 0.6), dy = (y - h * 0.62) / (h * 0.7);
+    const r = Math.sqrt(dx * dx + dy * dy);
+    let t = Math.max(0, 1 - r);
+    const bayer = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]][y & 3][x & 3] / 16;
+    t = Math.floor(t * 4 + bayer * 0.9) / 4;
+    const o = (y * w + x) * 4;
+    for (let i = 0; i < 3; i++) px[o + i] = Math.round(Math.max(0, Math.min(255, base[i] + (c2[i] * 0.35 + c1[i] * 0.15 - base[i]) * t * 0.9)));
+    px[o + 3] = 255;
+  }
+  g.putImageData(id, 0, 0);
+  if (heroGlowCache.size > 300) heroGlowCache.clear();
+  heroGlowCache.set(key, cv);
+  return cv;
+}
+
 /**
  * A crisp canvas showing a hero's portrait (or splash), cropped to w x h art px.
  * Portrait pixels are drawn at an integer device scale close to half an art
@@ -146,22 +176,7 @@ export function heroCanvas(hero: HeroId, w: number, h: number, o: { splash?: boo
   cv.className = 'pxc';
   const g = cv.getContext('2d')!;
   g.imageSmoothingEnabled = false;
-  const d = HEROES[hero];
-  if (o.bg !== false) {
-    // dithered glow of the hero colour behind the bust (art-pixel grain)
-    const c1 = hex2rgb(d.color), c2 = hex2rgb(d.color2);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const dx = (x - w / 2) / (w * 0.6), dy = (y - h * 0.62) / (h * 0.7);
-      const r = Math.sqrt(dx * dx + dy * dy);
-      let t = Math.max(0, 1 - r);
-      const bayer = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]][y & 3][x & 3] / 16;
-      t = Math.floor(t * 4 + bayer * 0.9) / 4;
-      const base = [22, 18, 41];
-      const col = [0, 1, 2].map((i) => base[i] + (c2[i] * 0.35 + c1[i] * 0.15 - base[i]) * t * 0.9);
-      g.fillStyle = rgb2hex(col[0], col[1], col[2]);
-      g.fillRect(x * k, y * k, k, k);
-    }
-  }
+  if (o.bg !== false) g.drawImage(heroGlow(hero, w, h), 0, 0, w * k, h * k);
   if (!hasSheet(hero)) return cv;
   const sh = sheet(hero);
   if (o.full) {
@@ -194,5 +209,77 @@ export function heroCanvas(hero: HeroId, w: number, h: number, o: { splash?: boo
   if (o.gray) g.filter = 'grayscale(1) brightness(0.6)';
   g.drawImage(sh.img, rc[0], rc[1], rc[2], rc[3], ox, oy, dw, dh);
   g.filter = 'none';
+  return cv;
+}
+
+// ------------------------------------------------------------------ face crops
+const faceCache = new Map<string, { x: number; y: number; s: number } | null>();
+/**
+ * Where a hero's head sits in its card frame (idle, 3/4 view), found from the
+ * sprite's alpha: the body's horizontal centre in the upper half, and the
+ * first solid row there (thin weapon tips and spear points don't count).
+ * Returns a square in sprite px around the head.
+ */
+export function faceBox(key: string) {
+  if (faceCache.has(key)) return faceCache.get(key)!;
+  if (!hasSheet(key)) return null;
+  const sh = sheet(key);
+  const fr = sh.meta.card ?? sh.meta.portrait;
+  const [fx, fy, fw, fh] = fr;
+  const c = document.createElement('canvas');
+  c.width = fw; c.height = fh;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(sh.img, fx, fy, fw, fh, 0, 0, fw, fh);
+  let a: Uint8ClampedArray;
+  try { a = g.getImageData(0, 0, fw, fh).data; } catch { faceCache.set(key, null); return null; }
+  const on = (x: number, y: number) => a[(y * fw + x) * 4 + 3] > 40;
+  // body extent
+  let top = fh, bot = 0;
+  for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) if (on(x, y)) { if (y < top) top = y; if (y > bot) bot = y; }
+  if (top >= bot) { faceCache.set(key, null); return null; }
+  const bodyH = bot - top + 1;
+  // centre of mass of the upper body band (35%..60% of the height) = torso centre
+  let sx = 0, n = 0;
+  for (let y = Math.round(top + bodyH * 0.3); y < top + bodyH * 0.6; y++) for (let x = 0; x < fw; x++) if (on(x, y)) { sx += x; n++; }
+  const cx = n ? sx / n : fw / 2;
+  // head top: first row with a solid run of >= 20% body height near the centre
+  const half = Math.max(4, Math.round(bodyH * 0.22));
+  const need = Math.max(3, Math.round(bodyH * 0.12));
+  let headTop = top;
+  for (let y = top; y < top + bodyH * 0.5; y++) {
+    let run = 0, best = 0;
+    for (let x = Math.max(0, Math.round(cx - half)); x < Math.min(fw, Math.round(cx + half)); x++) { if (on(x, y)) { run++; best = Math.max(best, run); } else run = 0; }
+    if (best >= need) { headTop = y; break; }
+  }
+  // head centre: columns of the head band
+  let hx = 0, hn = 0;
+  const hb = Math.round(bodyH * 0.2);
+  for (let y = headTop; y < headTop + hb && y < fh; y++) for (let x = Math.max(0, Math.round(cx - half)); x < Math.min(fw, Math.round(cx + half)); x++) if (on(x, y)) { hx += x; hn++; }
+  const size = Math.round(bodyH * 0.4);
+  const box = { x: fx + (hn ? hx / hn : cx) - size / 2, y: fy + headTop - size * 0.12, s: size };
+  faceCache.set(key, box);
+  return box;
+}
+
+/** a square-ish crop on the hero's face, over its colour glow */
+export function faceCanvas(hero: HeroId, w: number, h: number, key: string = hero) {
+  const k = U.k;
+  const cv = document.createElement('canvas');
+  cv.width = w * k; cv.height = h * k;
+  cv.style.width = `calc(var(--px) * ${w})`;
+  cv.style.height = `calc(var(--px) * ${h})`;
+  cv.className = 'pxc';
+  const g = cv.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(heroGlow(hero, w, h), 0, 0, w * k, h * k);
+  const b = faceBox(key) ?? (key !== hero ? faceBox(hero) : null);
+  if (!b || !hasSheet(key)) return heroCanvas(hero, w, h);
+  const sh = sheet(key);
+  // whole device-pixel scale that makes the head box fill the view
+  const sc = Math.max(1, Math.round(Math.max(cv.width, cv.height) / b.s));
+  const ox = Math.round(cv.width / 2 - (b.x + b.s / 2 - (sh.meta.card ?? sh.meta.portrait)[0]) * sc);
+  const oy = Math.round(-(b.y - (sh.meta.card ?? sh.meta.portrait)[1]) * sc);
+  const fr = sh.meta.card ?? sh.meta.portrait;
+  g.drawImage(sh.img, fr[0], fr[1], fr[2], fr[3], ox, oy, fr[2] * sc, fr[3] * sc);
   return cv;
 }

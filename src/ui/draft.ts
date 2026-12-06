@@ -53,14 +53,20 @@ function artCanvas(aw: number, ah: number) {
   return { cv, g, k };
 }
 
-/** draws hero sprites (full-body splash when it fits, else the bust) bottom-aligned at centre fractions */
+/**
+ * Draws heroes full-body (idle card frame) bottom-aligned at centre fractions. One shared scale
+ * for every hero, so they keep their true relative sizes (a frog stays smaller than a minotaur);
+ * only a hero too tall for the space is stepped down to fit.
+ */
+const REF_H = 84;
 function drawHeroes(g: CanvasRenderingContext2D, k: number, aw: number, ah: number, list: { hero: HeroId; cx: number; dim?: number }[], foot = 3, maxH = ah) {
+  const room = (maxH - foot) * k;
+  const shared = Math.max(1, Math.floor(room / REF_H));
   for (const { hero, cx, dim } of list) {
     if (!hasSheet(hero)) continue;
     const sh = sheet(hero);
-    let rc = sh.meta.splash;
-    let ps = Math.floor(((maxH - foot) * k) / rc[3]);
-    if (ps < 1) { rc = sh.meta.portrait; ps = Math.max(1, Math.floor((maxH * k) / rc[3])); }
+    const rc = sh.meta.card ?? sh.meta.portrait;
+    const ps = Math.max(1, Math.min(shared, Math.floor(room / rc[3]), Math.floor((aw * k) / rc[2])));
     const dw = rc[2] * ps, dh = rc[3] * ps;
     const x = Math.round(aw * k * cx - dw / 2);
     const y = Math.round((ah - foot) * k - dh);
