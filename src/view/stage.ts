@@ -1153,8 +1153,8 @@ export class Stage {
     this.r.camY = this.cam.z * PPU * GROUND;
     // doves on the plaza keep clear of heroes and leave when a battle starts
     mapEnv.calm = !this.battle;
-    // snow rounds: a dusting gathers on the plaza over the first half minute and thaws fast after
-    this.snowCover = Math.max(0, Math.min(0.5, this.snowCover + rawDt * (mapEnv.snow > 0.5 ? 1 / 30 : -1 / 3)));
+    // snow rounds: a dusting gathers on the plaza over the first eight seconds or so and thaws fast after
+    this.snowCover = Math.max(0, Math.min(0.5, this.snowCover + rawDt * (mapEnv.snow > 0.5 ? 1 / 16 : -1 / 3)));
     this.r.post.snowCover = this.snowCover;
     mapEnv.avoid = this.battle ? this.battle.units.filter((u) => u.alive).map((u) => ({ x: u.x, z: u.z })) : [...this.planUnits, ...this.benchUnits].map((u) => ({ x: u.x, z: u.z }));
     this.map.draw(out, this.time, rawDt);
