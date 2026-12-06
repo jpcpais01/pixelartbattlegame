@@ -913,6 +913,10 @@ export class Battle {
       const q = { x: t.x + DIR16[i][0] * ring, z: t.z + DIR16[i][1] * ring };
       const c = clampArena({ x: q.x, z: q.z });
       let sc = this.wd(u, q) + (Math.abs(c.x - q.x) + Math.abs(c.z - q.z)) * 8;
+      // the camera looks down the z axis: a slot straight behind or in front of the target stacks the two
+      // sprites on screen, so prefer the flanks (behind is worst: the attacker vanishes behind its target)
+      const dz = DIR16[i][1];
+      sc += dz < 0 ? -dz * 0.55 : dz * 0.3;
       for (const o of this.units) {
         if (!o.alive || o === u || o === t) continue;
         const ov = o.rad + u.rad + 0.06 - this.wd(o, q);
