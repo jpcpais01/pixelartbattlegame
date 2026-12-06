@@ -481,7 +481,9 @@ ${cards}
 
 /* ---------------------------------------------------------------- augments */
 .aug{position:absolute;inset:0;pointer-events:none}
-.aug.pick{pointer-events:auto}
+.aug.pick{pointer-events:auto;display:flex;flex-direction:column;padding:calc(var(--sat) + ${P(8)}) 0 max(14vh, ${P(8)})}
+.aug.pick>.aug-head{margin-top:auto}
+.aug.pick>.aug-foot{margin-bottom:auto}
 .aug-scrim{position:absolute;inset:0;background:rgba(7,6,13,.72);background-image:repeating-conic-gradient(rgba(7,6,13,.35) 0 25%,transparent 0 50%);background-size:${P(2)} ${P(2)};animation:fadein .3s both}
 .aug.t-legendary .aug-scrim{background-color:rgba(30,8,14,.78)}
 @keyframes fadein{from{opacity:0}}
