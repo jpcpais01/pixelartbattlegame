@@ -17,10 +17,14 @@ import { texFromImage, loadImage, type Tex } from '../render/gl';
 import { PPU, GROUND, HEIGHT, PX } from '../render/proj';
 
 /** time-of-day state the stage feeds the map (0 = day .. 1 = deep night) */
-export const mapEnv = { night: 0, rain: 0 };
+/** stage-driven mood: night/rain levels, `calm` between battles, and the bodies plaza doves keep clear of */
+export const mapEnv = { night: 0, rain: 0, calm: true, avoid: [] as { x: number; z: number }[] };
+
+interface Dove { x: number; z: number; y: number; tx: number; tz: number; st: 'land' | 'ground' | 'fly'; t: number; next: number; pose: number; flip: boolean; coat: number; vx: number; vz: number; vy: number; ph: number }
 import type { FxOut } from './vfx';
 import { hexX, hexZ, BENCH_Z, BENCH, benchX, COLS, ROWS, HEX_W } from '../sim/hex';
 import META from '../gen/map/map.json';
+import { sfx } from '../audio/sfx';
 
 export interface MapLayer {
   /** sky + ambient palette for the post pass */
@@ -197,6 +201,9 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
   let seed = 1;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   let birdT = 5;
+  const doves: Dove[] = [];
+  let doveSfx = false;
+  let calmT = 0;
   let birdRun: { y: number; dir: number; t0: number; n: number } | null = null;
   const flies = Array.from({ length: 7 }, (_, i) => ({ x: CX + (i & 1 ? 1 : -1) * (5.2 + hh(i) * 2.2), z: -3.5 + hh(i + 9) * 8.5, ph: hh(i + 3) * 6 }));
 
@@ -542,6 +549,70 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
           }
         }
       }
+
+      // ---- plaza doves: flutter in between battles, peck and hop about, scatter from heroes and at the call to fight
+      calmT = mapEnv.calm ? calmT + dt : 0;
+      const near = (x: number, z: number, r: number) => mapEnv.avoid.some((a) => (a.x - x) * (a.x - x) + (a.z - z) * (a.z - z) < r * r);
+      if (calmT > 2.5 && doves.length === 0) {
+        const n = 3 + Math.floor(rnd() * 3);
+        for (let i = 0; i < n && doves.length < n; i++) {
+          let tx = 0, tz = 0, ok = false;
+          for (let k = 0; k < 12 && !ok; k++) { tx = -3.8 + rnd() * 7.6; tz = -4.3 + rnd() * 6.5; ok = !near(tx, tz, 1.4); }
+          if (!ok) continue;
+          const side = rnd() < 0.5 ? -1 : 1;
+          doves.push({ x: tx + side * 5, z: tz - 1.5, y: 3.2, tx, tz, st: 'land', t: -i * 0.35 - rnd() * 0.4, next: 0, pose: 0, flip: side > 0, coat: rnd() < 0.3 ? 1 : 0, vx: 0, vz: 0, vy: 0, ph: rnd() * 6 });
+        }
+      }
+      let flushed = false;
+      for (let i = doves.length - 1; i >= 0; i--) {
+        const d = doves[i];
+        d.t += dt;
+        if (d.st === 'land') {
+          if (d.t < 0) continue;
+          const k = Math.min(1, d.t / 1.6), e = 1 - (1 - k) * (1 - k);
+          const sx0 = d.tx + (d.flip ? 5 : -5), sz0 = d.tz - 1.5;
+          d.x = sx0 + (d.tx - sx0) * e; d.z = sz0 + (d.tz - sz0) * e; d.y = 3.2 * (1 - e);
+          if (k >= 1) { d.st = 'ground'; d.y = 0; d.next = 0.3 + rnd() * 0.8; d.t = 0; }
+          if (!mapEnv.calm) { d.st = 'fly'; d.vx = d.flip ? -1.8 : 1.8; d.vz = -0.6; d.vy = 2.2; }
+        } else if (d.st === 'ground') {
+          if (!mapEnv.calm || near(d.x, d.z, 0.9)) {
+            // take off away from whatever startled it (or just up and out)
+            let ax = 0, az = 0;
+            for (const a of mapEnv.avoid) { const dx = d.x - a.x, dz = d.z - a.z, l = dx * dx + dz * dz; if (l < 4) { ax += dx / (l + 0.1); az += dz / (l + 0.1); } }
+            if (Math.abs(ax) + Math.abs(az) < 0.01) { ax = d.x < 0 ? -1 : 1; az = -0.5; }
+            const l = Math.hypot(ax, az) || 1;
+            d.vx = (ax / l) * 2.4; d.vz = (az / l) * 1.2 - 0.4; d.vy = 2.4 + rnd() * 0.8;
+            d.flip = d.vx < 0; d.st = 'fly'; d.t = rnd() * 0.15; flushed = true;
+            continue;
+          }
+          d.next -= dt;
+          if (d.next <= 0) {
+            const r = rnd();
+            if (r < 0.45) { d.pose = 1; d.next = 0.25 + rnd() * 0.2; }
+            else if (r < 0.7) { d.pose = 0; d.flip = !d.flip; d.next = 0.4 + rnd() * 0.8; }
+            else if (r < 0.9) {
+              const nx = d.x + (d.flip ? -0.18 : 0.18), nz = d.z + (rnd() - 0.5) * 0.12;
+              if (!near(nx, nz, 1)) { d.x = nx; d.z = nz; }
+              d.pose = 2; d.y = 0.06; d.next = 0.18;
+            } else { d.pose = 0; d.next = 0.6 + rnd() * 1.2; }
+          } else if (d.pose === 2 && d.next < 0.1) { d.y = 0; d.pose = 0; }
+        } else {
+          d.x += d.vx * dt; d.z += d.vz * dt; d.y += d.vy * dt; d.vy += 0.6 * dt;
+          if (d.y > 6 || d.x < -9 || d.x > 9) { doves.splice(i, 1); continue; }
+        }
+        const sx = X(d.x), sy = Y(d.z, d.y);
+        if (!onScreen(sx, sy, 12)) continue;
+        const airborne = d.st !== 'ground';
+        const f = airborne ? 3 + [0, 1, 2, 1][Math.floor((t + d.ph) * 14) % 4] : d.pose;
+        const dep = airborne && d.y > 1.4 ? 0.03 : cam.depth(d.z);
+        spr(airborne ? out.fx : out.geo, 'dove', d.coat * 6 + f, sx, sy, dep, undefined, d.flip);
+        // a soft contact shadow under ground doves and low fliers
+        if (d.y < 1.5) {
+          const gy = Y(d.z, 0), a = 0.28 * (1 - d.y / 1.5);
+          out.fx.push({ i: { x: sx - 3, y: gy, w: 6, h: 1, kind: Kind.Square, col: [0.1, 0.08, 0.14, a], depth: cam.depth(d.z) + 0.0005 } });
+        }
+      }
+      if (flushed && !doveSfx) { doveSfx = true; sfx.play('whoosh', 0.14, 1.7); setTimeout(() => { doveSfx = false; }, 600); }
 
       // ---- birds: a small flock crosses the upper sky now and then
       birdT -= dt;

@@ -20,7 +20,7 @@ import {
 } from './scene';
 import { paintGround } from './ground';
 import { bakeWater } from './water';
-import { paintBirds, paintCloud, paintCloudBank, hazeImg } from './paint2d';
+import { paintBirds, paintDoves, paintCloud, paintCloudBank, hazeImg } from './paint2d';
 import { sideFall, frontFall, cascade, isletFall, paintPuffs, FALL_FRAMES } from './falls';
 import { floraSpots } from './flora';
 import { hex } from '../color';
@@ -159,6 +159,8 @@ async function main() {
   anims.isletFall = fall(isletFall(FR));
   anims.puff = paintPuffs().map((im) => ({ img: im, ox: -Math.floor(im.w / 2), oy: -Math.floor(im.h / 2) }));
   anims.bird = paintBirds().map((im) => ({ img: im, ox: -3, oy: -2 }));
+  // feet at the anchor for the ground poses (rows 0-5), body centre for the flight poses
+  anims.dove = paintDoves().map((im) => ({ img: im, ox: -Math.floor(im.w / 2), oy: im.h === 9 ? -8 : -6 }));
   anims.cloud = [paintCloud(72, 22, 1), paintCloud(52, 18, 2), paintCloud(96, 28, 3), paintCloud(150, 40, 4)].map((im) => ({ img: im, ox: -Math.round(im.w / 2), oy: -im.h }));
   anims.bank = [paintCloudBank(256, 40, 11, 0), paintCloudBank(256, 30, 12, 1), paintCloudBank(192, 26, 13, 1)].map((im) => ({ img: im, ox: 0, oy: -im.h }));
 

@@ -125,3 +125,39 @@ export function hazeImg(img: Img, c: RGB, t: number): Img {
   }
   return out;
 }
+
+/**
+ * plaza doves (side view, facing right; the runtime flips them): 3 ground poses (stand, peck, tail-up hop)
+ * then 3 flight poses (wings up, level, down). Two coats: grey rock dove and white dove.
+ */
+export function paintDoves(): Img[] {
+  const ground = [
+    ['..........ooo.', '.........oHHeb', '.........oHHo.', '...ooooooHHo..', '.ooWWWWBBBBo..', 'oWWWWWBBBBBo..', '.ooWWBBBBBo...', '...ooooooo....', '.....l..l.....'],
+    ['..............', '..............', '..............', '...oooooooo...', '.ooWWWWBBBBoo.', 'oWWWWWBBBBBHo.', '.ooWWBBBBBoHHo', '...ooooooooHeb', '.....l..l.....'],
+    ['..........ooo.', '.........oHHeb', 'o........oHHo.', 'oo.ooooooHHo..', '.oWWWWWBBBBo..', '..WWWWBBBBBo..', '..oWWBBBBBo...', '...ooooooo....', '....l....l....'],
+  ];
+  const E = '................';
+  const fly = [
+    ['.....oo.........', '.....oWo........', '.....oWWo.......', '......oWWo......', '......oWWWo..oo.', 'oo..oooWWWooHHeb', 'oWWoBBBBBBBBHHo.', '.oooBBBBBBBBoo..', '....oooooooo....', E],
+    [E, E, E, E, '....oooooooo.oo.', 'oo.oWWWWWWWWoHeb', 'oWWoBBBBBBBBHHo.', '.oooBBBBBBBBoo..', '....oooooooo....', E],
+    [E, E, E, E, '.............oo.', 'oo..oooooooooHeb', 'oWWoBBBBBBBBHHo.', '.oooBBBBBBWWoo..', '....ooooWWWo....', '.......oWWo.....'],
+  ];
+  const coats: Record<string, string>[] = [
+    { o: '#2e2a3e', B: '#bcbacc', W: '#8f8da6', H: '#6a9a98', e: '#120f1c', b: '#e0a060', l: '#d0605a' },
+    { o: '#4a4560', B: '#f6f3fb', W: '#d2cbe2', H: '#ffffff', e: '#120f1c', b: '#e8a868', l: '#d0705a' },
+  ];
+  const out: Img[] = [];
+  for (const coat of coats) {
+    for (const p of [...ground, ...fly]) {
+      if (p.some((r) => r.length !== p[0].length)) throw new Error('dove rows differ in width');
+      const img = blank(p[0].length, p.length);
+      p.forEach((row, y) => [...row].forEach((ch, x) => {
+        const c = coat[ch];
+        // light from the upper left: top rows face up, the rest face the viewer
+        if (c) put(img, x, y, hex(c), 0, 0.45, y < 4 ? 0.85 : 0.62);
+      }));
+      out.push(img);
+    }
+  }
+  return out;
+}
