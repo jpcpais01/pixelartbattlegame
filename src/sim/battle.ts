@@ -887,6 +887,9 @@ export class Battle {
       let sc = ld;
       const v = this.byId.get(e.target);
       const onBack = !!v && v.team === u.team && !v.melee && v.alive;
+      // a target one or two hits from death is worth a short detour (finish it before the healer does)
+      const ehp = e.hp + e.shield;
+      if ((role === 'ranged' || role === 'diver') && ehp <= u.stat('ad') * 1.6 && d < this.attackReach(u, e) + 2.2) sc -= 1.6;
       if (role === 'diver') sc -= (e.melee ? 0 : 2.4) + hurt * 1.4;
       else if (role === 'ranged') {
         // pick off the wounded, help whoever is diving our backline, and focus what our frontline is on
@@ -1021,7 +1024,9 @@ export class Battle {
     if (Math.abs(c.x - u.x - kx) + Math.abs(c.z - u.z - kz) > 0.5) return false; // cornered
     u.mem.kx = kx; u.mem.kz = kz;
     u.mem.kiteEnd = T + sec(0.45);
-    u.mem.kiteCd = T + sec(hunter ? 3 : 5.5);
+    // a wounded backliner backs off more eagerly
+    const low = u.hp < u.maxHp * 0.35 ? 0.6 : 1;
+    u.mem.kiteCd = T + sec((hunter ? 3 : 5.5) * low);
     this.steer(u, { x: u.x + kx, z: u.z + kz }, null);
     return true;
   }
