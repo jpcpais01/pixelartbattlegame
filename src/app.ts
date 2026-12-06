@@ -347,6 +347,8 @@ class App {
   private afterBattle() {
     const g = this.game, me = g.me;
     if (g.phase !== 'battle') return;
+    // the result banner takes the centre: a legendary title still on screen bows out
+    this.words.dismissAll('title');
     const hpBefore = me.hp;
     // who carried this fight (my side is team 0)
     const top = (this.stage.battle?.units ?? []).filter((u) => u.team === 0).sort((a, b) => b.dmgDealt - a.dmgDealt).slice(0, 3)

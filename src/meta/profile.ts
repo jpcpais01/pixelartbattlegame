@@ -142,7 +142,8 @@ export const xpNeed = (lv: number) => 100 + (lv - 1) * 40;
 export function levelOf(xp = profile.xp) {
   let lv = 1, into = xp;
   while (into >= xpNeed(lv) && lv < 99) { into -= xpNeed(lv); lv++; }
-  return { lv, into, need: xpNeed(lv) };
+  // the top level shows a full bar, never more
+  return { lv, into: Math.min(into, xpNeed(lv)), need: xpNeed(lv) };
 }
 /** commander xp for a finished run */
 export function runXp(o: { wins: number; place: number; players: number; rounds: number }): number {
