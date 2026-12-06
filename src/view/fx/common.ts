@@ -428,7 +428,7 @@ export const commonFx = {
       c.dir.hitstop(0.045);
       c.dir.shake(2, 0.1);
       c.sound('crit', 0.6);
-    } else if (e.tag === 'attack') c.sound('hit', 0.3, 0.85 + ((e.t * 13) % 7) * 0.05);
+    }
   },
 
   heal(c: FxCtx, uid: number, amount: number) {

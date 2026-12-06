@@ -449,6 +449,7 @@ export class Stage {
           const u = b.byId.get(e.u);
           if (!u || !u.alive) continue;
           const hf = HERO_FX[u.hero];
+          sfx.setPan((this.cam.sx(u.x) / Math.max(1, this.r.iw)) * 2 - 1);
           if (hf?.impact) hf.impact(c, e);
           else commonFx.impact(c, e);
         }
@@ -459,6 +460,10 @@ export class Stage {
   private onEvent(e: SimEvent) {
     const b = this.battle!;
     const c = this.ctx();
+    // sounds from this event pan to where it happened
+    const eu = 'u' in e && typeof e.u === 'number' ? b.byId.get(e.u) : undefined;
+    const ex = eu ? eu.x : 'x' in e && typeof e.x === 'number' ? e.x : null;
+    if (ex !== null) sfx.setPan((this.cam.sx(ex) / Math.max(1, this.r.iw)) * 2 - 1);
     switch (e.type) {
       case 'act': {
         const u = b.byId.get(e.u);
@@ -496,6 +501,14 @@ export class Stage {
         const hf = src ? HERO_FX[src.hero] : undefined;
         const custom = hf?.hit?.(c, e);
         if (!custom) commonFx.hit(c, e);
+        // impact layer for basic attacks, by what was hit: armour rings, bodies thud, arrows thunk
+        if (e.tag === 'attack' && !e.crit && src) {
+          const armored = u.def.classes.includes('ironclad');
+          const k = (e.t * 7 + e.u) % 5;
+          if (!src.melee && src.def.classes.includes('hunter')) sfx.play('arrowhit', 0.42, 0.9 + k * 0.05);
+          else if (armored && k < 2) sfx.play('clang', 0.32, 0.92 + k * 0.08);
+          else sfx.play('hit', src.melee ? 0.4 : 0.26, 0.88 + k * 0.06);
+        }
         this.dmgNumber(e.u, e.amount, e.dtype, !!e.crit);
         break;
       }
