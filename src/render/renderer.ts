@@ -381,6 +381,16 @@ export class Renderer {
     return nl;
   }
 
+  /**
+   * Draw one tiny item through every program and blend mode once, behind the loading screen: drivers
+   * that compile shaders on first use would otherwise stall the first battle frame (or the first ring
+   * or crack an ability drops) for tens to hundreds of ms.
+   */
+  warm() {
+    const it = (kind: number): DrawItem => ({ i: { x: 0, y: 0, w: 2, h: 2, kind, col: [0, 0, 0, 1], depth: 0.999 } });
+    this.render([it(0), it(11), it(2)], [it(2)], [it(3)], [it(11)], [it(1)]);
+  }
+
   /** Render a frame. Lists are pre-sorted by the caller. */
   /** `mul`: multiplicative ground decals (shadows) applied to the lit ground only, crisp and dither-free */
   render(geo: DrawItem[], fx: DrawItem[], fxAdd: DrawItem[], overlay: DrawItem[], mul: DrawItem[] = []) {

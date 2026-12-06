@@ -642,14 +642,14 @@ void main(){
   vec3 bl = texture(uBloomTex, iuv).rgb;
   c += bl * uBloom;
   // soft shoulder so HDR highlights don't clip harshly; leaves 0..0.8 untouched
-  c = mix(c, 0.8 + (1.0 - exp(-(c - 0.8) * 2.5)) * 0.35, step(0.8, c));
+  if (max(c.r, max(c.g, c.b)) > 0.8) c = mix(c, 0.8 + (1.0 - exp(-(c - 0.8) * 2.5)) * 0.35, step(0.8, c));
   float l = dot(c, vec3(0.299, 0.587, 0.114));
   c = mix(vec3(l), c, uSat);
   c = (c - 0.5) * uContrast + 0.5;
   c *= uTint;
   float dsk = uDesat;
   if (uKeep.z > 0.0 && dsk > 0.0) { vec2 kd = (ipx - uKeep.xy) * vec2(1.0, 0.8); dsk *= smoothstep(uKeep.z * 0.55, uKeep.z, length(kd)); }
-  c = mix(c, vec3(l) * vec3(0.85, 0.9, 1.1), dsk);
+  if (dsk > 0.0) c = mix(c, vec3(l) * vec3(0.85, 0.9, 1.1), dsk);
   // speed lines (cutscenes)
   if (uSpeedLines > 0.0) {
     vec2 d = uv - uSpeedCenter;
@@ -662,9 +662,11 @@ void main(){
   vec2 vd = uv - 0.5;
   c *= 1.0 - dot(vd, vd) * uVignette;
   // overtime: the edges bleed toward a hot red (luma-kept so it reads as light, not paint)
-  float dz = clamp(dot(vd, vd) * 3.2 - 0.12, 0.0, 1.0) * uDanger;
-  c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.9, 0.55, 0.45), dz);
-  c = mix(c, uFlash.rgb, uFlash.a);
+  if (uDanger > 0.0) {
+    float dz = clamp(dot(vd, vd) * 3.2 - 0.12, 0.0, 1.0) * uDanger;
+    c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.9, 0.55, 0.45), dz);
+  }
+  if (uFlash.a > 0.0) c = mix(c, uFlash.rgb, uFlash.a);
   o = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
 

@@ -132,7 +132,73 @@ function hex(c: string) { const n = parseInt(c.slice(1), 16); return [(n >> 16) 
  * Card art for a cosmetic (or loot): hero skins show their full-body card
  * frame, augment skins a big glowing sigil of the augment, loot its icon.
  */
+/**
+ * Card art is static, but painting it (per-pixel glow, sprites, icons) cost tens of ms per card, and a
+ * store or collection page paints dozens: every page switch froze. Paint each look once, then hand out
+ * copies (one drawImage each). Copies made while the first paint still waits on an image redraw after it.
+ */
+const artCache = new Map<string, { cv: HTMLCanvasElement; wait: Promise<unknown> | null }>();
+function copyCanvas(src: HTMLCanvasElement) {
+  const c = src.cloneNode(false) as HTMLCanvasElement;
+  const paint = () => { const g = c.getContext('2d')!; g.clearRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0); };
+  paint();
+  return { c, paint };
+}
+export function cachedArt(key: string, make: () => { cv: HTMLCanvasElement; wait: Promise<unknown> | null }): HTMLCanvasElement {
+  key += '|' + Math.round(window.devicePixelRatio || 1);
+  let e = artCache.get(key);
+  if (!e) {
+    e = make();
+    const entry = e;
+    artCache.set(key, entry);
+    if (artCache.size > 400) artCache.delete(artCache.keys().next().value!);
+    // a failed image leaves the art incomplete: forget it so the next page paints it again
+    entry.wait?.then(() => { entry.wait = null; }, () => artCache.delete(key));
+    return entry.cv;
+  }
+  const { c, paint } = copyCanvas(e.cv);
+  e.wait?.then(paint, () => {});
+  return c;
+}
+
+/** cards below the fold paint when they scroll near the view, so a long grid opens instantly */
+const lazyIO = typeof IntersectionObserver === 'function'
+  ? new IntersectionObserver((es) => {
+    for (const e of es) {
+      if (!e.isIntersecting) continue;
+      lazyIO!.unobserve(e.target);
+      const job = lazyPaint.get(e.target);
+      lazyPaint.delete(e.target);
+      job?.paint();
+    }
+  }, { rootMargin: '50% 0px' })
+  : null;
+const lazyPaint = new Map<Element, { paint: () => void; t: number }>();
+/** placeholders of pages thrown away before they scrolled into view: stop observing them */
+function sweepLazy() {
+  const now = performance.now();
+  for (const [el, j] of lazyPaint) if (!el.isConnected && now - j.t > 3000) { lazyIO?.unobserve(el); lazyPaint.delete(el); }
+}
+
 export function cosArt(item: Cosmetic | Loot | { kind: 'default'; hero: string }, w: number, hh: number, o: { splash?: boolean; bg?: boolean } = {}) {
+  if (!lazyIO) return cosArtNow(item, w, hh, o);
+  // a blank canvas of the same size and class holds the place; the painted art replaces it on sight
+  const { cv } = pxCanvas(w, hh);
+  if (lazyPaint.size > 120) sweepLazy();
+  lazyPaint.set(cv, { paint: () => { if (cv.isConnected) cv.replaceWith(cosArtNow(item, w, hh, o)); }, t: performance.now() });
+  lazyIO.observe(cv);
+  return cv;
+}
+
+function cosArtNow(item: Cosmetic | Loot | { kind: 'default'; hero: string }, w: number, hh: number, o: { splash?: boolean; bg?: boolean }) {
+  const id = item.kind === 'default' ? 'default:' + item.hero : (item as { id: string }).id;
+  // a hero skin whose sheet isn't loaded yet paints later: let that one through uncached
+  if (item.kind === 'hero' && !hasSheet((item as Cosmetic & { kind: 'hero' }).id)) return cosArtPaint(item, w, hh, o).cv;
+  return cachedArt(`cos|${id}|${w}x${hh}|${o.splash ? 1 : 0}|${o.bg === false ? 0 : 1}`, () => cosArtPaint(item, w, hh, o));
+}
+
+function cosArtPaint(item: Cosmetic | Loot | { kind: 'default'; hero: string }, w: number, hh: number, o: { splash?: boolean; bg?: boolean }) {
+  let wait: Promise<unknown> | null = null;
   const { cv, g, k } = pxCanvas(w, hh);
   const r: Rarity = item.kind === 'default' ? 'rare' : item.rarity;
   const col = item.kind === 'hero' || item.kind === 'aug' ? item.color : RARITY[r].color;
@@ -174,7 +240,7 @@ export function cosArt(item: Cosmetic | Loot | { kind: 'default'; hero: string }
     g.fillStyle = 'rgba(255,255,255,0.35)';
     for (let x = 2; x < w - 2; x += 6) { g.fillRect(x * k, 1 * k, 3 * k, 3 * k); g.fillRect(x * k, H - 4 * k, 3 * k, 3 * k); }
     const aug = item;
-    void loadImage(iconURL(AUG_ICON[aug.aug] ?? 'star')).then((img) => {
+    wait = loadImage(iconURL(AUG_ICON[aug.aug] ?? 'star')).then((img) => {
       const s = Math.max(1, Math.floor(Math.min(w * 0.5 / img.width, hh * 0.5 / img.height)));
       const dw = img.width * s * k, dh = img.height * s * k;
       g.filter = `${aug.mono ? `grayscale(1) sepia(1) saturate(3) hue-rotate(${aug.rot - 38}deg)` : `hue-rotate(${aug.rot}deg) saturate(${aug.sat})`} drop-shadow(0 0 ${3 * k}px ${aug.color})`;
@@ -184,13 +250,13 @@ export function cosArt(item: Cosmetic | Loot | { kind: 'default'; hero: string }
   } else {
     const name = (item as Loot).icon === 'coin' ? 'coin' : (item as Loot).icon === 'dust' ? 'prism' : 'crystal';
     const tint = (item as Loot).icon === 'dust' ? '#8ff6ff' : (item as Loot).icon === 'shard' ? '#b48aff' : undefined;
-    void loadImage(iconURL(name, tint)).then((img) => {
+    wait = loadImage(iconURL(name, tint)).then((img) => {
       const s = Math.max(1, Math.floor(Math.min(w * 0.62 / img.width, hh * 0.5 / img.height)));
       const dw = img.width * s * k, dh = img.height * s * k;
       g.drawImage(img, Math.round((cv.width - dw) / 2), Math.round((cv.height - dh) / 2 - hh * 0.06 * k), dw, dh);
     });
   }
-  return cv;
+  return { cv, wait };
 }
 
 export const AUG_ICON: Record<string, string> = {
