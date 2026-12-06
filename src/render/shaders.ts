@@ -176,7 +176,9 @@ vec4 shape(int kind, vec2 L, vec2 size, vec4 col, vec4 col2, vec4 P, vec4 E){
     float ang = atan(L.y, L.x + 1e-5);
     float v = fract(ang / 6.28318 * P.y + r * P.z - uTime * 1.5);
     float m = smoothstep(0.0, 0.5, v) * (1.0 - smoothstep(0.5, 1.0, v));
-    float b = band(m * (1.0 - r * 0.8), 4.0);
+    // P.w > 0: a hollow wind band peaking at radius P.w (tornado walls) instead of a centre-heavy swirl
+    float fall = P.w > 0.0 ? clamp(1.0 - abs(r - P.w) / 0.38, 0.0, 1.0) : 1.0 - r * 0.8;
+    float b = band(m * fall, 4.0);
     if (b <= 0.0) return vec4(0);
     return vec4(fxRamp(b, col.rgb, col2.rgb), b);
   }
