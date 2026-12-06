@@ -8,7 +8,7 @@
  *   6. overlay pass in screen pixels (bars, numbers)
  */
 import { type GL, Program, type Tex, type FBO, emptyTex, makeFBO } from './gl';
-import { QUAD_VS, GBUF_FS, FX_FS, FULL_VS, LIGHT_FS, BRIGHT_FS, BLUR_FS, COMPOSITE_FS, OVERLAY_FS } from './shaders';
+import { QUAD_VS, GBUF_FS, FX_FS, FULL_VS, LIGHT_FS, BRIGHT_FS, GLOW_FS, BLUR_FS, COMPOSITE_FS, OVERLAY_FS } from './shaders';
 import { PX } from './proj';
 
 export const FLOATS = 28;
@@ -122,6 +122,9 @@ export interface Post {
   cloud: [number, number, number];
   skyDark: number;
   bloomThr: number;
+  /** additive glow soft knee: values above glowKnee roll off toward glowMax */
+  glowKnee: number;
+  glowMax: number;
 }
 
 export function defaultPost(): Post {
@@ -129,7 +132,7 @@ export function defaultPost(): Post {
     zoom: 1, focus: [0.5, 0.5], shake: [0, 0], bloom: 0.8, ca: 0, sat: 1.08, contrast: 1.04, vignette: 0.55,
     flash: [1, 1, 1, 0], desat: 0, letter: 0, tint: [1, 1, 1], amb: [1, 1, 1], emis: 1.6, shocks: [],
     speedLines: 0, speedCenter: [0.5, 0.5],
-    skyTop: [0.22, 0.36, 0.62], skyBot: [0.62, 0.74, 0.9], cloud: [0.93, 0.95, 1.0], skyDark: 0, bloomThr: 0.82,
+    skyTop: [0.22, 0.36, 0.62], skyBot: [0.62, 0.74, 0.9], cloud: [0.93, 0.95, 1.0], skyDark: 0, bloomThr: 0.82, glowKnee: 0.5, glowMax: 1.05,
   };
 }
 
@@ -145,6 +148,7 @@ export class Renderer {
   fxProg: Program;
   lightProg: Program;
   brightProg: Program;
+  glowProg: Program;
   blurProg: Program;
   compProg: Program;
   overProg: Program;
@@ -152,6 +156,7 @@ export class Renderer {
   batch: Batch;
   gbuf!: FBO;
   scene!: FBO;
+  glow!: FBO;
   depth!: WebGLRenderbuffer;
   b1!: FBO; b1t!: FBO; b2!: FBO; b2t!: FBO; b3!: FBO; b3t!: FBO;
   hdr: boolean;
@@ -181,6 +186,7 @@ export class Renderer {
     this.fxProg = new Program(gl, QUAD_VS, FX_FS, 'fx');
     this.lightProg = new Program(gl, FULL_VS, LIGHT_FS, 'light');
     this.brightProg = new Program(gl, FULL_VS, BRIGHT_FS, 'bright');
+    this.glowProg = new Program(gl, FULL_VS, GLOW_FS, 'glow');
     this.blurProg = new Program(gl, FULL_VS, BLUR_FS, 'blur');
     this.compProg = new Program(gl, FULL_VS, COMPOSITE_FS, 'composite');
     this.overProg = new Program(gl, QUAD_VS, OVERLAY_FS, 'overlay');
@@ -226,6 +232,7 @@ export class Renderer {
     gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, iw, ih);
     this.gbuf = makeFBO(gl, [emptyTex(gl, iw, ih, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE), emptyTex(gl, iw, ih, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE)], this.depth);
     this.scene = makeFBO(gl, [emptyTex(gl, iw, ih, fmt, gl.RGBA, type)], this.depth);
+    this.glow = makeFBO(gl, [emptyTex(gl, iw, ih, fmt, gl.RGBA, type)], this.depth);
     const mk = (d: number) => makeFBO(gl, [emptyTex(gl, Math.max(1, Math.ceil(iw / d)), Math.max(1, Math.ceil(ih / d)), fmt, gl.RGBA, type, true)]);
     this.b1 = mk(2); this.b1t = mk(2);
     this.b2 = mk(4); this.b2t = mk(4);
@@ -329,9 +336,20 @@ export class Renderer {
     }
     if (fx.length) this.draw(this.fxProg, fx, iw, ih, -1);
     if (fxAdd.length) {
+      // additive glow accumulates in its own buffer (same depth), then lands through a soft knee
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.glow.fb);
+      gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
       this.draw(this.fxProg, fxAdd, iw, ih, -1);
+      gl.disable(gl.DEPTH_TEST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.fb);
+      const gp = this.glowProg.use();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.glow.tex[0].tex);
+      gp.i1('uSrc', 0).f1('uKnee', P.glowKnee).f1('uMax', P.glowMax);
+      gl.bindVertexArray(this.fullVao);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.disable(gl.BLEND);
     }
     gl.depthMask(true);

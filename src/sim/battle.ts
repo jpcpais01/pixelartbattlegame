@@ -119,6 +119,9 @@ export class Unit {
   rad = 0.38;
   px = 0;
   pz = 0;
+  /** physical shove (world units/s), decays fast: hit reactions and lunges, applied even mid-action */
+  kx = 0;
+  kz = 0;
   // hooks
   onAttackHit: Hook<[Battle, Unit, Unit, number]> = []; // (b, self, target, damage)
   onDamaged: Hook<[Battle, Unit, Unit | null, number, DType]> = [];
@@ -387,6 +390,17 @@ export class Battle {
     const k = (this.tick - m.start) / Math.max(1, m.end - m.start);
     return { x: m.fx + (m.tx - m.fx) * k, z: m.fz + (m.tz - m.fz) * k };
   }
+  /** shove u along (dx, dz) (normalised here) at `v` world units/s; decays over ~0.2 s, travels ~v * 0.12 */
+  shove(u: Unit, dx: number, dz: number, v: number) {
+    if (!u.alive || u.ccImmune > 0 || u.motion || u.has('knockup') || u.has('root') || u.mem.giant) return;
+    const l = Math.sqrt(dx * dx + dz * dz);
+    if (l < 1e-4) return;
+    const k = v * (0.38 / Math.max(0.3, u.rad)) / l;
+    u.kx += dx * k;
+    u.kz += dz * k;
+    const m = Math.sqrt(u.kx * u.kx + u.kz * u.kz);
+    if (m > 4) { u.kx *= 4 / m; u.kz *= 4 / m; }
+  }
   face(u: Unit, x: number, z: number) {
     const dx = x - u.x, dz = z - u.z;
     const l = Math.sqrt(dx * dx + dz * dz);
@@ -489,11 +503,26 @@ export class Battle {
       if (vamp > 0) this.heal(src, amt * vamp, src);
     }
     // bonus damage (tag 'x:...') does not re-trigger on-damage-dealt effects
-    if (src && !o.tag?.startsWith('x:')) for (const h of src.onDealt) h(this, src, t, amt, dtype, o.tag ?? (o.attack ? 'attack' : ''));
+    if (src && !o.tag?.startsWith('x:') && o.tag !== 'reflect') for (const h of src.onDealt) h(this, src, t, amt, dtype, o.tag ?? (o.attack ? 'attack' : ''));
     for (const h of t.onDamaged) h(this, t, src, amt, dtype);
-    if (src && t.reflect > 0 && o.tag !== 'reflect' && src.alive) this.damage(t, src, amt * t.reflect, 'true', { tag: 'reflect', noVamp: true });
+    if (src && t.reflect > 0 && o.tag !== 'reflect' && !o.tag?.startsWith('x:') && src.alive) this.damage(t, src, amt * t.reflect, 'true', { tag: 'reflect', noVamp: true });
     if (t.hp <= 0) this.kill(t, src);
+    else if (src && src !== t && !flat && !DOT_KINDS.has(o.tag ?? '')) this.react(src, t, amt, !!o.attack, crit);
     return amt;
+  }
+
+  /** physical hit reactions: melee blows and big spells knock the victim back a step */
+  private react(src: Unit, t: Unit, amt: number, attack: boolean, crit: boolean) {
+    const dx = t.x - src.x, dz = t.z - src.z;
+    if (attack) {
+      if (!src.melee && !crit) { this.shove(t, dx, dz, 0.35); return; }
+      let v = src.melee ? 0.9 : 0.6;
+      if (crit) v *= 2;
+      if (src.rad >= 0.42 || src.mem.giant) v *= 1.5;
+      this.shove(t, dx, dz, v);
+    } else if (amt >= t.maxHp * 0.08) {
+      this.shove(t, dx, dz, Math.min(2.6, 0.8 + (amt / t.maxHp) * 6));
+    }
   }
 
   kill(t: Unit, src: Unit | null) {
@@ -575,6 +604,17 @@ export class Battle {
       if (!u.alive) continue;
       this.tickUnit(u);
     }
+    // shoves (hit reactions, lunges) slide units a few pixels, even mid-swing
+    for (const u of this.units) {
+      if (!u.alive || (u.kx === 0 && u.kz === 0)) continue;
+      if (u.motion || u.has('knockup')) { u.kx = u.kz = 0; continue; }
+      u.x += u.kx * DT;
+      u.z += u.kz * DT;
+      clampArena(u);
+      u.kx *= 0.72;
+      u.kz *= 0.72;
+      if (u.kx * u.kx + u.kz * u.kz < 0.01) u.kx = u.kz = 0;
+    }
     this.separate();
     // end check
     const a0 = this.units.some((u) => u.alive && u.team === 0);
@@ -627,7 +667,11 @@ export class Battle {
     if (u.motion) return; // mid-step
     const kit = KITS[u.hero];
     // special
-    if (u.special >= 100 && u.specialUsed < u.specialMax && !u.has('silence') && this.enemies(u).length) {
+    // specials are staggered (one per team every 0.8 s, one on the field every 0.4 s) so each big moment reads on its own
+    if (u.special >= 100 && u.specialUsed < u.specialMax && !u.has('silence') && this.enemies(u).length
+      && T >= (this.flags['spNext' + u.team] ?? 0) && T >= (this.flags.spNext ?? 0)) {
+      this.flags['spNext' + u.team] = T + sec(0.8);
+      this.flags.spNext = T + sec(0.4);
       u.special = 0;
       u.specialUsed++;
       const tid = kit.specialTarget ? kit.specialTarget(this, u) : this.pickTarget(u)?.uid ?? -1;
@@ -661,8 +705,99 @@ export class Battle {
         for (const h of u.onAttack) h(this, u, tgt);
       }
     } else if (!u.has('root')) {
-      this.steer(u, u.melee ? this.meleeSlot(u, tgt) : tgt, tgt);
+      if (u.melee) {
+        const slot = this.meleeSlot(u, tgt);
+        if (this.gapClose(u, tgt, slot)) return;
+        this.steer(u, (this.role(u) !== 'tank' ? this.flank(u, tgt) : null) ?? slot, tgt);
+      } else this.steer(u, this.rangedGoal(u, tgt), tgt);
     } else this.brake(u);
+  }
+
+  /** forward direction of a team on the board (team 0 starts at the bottom, larger z) */
+  private fwd(team: Team) {
+    return team === 0 ? -1 : 1;
+  }
+
+  /**
+   * ranged approach: walk to the edge of range, not into the target, and in the opening
+   * seconds stay behind the frontline (the advance reads as a formation, tanks first)
+   */
+  private rangedGoal(u: Unit, t: Unit): P {
+    const reach = this.attackReach(u, t);
+    const dx = u.x - t.x, dz = u.z - t.z;
+    const l = Math.sqrt(dx * dx + dz * dz) || 1;
+    const stand = Math.max(0.6, reach - 0.3);
+    let goal: P = { x: t.x + (dx / l) * stand, z: t.z + (dz / l) * stand };
+    if (this.tick < sec(3.5)) {
+      const f = this.fwd(u.team);
+      let front = -1e9;
+      for (const a of this.units) if (a.alive && a.team === u.team && a.melee) front = Math.max(front, a.z * f);
+      if (front > -1e9) {
+        const cap = front - 0.55;
+        if (goal.z * f > cap) goal = { x: goal.x, z: cap * f };
+      }
+    }
+    return clampArena({ x: goal.x, z: goal.z });
+  }
+
+  /**
+   * divers and fighters chasing a target behind enemy bodies swing wide round the side
+   * instead of grinding through the scrum (side is sticky; the open side is preferred)
+   */
+  private flank(u: Unit, t: Unit): P | null {
+    const dx = t.x - u.x, dz = t.z - u.z;
+    const l = Math.sqrt(dx * dx + dz * dz);
+    if (l < 1.5) { u.mem.flank = 0; return null; }
+    const wx = dx / l, wz = dz / l;
+    let block = 0;
+    for (const e of this.units) {
+      if (!e.alive || e === t || e === u || e.team === u.team) continue;
+      const rx = e.x - u.x, rz = e.z - u.z;
+      const a = rx * wx + rz * wz;
+      if (a < 0.2 || a > l - 0.3) continue;
+      if (Math.abs(-rx * wz + rz * wx) < u.rad + e.rad + 0.25) block++;
+    }
+    if (!block) { u.mem.flank = 0; return null; }
+    if (!u.mem.flank) {
+      // count bodies on each side of the line
+      let left = 0, right = 0;
+      for (const e of this.units) {
+        if (!e.alive || e === u || e === t) continue;
+        const rx = e.x - u.x, rz = e.z - u.z;
+        const a = rx * wx + rz * wz;
+        if (a < 0 || a > l + 0.5) continue;
+        if (-rx * wz + rz * wx > 0) left++; else right++;
+      }
+      u.mem.flank = left < right ? 1 : left > right ? -1 : (u.uid & 1 ? 1 : -1);
+    }
+    const side = u.mem.flank;
+    const off = Math.min(1.9, 0.9 + block * 0.45);
+    // waypoint beside the blockers, a little short of the target
+    const along = Math.max(0.6, l * 0.55);
+    const q = clampArena({ x: u.x + wx * along - wz * side * off, z: u.z + wz * along + wx * side * off });
+    if (this.wd(u, q) < 0.35) return null;
+    return q;
+  }
+
+  /** blademasters dash the last stretch onto a target that is a few steps away (cooldown) */
+  private gapClose(u: Unit, t: Unit, slot: P): boolean {
+    const T = this.tick;
+    if (!u.def.classes.includes('blademaster') || T < sec(1) || T < (u.mem.dashCd ?? 0) || u.has('slow')) return false;
+    const d = this.wd(u, slot);
+    if (d < 1.6 || d > 3.6) return false;
+    // only when the lane is clear (no dashing through bodies)
+    const dx = slot.x - u.x, dz = slot.z - u.z;
+    for (const o of this.units) {
+      if (!o.alive || o === u || o === t) continue;
+      const rx = o.x - u.x, rz = o.z - u.z;
+      const a = (rx * dx + rz * dz) / d;
+      if (a < 0 || a > d) continue;
+      if (Math.abs((-rx * dz + rz * dx) / d) < u.rad + o.rad) return false;
+    }
+    u.mem.dashCd = T + sec(6);
+    this.face(u, t.x, t.z);
+    this.moveTo(u, slot.x, slot.z, 'dash', Math.max(0.18, d / 11));
+    return true;
   }
 
   // ------------------------------------------------------------ free movement + AI
@@ -693,15 +828,22 @@ export class Battle {
     for (const e of this.units) {
       if (!e.targetable || e.team === u.team) continue;
       const d = this.wd(u, e);
+      // frontliners hold their lane (sideways distance costs more), so the clash spreads across the field
+      const dx = e.x - u.x, dz = e.z - u.z;
+      const ld = role === 'tank' || role === 'fighter' ? Math.sqrt(dx * dx * 2.1 + dz * dz) : d;
       const hurt = 1 - e.hp / Math.max(1, e.maxHp);
-      let sc = d;
+      let sc = ld;
+      const v = this.byId.get(e.target);
+      const onBack = !!v && v.team === u.team && !v.melee && v.alive;
       if (role === 'diver') sc -= (e.melee ? 0 : 2.4) + hurt * 1.4;
-      else if (role === 'ranged') sc -= hurt * 0.9;
-      else if (role === 'tank') {
-        // peel: punish whoever is hitting our backline
-        const v = this.byId.get(e.target);
-        if (v && v.team === u.team && !v.melee && d < 2.6) sc -= 1.0;
-      }
+      else if (role === 'ranged') {
+        // pick off the wounded, help whoever is diving our backline, and focus what our frontline is on
+        sc -= hurt * 1.3;
+        if (onBack && d < 3.5) sc -= 1.2;
+        let focus = 0;
+        for (const a of this.units) if (a.alive && a.team === u.team && a.melee && a.target === e.uid) focus++;
+        sc -= Math.min(2, focus) * 0.35;
+      } else if (onBack && d < 3.4) sc -= role === 'tank' ? 1.8 : 0.9; // peel for the backline
       if (e === cur) sc -= 1.2;
       sc += (e.uid % 97) * 1e-4;
       if (sc < bs) { bs = sc; best = e; }
@@ -802,7 +944,8 @@ export class Battle {
   /** hunters back off from a melee attacker between shots (short bursts, with a cooldown) */
   private kite(u: Unit) {
     const T = this.tick;
-    if (u.has('root') || !u.def.classes.includes('hunter') || u.melee) return false;
+    if (u.has('root') || u.melee) return false;
+    const hunter = u.def.classes.includes('hunter');
     if (T < (u.mem.kiteEnd ?? -1)) {
       this.steer(u, { x: u.x + (u.mem.kx ?? 0), z: u.z + (u.mem.kz ?? 0) }, null);
       return true;
@@ -822,7 +965,7 @@ export class Battle {
     if (Math.abs(c.x - u.x - kx) + Math.abs(c.z - u.z - kz) > 0.5) return false; // cornered
     u.mem.kx = kx; u.mem.kz = kz;
     u.mem.kiteEnd = T + sec(0.45);
-    u.mem.kiteCd = T + sec(3);
+    u.mem.kiteCd = T + sec(hunter ? 3 : 5.5);
     this.steer(u, { x: u.x + kx, z: u.z + kz }, null);
     return true;
   }
@@ -876,6 +1019,8 @@ export class Battle {
       const t = this.byId.get(a.target);
       if (!t || !t.alive) return;
       u.attacks++;
+      // melee lunge: the body commits into the swing
+      if (u.melee) this.shove(u, t.x - u.x, t.z - u.z, 0.7);
       u.mana = Math.min(u.stat('mana'), u.mana + 10);
       u.special = Math.min(100, u.special + 2.5);
       if (u.def.projSpeed > 0) {

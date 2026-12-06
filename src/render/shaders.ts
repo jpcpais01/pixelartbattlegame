@@ -418,6 +418,26 @@ void main(){
   o = vec4(c * k, 1.0);
 }`;
 
+/**
+ * Additive glow composite: every additive effect accumulates in its own buffer, then lands on the
+ * scene through a soft knee, so one effect keeps its full punch while ten overlapping ones can no
+ * longer stack into a white-out (hue is kept: the brightest channel is compressed, the rest scaled).
+ */
+export const GLOW_FS = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUV;
+uniform sampler2D uSrc;
+uniform float uKnee;
+uniform float uMax;
+out vec4 o;
+void main(){
+  vec3 g = texture(uSrc, vUV).rgb;
+  float m = max(g.r, max(g.g, g.b));
+  float r = uMax - uKnee;
+  float t = m <= uKnee ? m : uKnee + r * (1.0 - exp(-(m - uKnee) / r));
+  o = vec4(g * (t / max(m, 0.0001)), 1.0);
+}`;
+
 export const BLUR_FS = /* glsl */ `#version 300 es
 precision highp float;
 in vec2 vUV;
