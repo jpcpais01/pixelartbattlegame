@@ -81,6 +81,8 @@ function ghost(c: FxCtx, uid: number, x: number, z: number, fx: number, fz: numb
   const h = c.hero(uid);
   if (!h || !hasSheet(h)) return;
   const sh = sheet(h);
+  if (!sh.color) return;
+  const tex = sh.color;
   const { d, flip } = dirFor(fx, fz, dirCount(sh.meta));
   const fr = frameOf(sh.meta, sh.meta.anims.attack ? 'attack' : 'idle', d, 0.62);
   c.vfx.run({
@@ -89,7 +91,7 @@ function ghost(c: FxCtx, uid: number, x: number, z: number, fx: number, fz: numb
       const sx = Math.round(c.cam.sx(x)), sy = Math.round(c.cam.sy(z, 0));
       const ox = flip ? -(fr[2] + fr[4]) : fr[4];
       const a = 1 - k;
-      out.add.push({ tex: sh.color, i: { x: sx + ox, y: sy + fr[5], w: fr[2], h: fr[3], u: fr[0], v: fr[1], uw: fr[2], vh: fr[3], flip, col: [col[0], col[1], col[2], a], col2: [ICE[0], ICE[1], ICE[2], 0.45], depth: c.cam.depth(z), inten: 0.95 } });
+      out.add.push({ tex, keep: true, i: { x: sx + ox, y: sy + fr[5], w: fr[2], h: fr[3], u: fr[0], v: fr[1], uw: fr[2], vh: fr[3], flip, col: [col[0], col[1], col[2], a], col2: [ICE[0], ICE[1], ICE[2], 0.45], depth: c.cam.depth(z), inten: 0.95 } });
     },
   });
 }

@@ -9,6 +9,7 @@
  */
 import { type GL, Program, type Tex, type FBO, emptyTex, makeFBO } from './gl';
 import { QUAD_VS, GBUF_FS, FX_FS, FULL_VS, LIGHT_FS, BRIGHT_FS, BLUR_FS, COMPOSITE_FS, OVERLAY_FS } from './shaders';
+import { PX } from './proj';
 
 export const FLOATS = 28;
 
@@ -190,15 +191,22 @@ export class Renderer {
     this.white = { tex: wt, w: 1, h: 1 };
   }
 
-  /** Pick an integer pixel scale so the art resolution is ~targetW wide (portrait) or ~targetH tall (landscape). */
-  resize(cssW: number, cssH: number, dpr: number, target = 300) {
+  /**
+   * Pick the pixel scale so the art resolution is ~target wide (portrait) or ~target*1.6 tall (landscape).
+   * Low-density screens get an integer scale (crisp, even pixels); on high-density screens (dpr >= 1.5)
+   * a fractional scale is invisible and lets the board fill the view exactly.
+   */
+  resize(cssW: number, cssH: number, dpr: number, target = 300 * PX) {
     const dw = Math.round(cssW * dpr), dh = Math.round(cssH * dpr);
     const short = Math.min(dw, dh * 0.62);
-    // keep at least ~280 internal px across so the whole board + bench fits on narrow phones
-    const scale = Math.max(1, Math.min(Math.round(short / target), Math.floor(dw / 280)));
+    // keep at least ~0.96 * target internal px across so the whole board + bench fits on narrow phones
+    const minW = target * 0.96;
+    let scale = Math.min(short / target, dw / minW);
+    if (dpr >= 1.5) scale = Math.max(1, scale);
+    else scale = Math.max(1, Math.min(Math.round(short / target + 0.3), Math.floor(dw / minW)));
     const iw = Math.ceil(dw / scale), ih = Math.ceil(dh / scale);
-    // canvas is exactly iw*scale x ih*scale device px (a hair larger than the viewport; overflow hidden)
-    const sw = iw * scale, sh = ih * scale;
+    // canvas is iw*scale x ih*scale device px (a hair larger than the viewport; overflow hidden)
+    const sw = Math.round(iw * scale), sh = Math.round(ih * scale);
     this.canvas.width = sw;
     this.canvas.height = sh;
     this.canvas.style.width = sw / dpr + 'px';
@@ -397,4 +405,6 @@ export interface DrawItem {
   i: Inst;
   tex?: Tex;
   ntex?: Tex;
+  /** already at true resolution (hero frames reused by effects): skip the effect-size scale */
+  keep?: boolean;
 }

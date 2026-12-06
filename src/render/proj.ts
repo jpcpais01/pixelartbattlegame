@@ -4,7 +4,12 @@
  * The ground is seen at 50 deg (depth squash GROUND); heights use the
  * sprites' 35 deg bake (HEIGHT) so effects line up with baked limbs.
  */
-export const PPU = 30;
+export const PPU = 45;
+/** art-pixel scale relative to the original 30 px/unit design: effect sizes, offsets and UI-in-world authored in
+ * "old pixels" multiply by PX so they keep their world size at the higher sprite resolution */
+export const PX = PPU / 30;
+/** the px-per-unit hero effects are authored in (sizes then get scaled by PX when drawn) */
+export const OPPU = 30;
 export const GROUND = 0.766;
 export const HEIGHT = 0.82;
 

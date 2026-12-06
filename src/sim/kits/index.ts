@@ -2,9 +2,9 @@
  * Hero kits: passive, basic attack, ability (mana) and special (gauge, once
  * per battle). Visual choreography is driven by the fx names emitted here.
  */
-import type { Kit, Unit } from '../battle';
+import type { Battle, Kit, Unit } from '../battle';
 import type { HeroId } from '../../data/heroes';
-import { ap, mag, spotBeside, enemiesOnSegment, pullToward, repeat } from './util';
+import { ap, mag, spotBeside, enemiesOnSegment, pullToward, pushAlong, repeat } from './util';
 import { hd } from '../hex';
 
 const SEC = 30;
@@ -454,4 +454,308 @@ const astra: Kit = {
   },
 };
 
-export const KITS: Record<HeroId, Kit> = { garrick, valka, vex, mirelle, korrin, lirael, seren, oakheart, sol, astra };
+// ---------------------------------------------------------------- Pip
+/** the enemy with the most enemies around it, skipping already-chosen spots */
+function clusterTargets(b: Battle, u: Unit, n: number, r: number): Unit[] {
+  const out: Unit[] = [];
+  const pool = b.enemies(u);
+  for (let i = 0; i < n && pool.length; i++) {
+    let best: Unit | null = null, bs = -1;
+    for (const e of pool) {
+      const s = b.enemiesNear(u, e, r).filter((x) => !out.includes(x)).length * 10 - b.dist(u, e) * 0.5;
+      if (s > bs) { bs = s; best = e; }
+    }
+    if (!best) break;
+    out.push(best);
+  }
+  while (out.length < n && out.length) out.push(out[out.length - 1]);
+  return out;
+}
+
+const pip: Kit = {
+  projectile: (b, u, v) => (v === 1 ? 'stickyBomb' : 'bomb'),
+  attackVariant: (b, u) => ((u.attacks + 1) % 4 === 0 ? 1 : 0),
+  attackHit(b, u, t) {
+    b.damage(u, t, u.stat('ad'), 'phys', { attack: true });
+    if (u.attacks % 4 === 0) {
+      b.fx('bombBlast', { u, x: t.x, z: t.z, data: { r: 1, big: 0 } });
+      for (const e of b.enemiesNear(u, t, 1)) b.damage(u, e, mag(u, [70, 105, 160]), 'magic', { tag: 'overclock' });
+    }
+  },
+  cast(b, u) {
+    const ts = clusterTargets(b, u, 3, 1);
+    const dmg = mag(u, [120, 180, 280]);
+    ts.forEach((t, i) => {
+      b.schedule(i * 5, () => {
+        if (!u.alive) return;
+        const x = t.x, z = t.z;
+        b.projectile(u, null, 'barrageBomb', 8, (b) => {
+          b.fx('bombBlast', { u, x, z, data: { r: 1, big: i === 2 ? 1 : 0 } });
+          for (const e of b.enemiesNear(u, { x, z }, 1)) {
+            b.damage(u, e, dmg, 'magic');
+            if (i === 2) b.status(e, 'stun', 0.75, 0, u.uid);
+          }
+        }, { tx: x, tz: z, y: 1.1, data: { i }, minTime: 0.45 });
+      });
+    });
+  },
+  specialTarget(b, u) {
+    const c = b.bestCluster(u, 2);
+    u.mem.bx = c.x;
+    u.mem.bz = c.z;
+    return c.uid;
+  },
+  special(b, u) {
+    const x = u.mem.bx ?? u.x, z = u.mem.bz ?? u.z, at = { x, z };
+    const dmg = mag(u, [300, 450, 700]);
+    b.projectile(u, null, 'bigBomb', 6, (b) => {
+      b.fx('bigBombFuse', { u, x, z, data: { fuse: 1, r: 2 } });
+      b.schedule(30, () => {
+        b.fx('bigBoom', { u, x, z, data: { r: 2 } });
+        for (const e of b.enemiesNear(u, at, 2)) {
+          b.damage(u, e, dmg, 'magic');
+          const dx = e.x - x, dz = e.z - z;
+          pushAlong(b, e, dx || 0.01, dz, 1.3, 0.4);
+          b.status(e, 'knockup', 0.5, 0, u.uid);
+        }
+      });
+    }, { tx: x, tz: z, y: 1.2, minTime: 0.6 });
+  },
+};
+
+// ---------------------------------------------------------------- Kira
+const kira: Kit = {
+  attackVariant: (b, u) => u.attacks % 3,
+  init(b, u) {
+    u.onAttack.push((b, self) => {
+      const n = Math.min(8, (self.mem.flow ?? 0) + 1);
+      if (n === self.mem.flow) return;
+      self.mem.flow = n;
+      b.buff(self, { stat: 'as', mul: 1 + 0.06 * n, dur: -1, key: 'flow' });
+      if (n === 8) b.fx('kiraFlowMax', { u: self });
+    });
+  },
+  cast(b, u) {
+    b.fx('cycloneKick', { u, x: u.x, z: u.z, data: { r: 1 } });
+    const dmg = mag(u, [150, 225, 350]) + u.stat('ad') * 0.6;
+    for (const e of b.enemiesNear(u, u, 1)) {
+      b.damage(u, e, dmg, 'phys');
+      pushAlong(b, e, e.x - u.x || 0.01, e.z - u.z, 0.9, 0.3);
+    }
+    b.shieldUnit(u, mag(u, [120, 180, 280]), 4, u, 'cyclone');
+  },
+  specialTarget(b, u) {
+    const c = b.bestCluster(u, 1.5);
+    u.mem.tx = c.x;
+    u.mem.tz = c.z;
+    return c.uid;
+  },
+  special(b, u) {
+    const at = { x: u.mem.tx ?? u.x, z: u.mem.tz ?? u.z };
+    b.fx('eyeOfStorm', { u, x: at.x, z: at.z, data: { dur: 3, r: 2 } });
+    const dmg = mag(u, [60, 90, 140]);
+    repeat(b, 6, 0.5, () => {
+      for (const e of b.enemiesNear(u, at, 2.5)) {
+        pullToward(b, e, at, 0.35, 0.7, 0.3);
+        b.damage(u, e, dmg, 'magic', { tag: 'storm' });
+      }
+    });
+    b.schedule(90, () => {
+      b.fx('stormRelease', { u, x: at.x, z: at.z, data: { r: 2 } });
+      for (const e of b.enemiesNear(u, at, 2)) b.status(e, 'knockup', 1, 0, u.uid);
+    });
+  },
+};
+
+// ---------------------------------------------------------------- Morwen
+const morwen: Kit = {
+  projectile: 'raven',
+  init(b, u) {
+    u.mem.scan = 0;
+    u.onTick.push((b, self) => {
+      const from = self.mem.scan;
+      self.mem.scan = b.tick;
+      for (const e of b.units) {
+        if (e.team === self.team || e.alive || e.deadAt <= from || e.deadAt > b.tick) continue;
+        if (b.dist(self, e) > 3.3) continue;
+        b.heal(self, self.maxHp * 0.1, self);
+        self.mana = Math.min(self.stat('mana'), self.mana + 20);
+        b.fx('graveHarvest', { u: self, x: e.x, z: e.z });
+      }
+    });
+  },
+  cast(b, u) {
+    const ts = b.enemies(u).sort((a, c) => c.stat('ad') * c.stat('as') - a.stat('ad') * a.stat('as') || a.uid - c.uid).slice(0, 2);
+    const per = mag(u, [200, 300, 450]) / 6;
+    for (const t of ts) {
+      b.fx('witherHex', { u, target: t, data: { dur: 3 } });
+      b.buff(t, { stat: 'amp', mul: 0.7, dur: 3, key: 'wither' });
+      repeat(b, 6, 0.5, () => { if (t.alive) b.damage(u, t, per, 'magic', { tag: 'wither' }); });
+    }
+  },
+  special(b, u) {
+    b.fx('nightOfRavens', { u, data: { dur: 1.4 } });
+    const dmg = mag(u, [250, 375, 600]);
+    const foes = b.enemies(u).slice().sort((a, c) => a.x - c.x || a.uid - c.uid);
+    let total = 0;
+    foes.forEach((e, i) => {
+      b.schedule(8 + Math.min(24, i * 2), () => {
+        if (!e.alive) return;
+        b.fx('ravenStrike', { u, target: e });
+        total += b.damage(u, e, dmg, 'magic', { tag: 'ravens' });
+        b.status(e, 'silence', 1.5, 0, u.uid);
+      });
+    });
+    b.schedule(36, () => {
+      const al = b.allies(u);
+      for (const a of al) {
+        b.heal(a, (total * 0.3) / Math.max(1, al.length), u);
+        b.fx('ravenMend', { u, target: a });
+      }
+    });
+  },
+};
+
+// ---------------------------------------------------------------- Brakka
+const brakka: Kit = {
+  attackVariant: (b, u) => u.attacks % 2,
+  init(b, u) {
+    const rage = (b: Battle, self: Unit) => {
+      const k = Math.round((1 - self.hp / self.maxHp) * 10) / 10;
+      if (k === self.mem.rage) return;
+      self.mem.rage = k;
+      b.buff(self, { stat: 'ad', mul: 1 + 0.5 * k, dur: -1, key: 'rage' });
+    };
+    u.onDamaged.push((b, self) => rage(b, self));
+    u.onHealed.push((b, self) => rage(b, self));
+  },
+  attackHit(b, u, t) {
+    const d = b.damage(u, t, u.stat('ad'), 'phys', { attack: true });
+    for (const e of b.enemiesNear(u, t, 1)) if (e !== t) b.damage(u, e, d * 0.5, 'phys', { tag: 'x:cleave' });
+  },
+  castTarget: (b, u) => (b.farthestEnemy(u, 3) ?? b.pickTarget(u))?.uid ?? -1,
+  cast(b, u, a) {
+    const t = b.byId.get(a.target) ?? b.pickTarget(u);
+    if (!t) return;
+    const ax = u.x, az = u.z;
+    const c = spotBeside(b, t, u, false, u.rad, u);
+    b.moveTo(u, c.x, c.z, 'dash', 0.3);
+    b.face(u, t.x, t.z);
+    const hits = enemiesOnSegment(b, u, ax, az, u.x, u.z, 0.8).filter((e) => e !== t);
+    b.fx('goreCharge', { u, target: t, x: ax, z: az, data: { tx: u.x, tz: u.z } });
+    const dmg = mag(u, [250, 375, 600]) + u.stat('ad');
+    b.schedule(7, () => {
+      for (const e of hits) b.status(e, 'knockup', 0.5, 0, u.uid);
+      if (!t.alive) return;
+      b.fx('goreHit', { u, target: t });
+      b.damage(u, t, dmg, 'phys');
+      b.status(t, 'stun', 1.25, 0, u.uid);
+    });
+  },
+  specialTarget(b, u) {
+    const c = b.bestCluster(u, 2);
+    u.mem.lx = c.x;
+    u.mem.lz = c.z;
+    return c.uid;
+  },
+  specialStart(b, u, a) {
+    const c = spotBeside(b, { x: u.mem.lx ?? u.x, z: u.mem.lz ?? u.z }, u, false, u.rad, u);
+    b.moveTo(u, c.x, c.z, 'leap', (a.impact - a.start) / SEC, 3);
+  },
+  special(b, u) {
+    const at = { x: u.x, z: u.z };
+    b.fx('earthshaker', { u, x: at.x, z: at.z, data: { r: 2 } });
+    const dmg = mag(u, [400, 600, 1000]) + u.stat('ad') * 1.5;
+    for (const e of b.enemiesNear(u, at, 2)) {
+      b.damage(u, e, dmg, 'phys');
+      b.status(e, 'stun', 1.5, 0, u.uid);
+    }
+    b.buff(u, { stat: 'dr', add: 0.4, dur: 4, key: 'earthshaker' });
+  },
+};
+
+// ---------------------------------------------------------------- Nyra
+const nyra: Kit = {
+  projectile: 'sunlance',
+  init(b, u) {
+    u.mem.aegisT = 6;
+    u.onTick.push((b, self) => {
+      if (b.tick < self.mem.aegisT) return;
+      self.mem.aegisT = b.tick + 8 * SEC;
+      const amt = mag(self, [150, 225, 600]);
+      b.shieldUnit(self, amt, 6, self, 'aegis');
+      b.fx('aegisWings', { u: self, target: self });
+      const a = b.lowestAlly(self, self);
+      if (a) {
+        b.shieldUnit(a, amt, 6, self, 'aegis');
+        b.fx('aegisWings', { u: self, target: a });
+      }
+    });
+  },
+  attackHit(b, u, t) {
+    const d = b.damage(u, t, u.stat('ad'), 'phys', { attack: true });
+    const dx = t.x - u.x, dz = t.z - u.z, l = Math.hypot(dx, dz) || 1;
+    const behind = enemiesOnSegment(b, u, t.x, t.z, t.x + (dx / l) * 1.6, t.z + (dz / l) * 1.6, 0.6).filter((e) => e !== t)[0];
+    if (behind) {
+      b.fx('lancePierce', { u: t, target: behind });
+      b.damage(u, behind, d * 0.5, 'phys', { tag: 'x:pierce' });
+    }
+  },
+  castTarget(b, u) {
+    // aim down the line that skewers the most enemies
+    let best: Unit | null = null, bn = -1;
+    for (const e of b.enemies(u)) {
+      if (b.dist(u, e) > 5) continue;
+      const dx = e.x - u.x, dz = e.z - u.z, l = Math.hypot(dx, dz) || 1;
+      const n = enemiesOnSegment(b, u, u.x, u.z, u.x + (dx / l) * 6, u.z + (dz / l) * 6, 0.6).length;
+      if (n > bn) { bn = n; best = e; }
+    }
+    return (best ?? b.pickTarget(u))?.uid ?? -1;
+  },
+  cast(b, u, a) {
+    const t = b.byId.get(a.target);
+    if (!t) return;
+    const dx = t.x - u.x, dz = t.z - u.z, l = Math.hypot(dx, dz) || 1;
+    const ex = u.x + (dx / l) * 6, ez = u.z + (dz / l) * 6;
+    b.fx('judgementSpear', { u, x: u.x, z: u.z, data: { tx: ex, tz: ez } });
+    const dmg = mag(u, [300, 450, 1200]);
+    const hits = enemiesOnSegment(b, u, u.x, u.z, ex, ez, 0.65);
+    hits.sort((p, q) => b.wd(u, p) - b.wd(u, q));
+    hits.forEach((e) => {
+      b.schedule(Math.round(b.wd(u, e) * 1.6), () => {
+        if (!e.alive) return;
+        b.damage(u, e, dmg, 'magic');
+        b.status(e, 'stun', 0.5, 0, u.uid);
+      });
+    });
+  },
+  specialTarget(b, u) {
+    const t = b.enemies(u).sort((a, c) => a.hp - c.hp || a.uid - c.uid)[0];
+    return (t ?? b.nearestEnemy(u))?.uid ?? -1;
+  },
+  specialStart(b, u, a) {
+    b.status(u, 'untargetable', (a.impact - a.start) / SEC, 0, u.uid);
+    const t = b.byId.get(a.target);
+    if (!t) return;
+    u.mem.dx = t.x;
+    u.mem.dz = t.z;
+    const c = spotBeside(b, t, u, false, u.rad, u);
+    b.moveTo(u, c.x, c.z, 'leap', (a.impact - a.start) / SEC, 4.5);
+  },
+  special(b, u) {
+    const at = { x: u.mem.dx ?? u.x, z: u.mem.dz ?? u.z };
+    b.fx('valkyrieDescent', { u, x: at.x, z: at.z, data: { r: 1.5 } });
+    const dmg = mag(u, [700, 1050, 2800]);
+    for (const e of b.enemiesNear(u, at, 1.5)) {
+      b.damage(u, e, dmg, 'magic');
+      b.status(e, 'knockup', 0.75, 0, u.uid);
+    }
+    for (const a of b.alliesNear(u, u, 3)) {
+      b.heal(a, a.maxHp * 0.2, u);
+      b.buff(a, { stat: 'as', mul: 1.3, dur: 4, key: 'valkyrie' });
+      if (a !== u) b.fx('valkyrieBlessing', { u, target: a });
+    }
+  },
+};
+
+export const KITS: Record<HeroId, Kit> = { garrick, valka, vex, mirelle, korrin, lirael, seren, oakheart, sol, astra, pip, kira, morwen, brakka, nyra };

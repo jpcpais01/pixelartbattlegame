@@ -5,7 +5,7 @@
  * crisp pixel lightning, and small world/screen helpers.
  */
 import { Kind, type DrawItem } from '../../../render/renderer';
-import { GROUND, HEIGHT, PPU } from '../../../render/proj';
+import { GROUND, HEIGHT, OPPU as PPU } from '../../../render/proj';
 import { E, hexc, mixc, type C3, type FxOut, type Num, type ShapeOpts } from '../../vfx';
 import type { FxCtx, P3 } from '../api';
 import type { Tex } from '../../../render/gl';

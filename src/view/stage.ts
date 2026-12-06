@@ -3,8 +3,8 @@
  * timeline), in-world overlay (bars, numbers) and the live battle playback.
  */
 import { Renderer, Kind, type DrawItem, type RGBA } from '../render/renderer';
-import { Cam, PPU, GROUND, HEIGHT } from '../render/proj';
-import { sheet, dirFor, dirCount, frameOf, hasSheet } from '../render/sprites';
+import { Cam, PPU, PX, GROUND, HEIGHT } from '../render/proj';
+import { sheet, dirFor, dirCount, frameOf, hasSheet, touch } from '../render/sprites';
 import type { FrameRect } from '../render/spriteTypes';
 import { makePixFont, type PixFont } from '../render/pixfont';
 import { texFromImage, loadImage, type Tex } from '../render/gl';
@@ -96,7 +96,7 @@ const RUN_CYCLE_PER_UNIT = 0.81;
 const TURN_RATE = 11;
 const TEAM_COL: [C3, C3] = [[0.35, 0.85, 1], [1, 0.38, 0.4]];
 /** contact shadow width (art px) per hero footprint */
-const SHADOW_W: Record<string, number> = { garrick: 22, valka: 22, vex: 20, mirelle: 20, korrin: 26, lirael: 22, seren: 26, oakheart: 34, sol: 24, astra: 22 };
+const SHADOW_W: Record<string, number> = { garrick: 22, valka: 22, vex: 20, mirelle: 20, korrin: 26, lirael: 22, seren: 26, oakheart: 34, sol: 24, astra: 22, pip: 16, kira: 22, morwen: 22, brakka: 36, nyra: 24 };
 
 export class Stage {
   cam = new Cam();
@@ -335,9 +335,9 @@ export class Stage {
   director: Director = {
     // shake is deliberately tamed: big fights are already busy, so only real impacts move the camera, and gently
     shake: (px, dur) => {
-      const a = px * 0.35 * this.shakeScale;
+      const a = px * 0.35 * this.shakeScale * PX;
       if (a < 0.9) return;
-      this.shakeAmp = Math.min(this.cine ? 3 : 2, Math.max(this.shakeAmp, a));
+      this.shakeAmp = Math.min((this.cine ? 3 : 2) * PX, Math.max(this.shakeAmp, a));
       this.shakeT = Math.max(this.shakeT, Math.min(dur, 0.35));
     },
     flash: (col, a, dur) => { this.flashC = col; this.flashA = Math.max(this.flashA, a); this.flashD = dur; },
@@ -744,8 +744,8 @@ export class Stage {
     let best: VUnit | null = null, bd = 1e9;
     for (const u of list) {
       const sx = this.cam.sx(u.x), sy = this.cam.sy(u.z, u.y);
-      if (ix < sx - 14 || ix > sx + 14 || iy < sy - 44 || iy > sy + 6) continue;
-      const d = Math.abs(ix - sx) + Math.abs(iy - (sy - 18)) * 0.5 - u.z * 0.01;
+      if (ix < sx - 14 * PX || ix > sx + 14 * PX || iy < sy - 44 * PX || iy > sy + 6 * PX) continue;
+      const d = Math.abs(ix - sx) + Math.abs(iy - (sy - 18 * PX)) * 0.5 - u.z * 0.01;
       if (d < bd) { bd = d; best = u; }
     }
     return best;
@@ -774,6 +774,8 @@ export class Stage {
     const units = this.battle ? this.battleUnits() : this.planUnits;
     const all = [...units, ...this.benchUnits];
     for (const u of all) this.drawUnit(u, geo, over);
+    // everything from here on is effect art authored at 30 px/unit: scaled by PX about each item's centre
+    const g0 = geo.length, f0 = fx.length, a0 = add.length;
     // hero idle flourishes
     if (this.battle) {
       const c = this.ctx();
@@ -782,6 +784,7 @@ export class Stage {
     }
     this.vfx.draw(out);
     if (this.cine?.c.draw) this.cine.c.draw(this.ctx(), this.cine.t, out);
+    if (PX !== 1) { scaleItems(geo, g0); scaleItems(fx, f0); scaleItems(add, a0); }
     this.drawNumbers(over);
     // sort: geometry by depth handled by depth buffer + painter order for equal depths
     this.r.lights = out.lights.slice(0, 48);
@@ -803,7 +806,7 @@ export class Stage {
   }
 
   private drawUnit(u: VUnit, geo: DrawItem[], over: DrawItem[]) {
-    if (!hasSheet(u.hero)) return;
+    if (!hasSheet(u.hero) || !touch(u.hero)) return;
     const sh = sheet(u.hero);
     const st = this.state(u.key);
     // ease the visible facing toward the sim's so turns sweep instead of snapping
@@ -840,7 +843,7 @@ export class Stage {
     const depth = this.cam.depth(u.z);
     // contact shadow (crisp multiply decal, no dither) + a soft cast toward the light's far side, then the team ring
     if (u.alpha > 0.05) {
-      const sw = (SHADOW_W[u.hero] ?? 22) * (u.scale ?? 1);
+      const sw = (SHADOW_W[u.hero] ?? 22) * PX * (u.scale ?? 1);
       const shrink = Math.max(0.45, 1 - u.y * 0.3);
       const fade = u.dead ? Math.min(1, u.alpha) : 1;
       const m = (v: number) => 1 - (1 - v) * fade;
@@ -852,7 +855,7 @@ export class Stage {
       this.mulItems.push({ i: { x: sx - w / 2, y: gy - h / 2, w, h, kind: Kind.Disc, p1: 1, col: [m(0.62), m(0.6), m(0.7), 1], col2: [m(0.76), m(0.75), m(0.82), 1], depth: 0.985 } });
       if (u.bars && this.battle && !u.dead) {
         const tc = TEAM_COL[u.team];
-        const rw = Math.max(20, w + 4) & ~1, rh = Math.max(8, Math.round(rw * 0.4) & ~1);
+        const rw = Math.max(Math.round(20 * PX), w + 6) & ~1, rh = Math.max(Math.round(8 * PX), Math.round(rw * 0.4) & ~1);
         geo.push({ i: { x: sx - rw / 2, y: gy - rh / 2, w: rw, h: rh, kind: Kind.Ring, p1: 1, col: [tc[0], tc[1], tc[2], 1], col2: [tc[0] * 0.55, tc[1] * 0.55, tc[2] * 0.55, 1], e0: 0.25, depth: 0.968 } });
       }
     }
@@ -861,7 +864,7 @@ export class Stage {
     const ox = Math.round((flip ? -(fr[2] + fr[4]) : fr[4]) * sc);
     const flash = u.flash;
     geo.push({
-      tex: sh.color, ntex: sh.nrm,
+      tex: sh.color!, ntex: sh.nrm!,
       i: {
         x: sx + ox, y: sy + Math.round(fr[5] * sc), w: Math.round(fr[2] * sc), h: Math.round(fr[3] * sc), u: fr[0], v: fr[1], uw: fr[2], vh: fr[3], flip,
         col: [u.tint[0], u.tint[1], u.tint[2], u.alpha], col2: [1, 1, 1, flash], depth, e0: u.lifted ? 0.2 : 0,
@@ -869,8 +872,9 @@ export class Stage {
     });
     if (u.lifted) return;
     // overlay bars
-    if (u.bars && this.battle) this.drawBars(u, sx, sy + Math.min(-34, Math.round(fr[5] * sc) + 2), over);
-    else if (!this.battle && u.star > 1) this.drawStars(u, sx, sy + Math.min(-34, Math.round(fr[5] * sc) + 2), over);
+    const top = sy + Math.min(Math.round(-34 * PX), Math.round(fr[5] * sc) + 2);
+    if (u.bars && this.battle) this.drawBars(u, sx, top, over);
+    else if (!this.battle && u.star > 1) this.drawStars(u, sx, top, over);
   }
 
   /** internal px -> screen px (follows zoom + shake) */
@@ -883,14 +887,14 @@ export class Stage {
   }
 
   private rect(over: DrawItem[], x: number, y: number, w: number, h: number, col: RGBA) {
-    const s = this.r.scale * this.zoomNow;
+    const s = this.r.scale * this.zoomNow * PX;
     over.push({ i: { x: Math.round(x), y: Math.round(y), w: Math.max(1, Math.round(w * s)), h: Math.max(1, Math.round(h * s)), kind: Kind.Square, col } });
   }
 
   private drawBars(u: VUnit, sx: number, sy: number, over: DrawItem[]) {
-    const s = this.r.scale * this.zoomNow;
+    const s = this.r.scale * this.zoomNow * PX;
     const W = 20;
-    const [X, Y] = this.toScreen(sx - W / 2, sy - 6);
+    const [X, Y] = this.toScreen(sx - (W / 2) * PX, sy - 6 * PX);
     const a = u.alpha;
     const px = (n: number) => n * s;
     // frame
@@ -924,8 +928,8 @@ export class Stage {
   }
 
   private drawStars(u: VUnit, sx: number, sy: number, over: DrawItem[]) {
-    const s = this.r.scale * this.zoomNow;
-    const [X, Y] = this.toScreen(sx - u.star * 1.5, sy - 2);
+    const s = this.r.scale * this.zoomNow * PX;
+    const [X, Y] = this.toScreen(sx - u.star * 1.5 * PX, sy - 2 * PX);
     for (let i = 0; i < u.star; i++) {
       this.rect(over, X + i * 3 * s - s, Y - s, 4, 4, [0.05, 0.04, 0.09, 0.9]);
       this.rect(over, X + i * 3 * s, Y, 2, 2, u.star === 3 ? [0.6, 1, 1, 1] : [1, 0.85, 0.3, 1]);
@@ -939,7 +943,7 @@ export class Stage {
       const rise = E.out(Math.min(1, k * 1.6)) * 0.9;
       const ix = this.cam.sx(n.x + n.vx * k), iy = this.cam.sy(n.z, n.y + rise);
       const pop = n.big ? (k < 0.12 ? 1 + (1 - k / 0.12) * 1.2 : 1) : 1;
-      const s = Math.max(1, Math.round(this.r.scale * this.zoomNow * (n.big ? 1.5 : 1) * pop * 0.75)) ;
+      const s = Math.max(1, Math.round(this.r.scale * this.zoomNow * PX * (n.big ? 1.5 : 1) * pop * 0.75));
       const w = f.width(n.text) * s;
       const [X, Y] = this.toScreen(ix, iy);
       const a = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1;
@@ -950,5 +954,19 @@ export class Stage {
         x += (rc ? rc[2] - 2 : 5) * s;
       }
     }
+  }
+}
+
+/** grow effect items authored at 30 px/unit to the true art resolution, about their own centres */
+function scaleItems(list: DrawItem[], from: number) {
+  for (let j = from; j < list.length; j++) {
+    const it = list[j];
+    if (it.keep) continue;
+    const i = it.i;
+    const w = i.w * PX, h = i.h * PX;
+    i.x = Math.round(i.x + i.w / 2 - w / 2);
+    i.y = Math.round(i.y + i.h / 2 - h / 2);
+    i.w = Math.round(w);
+    i.h = Math.round(h);
   }
 }

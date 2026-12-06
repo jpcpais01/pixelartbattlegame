@@ -167,10 +167,10 @@ export function heroCanvas(hero: HeroId, w: number, h: number, o: { splash?: boo
   if (o.full) {
     // whole body: idle, 3/4 facing (SE), bottom-anchored. One shared scale so heroes keep their
     // relative sizes, clamped per hero so the big ones never overflow the frame.
-    const fr = (sh.meta.anims.idle ?? Object.values(sh.meta.anims)[0]).dirs[1][0];
+    const fr = sh.meta.card ?? sh.meta.portrait;
     const fw = fr[2], fh = fr[3];
     const fit = Math.min((cv.width - 2 * k) / fw, (cv.height - k) / fh);
-    let sc = Math.min(fit, (cv.height * 0.97) / 50);
+    let sc = Math.min(fit, (cv.height * 0.97) / 75);
     // integer device scale when it costs little size: crisp pixels
     if (sc >= 1 && Math.floor(sc) / sc >= 0.78) sc = Math.floor(sc);
     const dw = Math.round(fw * sc), dh = Math.round(fh * sc);

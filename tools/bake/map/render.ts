@@ -7,7 +7,7 @@
  * Output is a small G-buffer (object, material, depth, position, normal,
  * light terms); shade.ts turns it into toon-banded pixel art.
  */
-export const PPU = 30;
+export const PPU = 45;
 export const GROUND = 0.766;
 export const HEIGHT = 0.82;
 

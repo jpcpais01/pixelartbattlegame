@@ -1,6 +1,7 @@
 /**
- * The five classes. Every hero has exactly two, and the 10 heroes are all
- * 10 possible pairs, so each class has 4 heroes. Breakpoints 1/3/5/7 count
+ * The five classes. Every hero has exactly two: the first 10 heroes are all
+ * 10 possible pairs and the 5 newer ones add a second set of pairs, so each
+ * class has 6 heroes. Breakpoints 1/3/5/7 count
  * every unit on the battlefield (copies included). Tiers are cumulative.
  */
 export type ClassId = 'ironclad' | 'blademaster' | 'arcanist' | 'hunter' | 'oracle';

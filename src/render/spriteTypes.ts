@@ -11,4 +11,6 @@ export interface SpriteMeta {
   anims: Record<string, { frames: number; loop: boolean; dirs: FrameRect[][]; pts: Record<string, [number, number]>[][] }>;
   portrait: FrameRect;
   splash: FrameRect;
+  /** idle SE frame for full-body cards (in the UI atlas, like portrait and splash) */
+  card?: FrameRect;
 }
