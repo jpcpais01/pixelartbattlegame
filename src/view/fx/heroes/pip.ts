@@ -159,8 +159,9 @@ const fx: HeroFx = {
         draw: (out) => {
           const k = t / fuse;
           const wob = Math.sin(t * (20 + k * 60)) * 0.04 * k;
-          bombBody(out, { x: e.x + wob, z: e.z, y: 0.42, id: 7 }, c.time, 28 + k * 4, BRASS2, BRASS);
-          put(out, 'add', Kind.Glow, e.x, e.z, 0.45, 50, 50, hexc('#ff4a3a'), R0, { p1: 1.6, inten: 0.2 + 0.6 * Math.max(0, Math.sin(t * (10 + k * 40))), bias: 1 });
+          // sits just in front of the group it landed in, so the bodies around it never hide the ticking bomb
+          bombBody(out, { x: e.x + wob, z: e.z + 0.32, y: 0.3, id: 7 }, c.time, 28 + k * 4, BRASS2, BRASS);
+          put(out, 'add', Kind.Glow, e.x, e.z + 0.32, 0.33, 50, 50, hexc('#ff4a3a'), R0, { p1: 1.6, inten: 0.2 + 0.6 * Math.max(0, Math.sin(t * (10 + k * 40))), bias: 1 });
         },
       });
       repeatFx(c, fuse, 0.25, (i) => c.sound('hit', 0.2, 2 + i * 0.1));
