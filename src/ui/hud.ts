@@ -352,6 +352,16 @@ export class Hud {
     v.scale = u.augments.includes("colossus") ? 1.4 : 1;
     v.animT = (this.stage.time * 1.1 + ((u.uid * 0.37) % 1)) % 1;
     v.flash = Math.max(0, v.flash - dt * 2.5);
+    // idle life between fights: now and then a hero glances aside for a moment, then squares up again
+    const gm = v as VUnit & { gT?: number; gA?: number | null };
+    const T = this.stage.time, base = Math.atan2(0.45, 0.9);
+    if (gm.gT === undefined) gm.gT = T + 2 + ((u.uid * 0.61) % 1) * 6;
+    if (T > gm.gT) {
+      if (gm.gA == null) { gm.gA = base + (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 0.7); gm.gT = T + 1 + Math.random() * 1.4; }
+      else { gm.gA = null; gm.gT = T + 4 + Math.random() * 8; }
+    }
+    const fa = this.drag?.active && this.drag.v === v ? base : gm.gA ?? base;
+    v.fx = Math.sin(fa); v.fz = Math.cos(fa);
     // the selected hero breathes a soft highlight
     if (this.sel === u && !(this.drag?.active)) v.flash = Math.max(v.flash, 0.25 + 0.15 * Math.round(Math.sin(this.stage.time * 6) * 2) / 2);
     return v;
