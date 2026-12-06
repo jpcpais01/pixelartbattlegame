@@ -1175,7 +1175,8 @@ export class Stage {
 
   // ------------------------------------------------------------------ time of day
   /** sky/ambient keyframes; the map's own palette is "day" */
-  private static TOD: Record<string, { skyTop: number[]; skyBot: number[]; cloud: number[]; amb: number[]; dark: number; night: number; shadow: number; bloom: number; rain?: number }> = {
+  private static TOD: Record<string, { skyTop: number[]; skyBot: number[]; cloud: number[]; amb: number[]; dark: number; night: number; shadow: number; bloom: number; rain?: number; snow?: number }> = {
+    snow: { skyTop: [0.42, 0.5, 0.66], skyBot: [0.86, 0.9, 0.97], cloud: [0.96, 0.97, 1], amb: [0.84, 0.92, 1.12], dark: 0.08, night: 0.2, shadow: 0.04, bloom: 1.0, snow: 1 },
     storm: { skyTop: [0.2, 0.24, 0.34], skyBot: [0.46, 0.5, 0.6], cloud: [0.58, 0.61, 0.7], amb: [0.7, 0.75, 0.88], dark: 0.3, night: 0.35, shadow: 0, bloom: 0.95, rain: 1 },
     golden: { skyTop: [0.33, 0.4, 0.72], skyBot: [1.0, 0.64, 0.4], cloud: [1.0, 0.82, 0.7], amb: [1.06, 0.9, 0.76], dark: 0, night: 0.1, shadow: 0.22, bloom: 1.0 },
     dusk: { skyTop: [0.17, 0.15, 0.42], skyBot: [0.93, 0.43, 0.42], cloud: [0.84, 0.58, 0.68], amb: [0.66, 0.55, 0.7], dark: 0.2, night: 0.5, shadow: 0.12, bloom: 0.9 },
@@ -1190,7 +1191,8 @@ export class Stage {
     const cycle = ['day', 'day', 'golden', 'dusk', 'night', 'night', 'dawn', 'day'];
     const i = Math.max(0, round - 1);
     // after the first full cycle, the two daylight rounds that open each cycle bring a storm
-    const want = i >= cycle.length && i % cycle.length < 2 ? 'storm' : cycle[i % cycle.length];
+    // and from the second cycle on, the dusk round becomes a hush of snow
+    const want = i >= cycle.length && i % cycle.length < 2 ? 'storm' : i >= cycle.length && i % cycle.length === 3 ? 'snow' : cycle[i % cycle.length];
     if (want === this.todTo) return;
     this.todFrom = this.todTo;
     this.todTo = want;
@@ -1199,7 +1201,7 @@ export class Stage {
   private todPalette(dt: number) {
     this.todK = Math.min(1, this.todK + dt / 4);
     const base = this.map.palette;
-    const day = { skyTop: base.skyTop, skyBot: base.skyBot, cloud: base.cloud, amb: base.amb, dark: base.skyDark ?? 0, night: 0, shadow: 0.2, bloom: 1.05, rain: 0 };
+    const day = { skyTop: base.skyTop, skyBot: base.skyBot, cloud: base.cloud, amb: base.amb, dark: base.skyDark ?? 0, night: 0, shadow: 0.2, bloom: 1.05, rain: 0, snow: 0 };
     const A = this.todFrom === 'day' ? day : Stage.TOD[this.todFrom];
     const B = this.todTo === 'day' ? day : Stage.TOD[this.todTo];
     const k = this.todK * this.todK * (3 - 2 * this.todK);
@@ -1207,6 +1209,7 @@ export class Stage {
     const night = A.night + (B.night - A.night) * k;
     mapEnv.night = night;
     mapEnv.rain = (A.rain ?? 0) + ((B.rain ?? 0) - (A.rain ?? 0)) * k;
+    mapEnv.snow = (A.snow ?? 0) + ((B.snow ?? 0) - (A.snow ?? 0)) * k;
     sfx.weather(mapEnv.rain);
     this.r.post.cloudShadow = A.shadow + (B.shadow - A.shadow) * k;
     this.r.post.bloomThr = A.bloom + (B.bloom - A.bloom) * k;
