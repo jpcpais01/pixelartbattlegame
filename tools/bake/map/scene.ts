@@ -59,6 +59,9 @@ export const TREES = [
   { x: CX - 5.35, z: -7.95, seed: 1, s: 1.05 },
   { x: CX + 5.45, z: -8.2, seed: 2, s: 1.0 },
 ];
+/** bronze fire braziers flanking the head of the stairs on the terrace */
+export const BRAZIERS = [{ x: CX - 1.38, z: -6.78 }, { x: CX + 1.38, z: -6.78 }];
+export const BRAZIER_H = 0.66;
 /** blossom trees out on the side meadows (main level) */
 export const MEADOW_TREES = [
   { x: CX - 6.95, z: -2.85, seed: 3, s: 0.8 },
@@ -151,6 +154,9 @@ const leafy = (f: number) => (x: number, y: number, z: number) => {
 };
 mat('blossom', { ramp: R5('#5c3466', '#9a4f86', '#d97ea4', '#f4adc0', '#ffdfe3'), pattern: leafy(5), sheen: 0.95 });
 mat('blossom2', { ramp: R5('#64386a', '#a65a8c', '#e693b0', '#f9c3cd', '#fff0ef'), pattern: leafy(6), sheen: 0.95 });
+mat('bronze', { ramp: R5('#3a2418', '#6a4020', '#9a6a2e', '#c89a4a', '#ecd08a'), sheen: 0.8, bias: -0.3 });
+mat('coal', { ramp: R5('#1e1418', '#3a1e1a', '#6a2a14', '#a8441a', '#e07a2a'), flat: 2, emissive: 0.25, noLines: true });
+mat('coalHot', { ramp: R5('#a8441a', '#e07a2a', '#ffb24a', '#ffe08a', '#fff4d0'), flat: 3, emissive: 0.6, noLines: true, noRim: true });
 mat('leaf', { ramp: R5('#1c4038', '#2f6b45', '#4f8f47', '#78b04e', '#a8cf68'), pattern: leafy(7), sheen: 0.6 });
 mat('leafDark', { ramp: R5('#183a3c', '#245244', '#3a7446', '#5a9549', '#83b458'), pattern: leafy(8), sheen: 0.5 });
 mat('tuft', { ramp: R5('#2f6b45', '#4f8f47', '#78b04e', '#a4cc66', '#cfe68e'), outline: hex('#2a5a40'), noRim: true });
@@ -662,6 +668,35 @@ function treeMat(p: ReturnType<typeof treeParts>) {
   };
 }
 
+// ------------------------------------------------------------------ fire braziers (terrace, flanking the stairs)
+
+function brazierD(x: number, y: number, z: number) {
+  let d = 1e9;
+  for (const b of BRAZIERS) {
+    const lx = x - b.x, lz = z - b.z, ly = y - Y_TERRACE;
+    if (Math.abs(lx) > 0.5 || Math.abs(lz) > 0.5) { d = Math.min(d, Math.hypot(lx, lz) - 0.4); continue; }
+    // square plinth, fluted stem, flared bronze bowl (hollow), coals heaped inside
+    let s = sdBox(lx, ly - 0.06, lz, 0.2, 0.06, 0.2, 0.015);
+    s = Math.min(s, sdCylY(lx, ly - 0.3, lz, 0.07 + 0.02 * Math.abs(Math.sin(Math.atan2(lz, lx) * 4)), 0.2, 0.01));
+    const by = ly - (BRAZIER_H - 0.04);
+    // shallow dish: an ellipsoid shell cut flat at the rim
+    const bowl = Math.max(Math.abs(sdEllipsoid(lx, by, lz, 0.27, 0.14, 0.27)) - 0.022, by);
+    s = Math.min(s, bowl);
+    s = Math.min(s, sdEllipsoid(lx, by + 0.03, lz, 0.22, 0.05, 0.22) + (vnoise3(x * 14, y * 14, z * 14) - 0.5) * 0.03);
+    d = Math.min(d, s);
+  }
+  return d;
+}
+function brazierMat(x: number, y: number, z: number, _nx: number, ny: number) {
+  const ly = y - Y_TERRACE;
+  if (ly < 0.125) return ny > 0.8 && vnoise3(x * 9, y * 9, z * 9) > 0.6 ? M.moss : M.stoneDark;
+  for (const b of BRAZIERS) {
+    const r = Math.hypot(x - b.x, z - b.z);
+    if (r < 0.215 && ly > BRAZIER_H - 0.09 && ny > 0.5) return vnoise3(x * 20, y * 20, z * 20) > 0.55 ? M.coalHot : M.coal; // embers in the dish
+  }
+  return ly > BRAZIER_H - 0.2 ? M.bronze : M.stone;
+}
+
 // ------------------------------------------------------------------ meadow dressing: standing stones, toppled column, bushes
 
 function ringD(x: number, y: number, z: number) {
@@ -1024,6 +1059,7 @@ export function buildScene(p: SceneParams): Obj[] {
     const b = MEADOW_TREES[i];
     out.push(obj('meadowTree' + i, g, [b.x - 1.5, -0.2, b.z - 1.2, b.x + 1.5, 2.9, b.z + 1.2], (x, y, z) => treeD(tp, x, y, z), treeMat(tp)));
   });
+  out.push(obj('braziers', g, [BRAZIERS[0].x - 0.45, Y_TERRACE - 0.02, BRAZIERS[0].z - 0.45, BRAZIERS[1].x + 0.45, Y_TERRACE + BRAZIER_H + 0.2, BRAZIERS[0].z + 0.45], brazierD, brazierMat));
   out.push(obj('stoneRing', g, [STONE_RING.x - 1.5, -0.02, STONE_RING.z - 1.3, STONE_RING.x + 1.5, 1.2, STONE_RING.z + 1.3], ringD, ringMat));
   out.push(obj('fallen', g, [FALLEN.x - 1.9, -0.02, FALLEN.z - 1.0, FALLEN.x + 0.5, 0.75, FALLEN.z + 1.0], fallenD, fallenMat));
   out.push(obj('bushes', g, [CX - 9, -0.05, -5, CX + 9, 0.8, 5.4], bushD, bushMat));

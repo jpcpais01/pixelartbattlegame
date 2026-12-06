@@ -350,6 +350,24 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
         light(sx, cam.sy(o.z, 0), o.y * PPU * HEIGHT * 0.6, 56, AETHER, 0.22 + 0.08 * p, 3);
       });
 
+      // ---- terrace braziers: living fire, warm light, rising embers
+      if (META.braziers) META.braziers.forEach((bz, i) => {
+        const sx = cam.sx(bz.x), sy = cam.sy(bz.z, bz.y);
+        if (!onScreen(sx, sy, 40)) return;
+        const fl = 0.85 + 0.1 * Math.sin(t * 9.1 + i * 2) + 0.05 * Math.sin(t * 15.3 + i);
+        const dep = cam.depth(bz.z + 0.05);
+        out.add.push({ i: { x: Math.round(sx - 7), y: Math.round(sy - 27), w: 14, h: 29, kind: Kind.Flame, col: [1, 0.78, 0.38, 1], col2: [0.85, 0.28, 0.06, 1], inten: 0.95, e3: i * 7.1, depth: dep } });
+        out.add.push({ i: { x: Math.round(sx - 3), y: Math.round(sy - 13), w: 6, h: 12, kind: Kind.Flame, col: [1, 0.97, 0.75, 1], col2: [1, 0.62, 0.2, 1], inten: 1.05, e3: i * 7.1 + 3, depth: dep - 0.0001 } });
+        out.add.push({ i: { x: Math.round(sx - 16), y: Math.round(sy - 18), w: 32, h: 30, kind: Kind.Glow, p1: 2.2, col: [1, 0.75, 0.4, 1], col2: [0.9, 0.35, 0.1, 1], inten: 0.1 * fl, depth: dep + 0.0001 } });
+        light(sx, cam.sy(bz.z, 0), bz.y * PPU * HEIGHT + 10, 64, [1, 0.62, 0.3], 0.34 * fl, 1);
+        // embers
+        for (let k = 0; k < 3; k++) {
+          const ph = (t * 0.55 + k / 3 + i * 0.37) % 1;
+          const ex = sx + Math.sin(t * 2.1 + k * 2.3 + i) * (2 + ph * 5), ey = sy - 12 - ph * 34;
+          out.add.push({ i: { x: Math.round(ex - 1), y: Math.round(ey - 1), w: 2, h: 2, kind: Kind.Glow, p1: 1, col: [1, 0.8, 0.4, 1], col2: [1, 0.4, 0.1, 1], inten: 1.2 * (1 - ph), depth: dep - 0.0002 } });
+        }
+      });
+
       // ---- standing-stone ring: the altar's rune breathes, a cool light pools in the circle
       if (META.ring) {
         const rg = META.ring;

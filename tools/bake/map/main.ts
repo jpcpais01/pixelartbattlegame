@@ -15,7 +15,7 @@ import { Pool } from './pool';
 import { shade, type Img } from './shade';
 import { PPU, GROUND, HEIGHT, type View } from './render';
 import {
-  materials, matId, buildScene, ARCH_CRYSTAL, BANNERS, CLUSTERS, UNDER_CRYSTALS, FRONT_SPOUTS, TREES, MEADOW_TREES, STONE_RING, RING_STONES, OBELISKS, OBELISK_H,
+  materials, matId, buildScene, ARCH_CRYSTAL, BANNERS, CLUSTERS, UNDER_CRYSTALS, FRONT_SPOUTS, TREES, MEADOW_TREES, BRAZIERS, BRAZIER_H, STONE_RING, RING_STONES, OBELISKS, OBELISK_H,
   SPOUTS, Z_WALL, CANAL, Y_TERRACE, LANTERNS, LANTERN_Y, SIDE_FALLS, CX, ISLET_S, type SceneParams,
 } from './scene';
 import { paintGround } from './ground';
@@ -177,6 +177,7 @@ async function main() {
     obelisks: OBELISKS.map((o) => ({ x: o.x, z: o.z, y: 0.2 + OBELISK_H })),
     lanterns: LANTERNS.map((l) => ({ x: l.x, y: LANTERN_Y, z: l.z })),
     trees: [...TREES.map((t) => ({ x: t.x, y: Y_TERRACE + 2.1 * t.s, z: t.z })), ...MEADOW_TREES.map((t) => ({ x: t.x, y: 2.1 * t.s, z: t.z }))],
+    braziers: BRAZIERS.map((b) => ({ x: b.x, z: b.z, y: Y_TERRACE + BRAZIER_H })),
     ring: { x: STONE_RING.x, z: STONE_RING.z, stones: RING_STONES.map((r) => ({ x: r.x, z: r.z, h: r.h })) },
     cascades: SPOUTS.map((sx) => ({ x: sx, y: spoutY, z: spoutZ, land: casH - 4 })),
     fallFrames: FR,
