@@ -292,6 +292,7 @@ export class Hud {
       const v = this.vunit(u, dt);
       seen.add(u.uid);
       if (!(this.drag?.active && this.drag.kind === 'unit' && this.drag.v === v)) this.settle(v, benchX(i), BENCH_Z, dt);
+      if (this.mode === 'battle') v.y += this.cheer(u.uid, i);
       bench.push(v);
     });
     for (const k of [...this.vus.keys()]) if (!seen.has(k)) this.vus.delete(k);
@@ -315,6 +316,17 @@ export class Hud {
    * move a planning unit to its spot: the first time it simply appears there; afterwards (moved, dropped,
    * swapped, benched) it hops over in a short arc and lands with a puff instead of teleporting
    */
+  /** bench heroes in battle: a staggered little hop when an enemy falls, and a few bounces after a win */
+  private cheer(uid: number, slot: number) {
+    const st = this.stage, T = st.time;
+    const lag = 0.05 * slot + ((uid * 0.37) % 1) * 0.06;
+    let k = (T - st.benchCheer - lag) / 0.32;
+    let h = 0.16;
+    const won = st.battleDone && st.battle?.winner === 0;
+    if (won && (k < 0 || k > 1)) { k = ((T - lag) / 0.36) % 1.6; h = 0.2; }
+    return k > 0 && k < 1 ? Math.sin(Math.PI * k) * h : 0;
+  }
+
   private settle(v: VUnit, tx: number, tz: number, dt: number) {
     const m = v as VUnit & { hop?: { fx: number; fz: number; tx: number; tz: number; t: number; d: number } | null; placed?: boolean };
     if (!m.placed) { m.placed = true; v.x = tx; v.z = tz; v.y = 0; return; }
