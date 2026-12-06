@@ -267,22 +267,14 @@ export class Hud {
       if (!u) return;
       const v = this.vunit(u, dt);
       seen.add(u.uid);
-      if (!(this.drag?.active && this.drag.kind === 'unit' && this.drag.v === v)) {
-        v.x = hexX(i % COLS, 4 + Math.floor(i / COLS));
-        v.z = hexZ(i % COLS, 4 + Math.floor(i / COLS));
-        v.y = 0;
-      }
+      if (!(this.drag?.active && this.drag.kind === 'unit' && this.drag.v === v)) this.settle(v, hexX(i % COLS, 4 + Math.floor(i / COLS)), hexZ(i % COLS, 4 + Math.floor(i / COLS)), dt);
       plan.push(v);
     });
     me.bench.forEach((u, i) => {
       if (!u) return;
       const v = this.vunit(u, dt);
       seen.add(u.uid);
-      if (!(this.drag?.active && this.drag.kind === 'unit' && this.drag.v === v)) {
-        v.x = benchX(i);
-        v.z = BENCH_Z;
-        v.y = 0;
-      }
+      if (!(this.drag?.active && this.drag.kind === 'unit' && this.drag.v === v)) this.settle(v, benchX(i), BENCH_Z, dt);
       bench.push(v);
     });
     for (const k of [...this.vus.keys()]) if (!seen.has(k)) this.vus.delete(k);
@@ -299,6 +291,33 @@ export class Hud {
       const ids = this.pendingSpawn;
       this.pendingSpawn = [];
       for (const id of ids) if (seen.has(id)) commonFx.spawn(st.ctx(), id, 0);
+    }
+  }
+
+  /**
+   * move a planning unit to its spot: the first time it simply appears there; afterwards (moved, dropped,
+   * swapped, benched) it hops over in a short arc and lands with a puff instead of teleporting
+   */
+  private settle(v: VUnit, tx: number, tz: number, dt: number) {
+    const m = v as VUnit & { hop?: { fx: number; fz: number; tx: number; tz: number; t: number; d: number } | null; placed?: boolean };
+    if (!m.placed) { m.placed = true; v.x = tx; v.z = tz; v.y = 0; return; }
+    if (m.hop && (m.hop.tx !== tx || m.hop.tz !== tz)) m.hop = null;
+    if (!m.hop && (Math.abs(v.x - tx) > 0.02 || Math.abs(v.z - tz) > 0.02)) {
+      const dist = Math.hypot(tx - v.x, tz - v.z);
+      m.hop = { fx: v.x, fz: v.z, tx, tz, t: 0, d: Math.min(0.34, 0.14 + dist * 0.05) };
+    }
+    const hp = m.hop;
+    if (!hp) { v.x = tx; v.z = tz; v.y = 0; return; }
+    hp.t += dt;
+    const k = Math.min(1, hp.t / hp.d), e = k * k * (3 - 2 * k);
+    const dist = Math.hypot(hp.tx - hp.fx, hp.tz - hp.fz);
+    v.x = hp.fx + (hp.tx - hp.fx) * e;
+    v.z = hp.fz + (hp.tz - hp.fz) * e;
+    v.y = Math.sin(Math.PI * k) * Math.min(0.45, 0.12 + dist * 0.12);
+    if (k >= 1) {
+      m.hop = null;
+      v.y = 0;
+      this.stage.vfx.burst({ x: tx, z: tz + 0.02, y: 0.04, n: 5, speed: [0.3, 0.9], up: [0.1, 0.4], life: [0.25, 0.45], size: [2, 4], colors: [[0.86, 0.8, 0.7], [0.7, 0.65, 0.58]], kind: 'smoke', drag: 5, additive: false, radius: 0.15 });
     }
   }
 
