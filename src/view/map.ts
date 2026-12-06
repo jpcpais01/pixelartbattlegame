@@ -90,7 +90,7 @@ const CLOUDS = [
   { x0: 0.75, sp: 0.6, y: 5.0, z: -11.0, v: 3, front: false, flip: false },
 ];
 
-interface Mote { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; kind: 0 | 1 | 2; ph: number }
+interface Mote { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; kind: 0 | 1 | 2; ph: number; /** size multiplier (gust petals are bigger, nearer the camera) */ s?: number }
 
 // ------------------------------------------------------------------ plan-phase grid art (built once, white, tinted at draw time)
 
@@ -198,6 +198,8 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
 
   const motes: Mote[] = [];
   let spawnAcc = 0;
+  // blossom gust state (start time, direction, spawn accumulator)
+  let gustAt = -1, gustDir = 1, gustAcc = 0, gustSnd = false;
   let seed = 1;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   let birdT = 5;
@@ -468,12 +470,29 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
         out.add.push({ i: { x: sx - 1, y: sy - 1, w: 3, h: 3, kind: Kind.Sparkle, col: [0.9, 1, 1, 1], col2: [0.5, 0.8, 1, 1], inten: 0.5 * tw, depth: 0.989 } });
       }
 
+      // ---- blossom gusts: every half minute or so a wind sweeps the island, streaming petals across the plaza
+      if (gustAt < 0) gustAt = t + 12 + rnd() * 10;
+      let gs = 0;
+      if (t >= gustAt) {
+        const k = (t - gustAt) / 3.6;
+        if (k >= 1) { gustAt = t + 24 + rnd() * 22; gustDir = rnd() < 0.5 ? -1 : 1; }
+        else {
+          gs = Math.sin(Math.PI * k);
+          if (k < 0.02 && !gustSnd) { gustSnd = true; sfx.play('whoosh', 0.1, 0.45); }
+          gustAcc += dt * 26 * gs * (mapEnv.rain > 0.3 ? 0.3 : 1);
+          while (gustAcc > 1) {
+            gustAcc -= 1;
+            if (motes.length > 110) break;
+            motes.push({ x: -gustDir * (7.5 + rnd() * 1.5), y: 0.8 + rnd() * 2.4, z: -5.5 + rnd() * 11, vx: gustDir * (2.4 + rnd() * 1.4), vy: -0.12 - rnd() * 0.15, vz: 0.15 + (rnd() - 0.5) * 0.4, t: 0, life: 6 + rnd() * 2, kind: 0, ph: rnd() * 6, s: 1.4 + rnd() * 0.6 });
+          }
+        }
+      } else gustSnd = false;
       // ---- grass tufts, flowers and ferns sway with a travelling gust
       const gust = t * 1.9;
       for (const f of META.flora) {
         const sx = X(f[0]), sy = Y(f[2], f[1]);
         if (!onScreen(sx, sy, 12)) continue;
-        const w = Math.sin(gust - f[0] * 0.5 + f[2] * 0.2) * 0.8 + Math.sin(t * 1.1 + f[0] * 1.7) * 0.35;
+        const w = Math.sin(gust - f[0] * 0.5 + f[2] * 0.2) * 0.8 * (1 - gs * 0.5) + Math.sin(t * 1.1 + f[0] * 1.7) * 0.35 + gustDir * gs * 0.9;
         // 6-frame lean cycle: map the wind value onto the loop's phase so it eases back and forth
         const fr = Math.round(((Math.asin(Math.max(-1, Math.min(1, w))) / Math.PI + 0.5) * 3 + 4.5)) % 6;
         spr(out.geo, 'tuft' + f[3], fr, sx, sy, cam.depth(f[2]), undefined, hh(f[0] * 7 + f[2]) > 0.5);
@@ -516,7 +535,8 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
         const sx = X(m.x), sy = Y(m.z, m.y);
         if (!onScreen(sx, sy, 4)) continue;
         if (m.kind === 0) {
-          out.fx.push({ i: { x: sx - 2, y: sy - 1, w: 4, h: 3, kind: Kind.Petal, rot: m.t * 2 + m.ph, col: [1, 0.78, 0.84, a], col2: [0.93, 0.55, 0.7, 1], depth: cam.depth(m.z, 60) } });
+          const ps = m.s ?? 1, pw = Math.round(4 * ps), ph2 = Math.round(3 * ps);
+          out.fx.push({ i: { x: sx - (pw >> 1), y: sy - (ph2 >> 1), w: pw, h: ph2, kind: Kind.Petal, rot: m.t * 2 + m.ph, col: [1, 0.78, 0.84, a], col2: [0.93, 0.55, 0.7, 1], depth: cam.depth(m.z, 60) } });
         } else {
           const tw = 0.6 + 0.4 * Math.sin(m.t * 9 + m.ph);
           out.add.push({ i: { x: sx - 1, y: sy - 1, w: 3, h: 3, kind: Kind.Glow, p1: 1, col: [0.7, 1, 1, 1], col2: AETHER_EDGE, inten: 0.8 * a * tw, depth: cam.depth(m.z, 60) } });
