@@ -158,6 +158,7 @@ class App {
   applySettings() {
     sfx.setMuted(settings.muted);
     music.setEnabled(settings.music);
+    sfx.setVolumes(settings.fxVol, settings.musicVol);
     this.stage.shakeScale = settings.shake ? 1 : 0;
   }
 

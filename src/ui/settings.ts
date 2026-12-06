@@ -2,6 +2,9 @@
 export interface Settings {
   muted: boolean;
   music: boolean;
+  /** volume trims 0..1 */
+  fxVol: number;
+  musicVol: number;
   /** softer flashes + no chromatic split */
   reducedFx: boolean;
   /** screen shake on/off (drives stage.shakeScale) */
@@ -17,13 +20,15 @@ export interface Settings {
 }
 
 const KEY = 'aetherfall.settings.v1';
-const DEF: Settings = { muted: false, music: true, reducedFx: false, shake: true, haptics: true, planTime: 30, battleSpeed: 1, seenHowTo: false, tips: [], name: 'You' };
+const DEF: Settings = { muted: false, music: true, fxVol: 1, musicVol: 1, reducedFx: false, shake: true, haptics: true, planTime: 30, battleSpeed: 1, seenHowTo: false, tips: [], name: 'You' };
 
 export const settings: Settings = (() => {
   try {
     const s = { ...DEF, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } as Settings;
     if (![1, 2, 3].includes(s.battleSpeed)) s.battleSpeed = 1;
     if (!Array.isArray(s.tips)) s.tips = [];
+    if (typeof s.fxVol !== 'number') s.fxVol = 1;
+    if (typeof s.musicVol !== 'number') s.musicVol = 1;
     return s;
   } catch {
     return { ...DEF, tips: [] };

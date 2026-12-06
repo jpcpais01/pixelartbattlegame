@@ -20,6 +20,8 @@ let ac: AudioContext | null = null;
 let master: GainNode | null = null;
 let noiseBuf: AudioBuffer | null = null;
 let muted = false;
+/** player volume trims (settings): effects + ambience, and the score */
+let fxVol = 1, musVol = 1;
 const lastPlayed = new Map<string, number>();
 let bus: GainNode | null = null;
 let verb: GainNode | null = null;
@@ -99,6 +101,7 @@ function ctx() {
     master.connect(comp).connect(ac.destination);
     // sample bus: soft hall send + a gentle presence lift so impacts cut through on phone speakers
     bus = ac.createGain();
+    bus.gain.value = fxVol;
     const pres = ac.createBiquadFilter();
     pres.type = 'peaking';
     pres.frequency.value = 2200;
@@ -111,7 +114,7 @@ function ctx() {
     const conv = ac.createConvolver();
     conv.buffer = hallIR(ac);
     verb = ac.createGain();
-    verb.gain.value = 0.5;
+    verb.gain.value = 0.5 * fxVol;
     const vlp = ac.createBiquadFilter();
     vlp.type = 'lowpass';
     vlp.frequency.value = 5200;
@@ -208,10 +211,22 @@ export const sfx = {
     if (a && !ambGain) sfx.ambience(1);
     music.refresh();
   },
+  /** effects + ambience volume 0..1 and score volume 0..1 */
+  setVolumes(fx: number, mus: number) {
+    fxVol = Math.max(0, Math.min(1, fx));
+    musVol = Math.max(0, Math.min(1, mus));
+    if (ac && bus && verb) {
+      bus.gain.setTargetAtTime(fxVol, ac.currentTime, 0.05);
+      verb.gain.setTargetAtTime(0.5 * fxVol, ac.currentTime, 0.05);
+    }
+    if (ambGain) sfx.ambience(ambWant);
+    if (rainGain && ac) rainGain.gain.setTargetAtTime(muted ? 0 : rainWant * 0.3 * fxVol, ac.currentTime, 0.3);
+    music.refresh();
+  },
   setMuted(m: boolean) {
     muted = m;
     if (ambGain) sfx.ambience(ambWant);
-    if (rainGain && ac) rainGain.gain.setTargetAtTime(muted ? 0 : rainWant * 0.3, ac.currentTime, 0.3);
+    if (rainGain && ac) rainGain.gain.setTargetAtTime(muted ? 0 : rainWant * 0.3 * fxVol, ac.currentTime, 0.3);
     music.refresh();
   },
   get muted() { return muted; },
@@ -257,7 +272,7 @@ export const sfx = {
       }).catch(() => undefined);
     }
     ambGain.gain.cancelScheduledValues(a.currentTime);
-    ambGain.gain.setTargetAtTime(muted ? 0 : ambWant * 0.22, a.currentTime, 0.6);
+    ambGain.gain.setTargetAtTime(muted ? 0 : ambWant * 0.22 * fxVol, a.currentTime, 0.6);
   },
   /** rain bed for stormy rounds, `level` 0..1 (loaded on first need) */
   weather(level: number) {
@@ -282,7 +297,7 @@ export const sfx = {
       }).catch(() => undefined);
     }
     rainGain.gain.cancelScheduledValues(a.currentTime);
-    rainGain.gain.setTargetAtTime(muted ? 0 : rainWant * 0.3, a.currentTime, 0.8);
+    rainGain.gain.setTargetAtTime(muted ? 0 : rainWant * 0.3 * fxVol, a.currentTime, 0.8);
   },
   /** stereo position for the next sounds (-1 left .. 1 right); set by the stage per event */
   setPan(p: number) { pan = Math.max(-1, Math.min(1, p)); },
@@ -396,7 +411,7 @@ function applyMood(fresh = false) {
   const a = ac;
   if (!a || !master) return;
   if (!musicBus) { musicBus = a.createGain(); musicBus.connect(master); }
-  const lvl = muted || !musicOn ? 0 : MUSIC_LEVEL;
+  const lvl = muted || !musicOn ? 0 : MUSIC_LEVEL * musVol;
   musicBus.gain.cancelScheduledValues(a.currentTime);
   if (duckUntil > a.currentTime) {
     musicBus.gain.setTargetAtTime(lvl * duckK, a.currentTime, 0.15);

@@ -107,6 +107,8 @@ export function settingsPanel(sheets: Sheets, apply: () => void) {
   sheets.open([
     toggle('Sound', '', () => !settings.muted, (v) => { settings.muted = !v; }, 'sound'),
     toggle('Music', '', () => settings.music, (v) => { settings.music = v; }, 'sound'),
+    seg('Effects volume', '', [['25%', 0.25], ['50%', 0.5], ['75%', 0.75], ['100%', 1]], () => settings.fxVol, (v) => { settings.fxVol = v; }),
+    seg('Music volume', '', [['25%', 0.25], ['50%', 0.5], ['75%', 0.75], ['100%', 1]], () => settings.musicVol, (v) => { settings.musicVol = v; }),
     toggle('Screen shake', '', () => settings.shake, (v) => { settings.shake = v; }, 'shake'),
     toggle('Soft flashes', '', () => settings.reducedFx, (v) => { settings.reducedFx = v; }, 'eye'),
     toggle('Vibration', '', () => settings.haptics, (v) => { settings.haptics = v; if (v) buzz(20); }, 'bolt'),
