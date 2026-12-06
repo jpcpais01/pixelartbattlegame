@@ -84,3 +84,27 @@ export function benchX(i: number) {
   return (i - (BENCH - 1) / 2) * 0.98;
 }
 export const BENCH_Z = hexZ(1, ROWS - 1) + 1.25;
+
+// ------------------------------------------------------------------ free-movement arena
+/**
+ * Battles use free movement: the hex grid is only for placement. Units roam
+ * this rectangle (board plus a margin of open plaza on every side).
+ */
+export const ARENA = { x0: -4.7, x1: 4.7, z0: -4.95, z1: 4.95 };
+export interface P { x: number; z: number }
+/** world distance expressed in hex units (1 = one neighbouring cell) */
+export const hd = (a: P, b: P) => Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)) / HEX_W;
+/** world reach of a hex radius (a little slack so a unit standing next to the centre counts) */
+export const reachOf = (r: number) => r * HEX_W + 0.3;
+export const clampArena = (p: P) => {
+  p.x = Math.max(ARENA.x0, Math.min(ARENA.x1, p.x));
+  p.z = Math.max(ARENA.z0, Math.min(ARENA.z1, p.z));
+  return p;
+};
+/** 16 unit directions as literals (no trig in the sim: lockstep must match across engines) */
+export const DIR16: [number, number][] = [
+  [1, 0], [0.9238795325, 0.3826834324], [0.7071067812, 0.7071067812], [0.3826834324, 0.9238795325],
+  [0, 1], [-0.3826834324, 0.9238795325], [-0.7071067812, 0.7071067812], [-0.9238795325, 0.3826834324],
+  [-1, 0], [-0.9238795325, -0.3826834324], [-0.7071067812, -0.7071067812], [-0.3826834324, -0.9238795325],
+  [0, -1], [0.3826834324, -0.9238795325], [0.7071067812, -0.7071067812], [0.9238795325, -0.3826834324],
+];

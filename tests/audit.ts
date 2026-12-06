@@ -4,7 +4,7 @@ import { Battle, LEG_GAP, type Unit, type UnitSpec, type SimEvent } from '../src
 import type { HeroId } from '../src/data/heroes';
 import { AUG_LIST } from '../src/data/augments';
 import { hexDist, neighbors, hexX, hexZ, COLS, ROWS } from '../src/sim/hex';
-import { cellBeside } from '../src/sim/kits/util';
+import { spotBeside } from '../src/sim/kits/util';
 
 let passes = 0;
 const fails: string[] = [];
@@ -56,12 +56,13 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
       const d = Math.hypot(hexX(c, r) - hexX(n.col, n.row), hexZ(c, r) - hexZ(n.col, n.row));
       ok(Math.abs(d - 1.1) < 1e-6, `neighbour world distance ${c},${r}->${n.col},${n.row} = ${d}`);
     }
-  // cellBeside(behind) puts the charger on the far side of the target
+  // spotBeside(behind) puts the charger on the far side of the target
   const b = battle([{ hero: 'garrick', col: 3, row: 6 }, { hero: 'valka', team: 1, col: 3, row: 3 }]);
-  const c = cellBeside(b, U(b, 2), U(b, 1), true)!;
-  ok(c.col === 3 && c.row === 2, `cellBeside behind = straight behind (${c.col},${c.row})`);
-  const c2 = cellBeside(b, U(b, 2), U(b, 1), false)!;
-  ok(c2.col === 3 && c2.row === 4, `cellBeside front = straight in front (${c2.col},${c2.row})`);
+  const t = U(b, 2);
+  const c = spotBeside(b, t, U(b, 1), true);
+  ok(Math.abs(c.x - t.x) < 0.05 && c.z < t.z, `spotBeside behind = straight behind (${c.x.toFixed(2)},${c.z.toFixed(2)})`);
+  const c2 = spotBeside(b, t, U(b, 1), false);
+  ok(Math.abs(c2.x - t.x) < 0.05 && c2.z > t.z, `spotBeside front = straight in front (${c2.x.toFixed(2)},${c2.z.toFixed(2)})`);
 }
 
 // ====================================================================== bronze
@@ -486,7 +487,6 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   near(U(b, 1).hp, 100 + U(b, 1).maxHp * 0.02, 1.5, 'Oracle 1: 2%/s regen');
   b = team(['mirelle', 'lirael', 'astra', 'vex']);
   U(b, 1).alive = false; // the first oracle is gone: the pulse must continue
-  b.occ[U(b, 1).row * COLS + U(b, 1).col] = -1;
   U(b, 4).hp = 100;
   run(b, 151);
   ok(fxEv(b, 'oracleHeal').length === 1 && U(b, 4).hp > 100 + U(b, 4).maxHp * 0.14, 'Oracle 3: 15% heal every 5s, even after the first Oracle falls');

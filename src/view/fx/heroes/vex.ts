@@ -6,7 +6,7 @@
  */
 import type { HeroFx, ProjDraw } from '../api';
 import { DT } from '../../../sim/battle';
-import { hexDist } from '../../../sim/hex';
+import { hd } from '../../../sim/hex';
 import type { Unit } from '../../../sim/battle';
 import {
   ASSETS, Kind, E, hexc, mixc, WHITE, type C3, type FxCtx, type P3, type FxOut,
@@ -179,7 +179,7 @@ function stormChain(c: FxCtx, uid: number): Unit[] {
   const chain: Unit[] = [first];
   while (chain.length < 6) {
     const last = chain[chain.length - 1];
-    const n = b.enemies(u).filter((e) => !chain.includes(e)).sort((x, y) => hexDist(x.col, x.row, last.col, last.row) - hexDist(y.col, y.row, last.col, last.row) || x.uid - y.uid)[0];
+    const n = b.enemies(u).filter((e) => !chain.includes(e)).sort((x, y) => hd(x, last) - hd(y, last) || x.uid - y.uid)[0];
     if (!n) break;
     chain.push(n);
   }

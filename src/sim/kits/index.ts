@@ -4,8 +4,8 @@
  */
 import type { Kit, Unit } from '../battle';
 import type { HeroId } from '../../data/heroes';
-import { ap, mag, cellBeside, enemiesOnSegment, pullToward, repeat } from './util';
-import { hexX, hexZ, hexDist } from '../hex';
+import { ap, mag, spotBeside, enemiesOnSegment, pullToward, repeat } from './util';
+import { hd } from '../hex';
 
 const SEC = 30;
 
@@ -31,8 +31,8 @@ const garrick: Kit = {
     const t = b.byId.get(a.target) ?? b.pickTarget(u);
     if (!t) return;
     const ax = u.x, az = u.z;
-    const c = cellBeside(b, t, u, true);
-    if (c) b.placeAt(u, c.col, c.row, 'dash', 0.28);
+    const c = spotBeside(b, t, u, true, u.rad, u);
+    b.moveTo(u, c.x, c.z, 'dash', 0.28);
     const hits = enemiesOnSegment(b, u, ax, az, u.x, u.z, 0.85);
     if (!hits.includes(t) && t.alive) hits.push(t);
     b.fx('garrickCharge', { u, x: ax, z: az, data: { tx: u.x, tz: u.z } });
@@ -47,14 +47,14 @@ const garrick: Kit = {
     b.buff(u, { stat: 'armor', add: 30, dur: 4, key: 'bulwark' });
   },
   special(b, u) {
-    const col = u.col, row = u.row;
+    const at = { x: u.x, z: u.z };
     b.fx('sunDome', { u, x: u.x, z: u.z, data: { dur: 4, r: 2 } });
     const dps = mag(u, [40, 60, 100]);
     repeat(b, 8, 0.5, () => {
       if (!u.alive) return;
-      for (const a of b.alliesNear(u, col, row, 2)) b.buff(a, { stat: 'dr', add: 0.35, dur: 0.55, key: 'dome' });
+      for (const a of b.alliesNear(u, at, 2)) b.buff(a, { stat: 'dr', add: 0.35, dur: 0.55, key: 'dome' });
       // enemies inside the dome stay taunted onto Garrick while they remain in it
-      for (const e of b.enemiesNear(u, col, row, 2)) {
+      for (const e of b.enemiesNear(u, at, 2)) {
         b.status(e, 'taunt', 0.6, 0, u.uid);
         b.damage(u, e, dps * 0.5, 'magic', { tag: 'dome' });
       }
@@ -93,8 +93,10 @@ const valka: Kit = {
       if (!tt) return;
       b.damage(u, tt, dmg, 'magic');
       if (!tt.alive || !u.alive) return;
-      const c = hexDist(u.col, u.row, tt.col, tt.row) > 1 ? cellBeside(b, u, tt, false) : null;
-      if (c && hexDist(c.col, c.row, u.col, u.row) === 1 && tt.ccImmune <= 0) b.placeAt(tt, c.col, c.row, 'pull', 0.35);
+      if (b.wd(u, tt) > u.rad + tt.rad + 0.4 && tt.ccImmune <= 0) {
+        const c = spotBeside(b, u, tt, false, tt.rad, tt);
+        b.moveTo(tt, c.x, c.z, 'pull', 0.35);
+      }
       b.status(tt, 'stun', 1.35, 0, u.uid);
       b.fx('hookYank', { u, target: tt });
     });
@@ -123,7 +125,7 @@ const vex: Kit = {
   attackHit(b, u, t) {
     b.damage(u, t, u.stat('ad'), 'phys', { attack: true });
     if (u.attacks % 3 === 0) {
-      const others = b.enemies(u).filter((e) => e !== t).sort((a, c) => hexDist(a.col, a.row, t.col, t.row) - hexDist(c.col, c.row, t.col, t.row) || a.uid - c.uid).slice(0, 2);
+      const others = b.enemies(u).filter((e) => e !== t).sort((a, c) => hd(a, t) - hd(c, t) || a.uid - c.uid).slice(0, 2);
       let prev = t;
       others.forEach((e, i) => {
         const from = prev;
@@ -142,9 +144,9 @@ const vex: Kit = {
   castStart(b, u, a) {
     const t = b.byId.get(a.target);
     if (!t) return;
-    const c = cellBeside(b, t, u, true);
+    const c = spotBeside(b, t, u, true, u.rad, u);
     b.fx('thunderBlinkOut', { u, x: u.x, z: u.z });
-    if (c) b.placeAt(u, c.col, c.row, 'blink', 0.12);
+    b.moveTo(u, c.x, c.z, 'blink', 0.12);
     b.face(u, t.x, t.z);
   },
   cast(b, u, a) {
@@ -160,7 +162,7 @@ const vex: Kit = {
     const chain: Unit[] = [first];
     while (chain.length < 6) {
       const last = chain[chain.length - 1];
-      const n = b.enemies(u).filter((e) => !chain.includes(e)).sort((x, y) => hexDist(x.col, x.row, last.col, last.row) - hexDist(y.col, y.row, last.col, last.row) || x.uid - y.uid)[0];
+      const n = b.enemies(u).filter((e) => !chain.includes(e)).sort((x, y) => hd(x, last) - hd(y, last) || x.uid - y.uid)[0];
       if (!n) break;
       chain.push(n);
     }
@@ -189,29 +191,28 @@ const mirelle: Kit = {
   castTarget: (b, u) => (b.lowestAlly(u) ?? u).uid,
   cast(b, u, a) {
     const t = b.byId.get(a.target) ?? u;
-    const col = t.col, row = t.row;
-    b.fx('healingRain', { u, x: hexX(col, row), z: hexZ(col, row), data: { dur: 3, r: 2 } });
+    const at = { x: t.x, z: t.z };
+    b.fx('healingRain', { u, x: at.x, z: at.z, data: { dur: 3, r: 2 } });
     const heal = mag(u, [220, 320, 480]) / 6, dmg = mag(u, [110, 160, 240]) / 6;
     repeat(b, 6, 0.5, () => {
-      for (const x of b.alliesNear(u, col, row, 2)) b.heal(x, heal, u);
-      for (const e of b.enemiesNear(u, col, row, 2)) b.damage(u, e, dmg, 'magic', { tag: 'rain' });
+      for (const x of b.alliesNear(u, at, 2)) b.heal(x, heal, u);
+      for (const e of b.enemiesNear(u, at, 2)) b.damage(u, e, dmg, 'magic', { tag: 'rain' });
     });
   },
   specialTarget(b, u) {
     const c = b.bestCluster(u, 2);
-    const e = b.enemies(u).find((x) => x.col === c.col && x.row === c.row);
-    return (e ?? b.nearestEnemy(u))?.uid ?? -1;
+    return (b.byId.get(c.uid) ?? b.nearestEnemy(u))?.uid ?? -1;
   },
   special(b, u, a) {
     const t = b.byId.get(a.target) ?? b.nearestEnemy(u);
     if (!t) return;
-    const col = t.col, row = t.row, x = t.x, z = t.z;
+    const x = t.x, z = t.z, at = { x, z };
     const total = mag(u, [300, 450, 700]);
     b.projectile(u, null, 'maelstromArrow', 14, () => {
       b.fx('maelstrom', { u, x, z, data: { dur: 2, r: 2 } });
       repeat(b, 5, 0.4, (i) => {
-        if (i % 2 === 0) for (const e of b.enemiesNear(u, col, row, 2)) pullToward(b, e, col, row, 0.3);
-        for (const e of b.enemiesNear(u, col, row, 2)) b.damage(u, e, total / 5, 'magic', { tag: 'maelstrom' });
+        if (i % 2 === 0) for (const e of b.enemiesNear(u, at, 2)) pullToward(b, e, at, 0.3);
+        for (const e of b.enemiesNear(u, at, 2)) b.damage(u, e, total / 5, 'magic', { tag: 'maelstrom' });
       });
     }, { tx: x, tz: z, y: 1.2 });
   },
@@ -230,25 +231,25 @@ const korrin: Kit = {
   },
   cast(b, u) {
     b.fx('runeQuake', { u, x: u.x, z: u.z, data: { r: 1 } });
-    for (const e of b.enemiesNear(u, u.col, u.row, 1)) {
+    for (const e of b.enemiesNear(u, u, 1)) {
       b.damage(u, e, mag(u, [180, 270, 420]), 'magic');
       b.status(e, 'stun', 1, 0, u.uid);
     }
   },
   specialTarget(b, u) {
     const c = b.bestCluster(u, 2);
-    u.mem.lc = c.col;
-    u.mem.lr = c.row;
-    return b.enemies(u).find((x) => x.col === c.col && x.row === c.row)?.uid ?? -1;
+    u.mem.lx = c.x;
+    u.mem.lz = c.z;
+    return c.uid;
   },
   specialStart(b, u, a) {
-    const c = cellBeside(b, { col: u.mem.lc ?? u.col, row: u.mem.lr ?? u.row }, u, false);
-    if (c) b.placeAt(u, c.col, c.row, 'leap', (a.impact - a.start) / SEC, 2.6);
+    const c = spotBeside(b, { x: u.mem.lx ?? u.x, z: u.mem.lz ?? u.z }, u, false, u.rad, u);
+    b.moveTo(u, c.x, c.z, 'leap', (a.impact - a.start) / SEC, 2.6);
   },
   special(b, u) {
-    const col = u.mem.lc ?? u.col, row = u.mem.lr ?? u.row;
-    b.fx('mountainsWrath', { u, x: hexX(col, row), z: hexZ(col, row), data: { r: 2 } });
-    for (const e of b.enemiesNear(u, col, row, 2)) {
+    const at = { x: u.mem.lx ?? u.x, z: u.mem.lz ?? u.z };
+    b.fx('mountainsWrath', { u, x: at.x, z: at.z, data: { r: 2 } });
+    for (const e of b.enemiesNear(u, at, 2)) {
       b.damage(u, e, mag(u, [340, 510, 800]), 'magic');
       b.status(e, 'knockup', 1.25, 0, u.uid);
     }
@@ -271,8 +272,8 @@ const lirael: Kit = {
   cast(b, u) {
     b.fx('crimsonWaltz', { u, x: u.x, z: u.z });
     let total = 0;
-    for (const e of b.enemiesNear(u, u.col, u.row, 1)) total += b.damage(u, e, mag(u, [170, 250, 380]), 'magic');
-    if (total > 0) for (const a of b.alliesNear(u, u.col, u.row, 2)) {
+    for (const e of b.enemiesNear(u, u, 1)) total += b.damage(u, e, mag(u, [170, 250, 380]), 'magic');
+    if (total > 0) for (const a of b.alliesNear(u, u, 2)) {
       b.heal(a, total * 0.3, u);
       if (a !== u) b.fx('bloodLink', { u, target: a });
     }
@@ -309,32 +310,32 @@ const seren: Kit = {
   cast(b, u, a) {
     const t = b.byId.get(a.target);
     if (!t || !t.alive) return;
-    const ox = u.x, oz = u.z, oc = u.col, or = u.row;
-    const c = cellBeside(b, t, u, true);
-    if (c) b.placeAt(u, c.col, c.row, 'dash', 0.18);
+    const ox = u.x, oz = u.z, oat = { x: u.x, z: u.z };
+    const c = spotBeside(b, t, u, true, u.rad, u);
+    b.moveTo(u, c.x, c.z, 'dash', 0.18);
     b.fx('riftLunge', { u, target: t, x: ox, z: oz, data: { tx: u.x, tz: u.z } });
     b.damage(u, t, mag(u, [300, 450, 800]), 'magic');
     for (const e of enemiesOnSegment(b, u, ox, oz, u.x, u.z, 0.6)) if (e !== t) b.damage(u, e, mag(u, [100, 150, 260]), 'magic');
     const burn = 30 * ap(u);
     repeat(b, 4, 0.5, () => {
-      for (const e of b.enemiesNear(u, oc, or, 1)) b.damage(u, e, burn, 'magic', { tag: 'riftBurn' });
+      for (const e of b.enemiesNear(u, oat, 1)) b.damage(u, e, burn, 'magic', { tag: 'riftBurn' });
     });
   },
   specialTarget(b, u) {
     const c = b.bestCluster(u, 2);
-    u.mem.hc = c.col;
-    u.mem.hr = c.row;
-    return b.enemies(u).find((x) => x.col === c.col && x.row === c.row)?.uid ?? -1;
+    u.mem.hx = c.x;
+    u.mem.hz = c.z;
+    return c.uid;
   },
   special(b, u) {
-    const col = u.mem.hc ?? u.col, row = u.mem.hr ?? u.row;
-    b.fx('eventHorizon', { u, x: hexX(col, row), z: hexZ(col, row), data: { dur: 1.5, r: 2 } });
+    const at = { x: u.mem.hx ?? u.x, z: u.mem.hz ?? u.z };
+    b.fx('eventHorizon', { u, x: at.x, z: at.z, data: { dur: 1.5, r: 2 } });
     repeat(b, 3, 0.5, () => {
-      for (const e of b.enemiesNear(u, col, row, 3)) pullToward(b, e, col, row, 0.35);
+      for (const e of b.enemiesNear(u, at, 3)) pullToward(b, e, at, 0.35);
     });
     b.schedule(45, () => {
-      b.fx('horizonCollapse', { u, x: hexX(col, row), z: hexZ(col, row), data: { r: 2 } });
-      for (const e of b.enemiesNear(u, col, row, 2)) b.damage(u, e, mag(u, [420, 650, 1100]), 'magic');
+      b.fx('horizonCollapse', { u, x: at.x, z: at.z, data: { r: 2 } });
+      for (const e of b.enemiesNear(u, at, 2)) b.damage(u, e, mag(u, [420, 650, 1100]), 'magic');
     });
   },
 };
@@ -350,18 +351,18 @@ const oakheart: Kit = {
   },
   cast(b, u) {
     b.fx('thornwall', { u, x: u.x, z: u.z, data: { r: 2 } });
-    for (const e of b.enemiesNear(u, u.col, u.row, 2)) {
+    for (const e of b.enemiesNear(u, u, 2)) {
       b.damage(u, e, mag(u, [150, 225, 350]), 'magic');
       b.status(e, 'root', 1.5, 0, u.uid);
     }
-    for (const a of b.alliesNear(u, u.col, u.row, 2)) b.shieldUnit(a, mag(u, [200, 300, 500]), 4, u, 'thorn');
+    for (const a of b.alliesNear(u, u, 2)) b.shieldUnit(a, mag(u, [200, 300, 500]), 4, u, 'thorn');
   },
   special(b, u) {
-    const col = u.col, row = u.row;
+    const at = { x: u.x, z: u.z };
     b.fx('grove', { u, x: u.x, z: u.z, data: { dur: 5, r: 3 } });
     repeat(b, 10, 0.5, (i) => {
-      for (const a of b.alliesNear(u, col, row, 3)) b.heal(a, a.maxHp * 0.02, u);
-      if (i % 4 === 0) for (const e of b.enemiesNear(u, col, row, 3)) b.status(e, 'root', 1, 0, u.uid);
+      for (const a of b.alliesNear(u, at, 3)) b.heal(a, a.maxHp * 0.02, u);
+      if (i % 4 === 0) for (const e of b.enemiesNear(u, at, 3)) b.status(e, 'root', 1, 0, u.uid);
     });
   },
 };
@@ -375,7 +376,7 @@ const sol: Kit = {
     b.status(t, 'burn', 3, t.maxHp * 0.02, u.uid);
     if (u.attacks % 5 === 0) {
       b.fx('fireBlast', { u, x: t.x, z: t.z, data: { r: 1 } });
-      for (const e of b.enemiesNear(u, t.col, t.row, 1)) b.damage(u, e, u.stat('ad') * 1.2 * ap(u), 'magic', { tag: 'fireball' });
+      for (const e of b.enemiesNear(u, t, 1)) b.damage(u, e, u.stat('ad') * 1.2 * ap(u), 'magic', { tag: 'fireball' });
     }
   },
   cast(b, u) {
@@ -390,7 +391,7 @@ const sol: Kit = {
           b.fx('fireBlast', { u, x, z, data: { r: 0.6 } });
           if (tt) {
             b.damage(u, tt, dmg, 'magic');
-            for (const e of b.enemiesNear(u, tt.col, tt.row, 1)) if (e !== tt) b.damage(u, e, dmg * 0.4, 'magic');
+            for (const e of b.enemiesNear(u, tt, 1)) if (e !== tt) b.damage(u, e, dmg * 0.4, 'magic');
           }
         }, { data: { i } });
       });
@@ -398,20 +399,19 @@ const sol: Kit = {
   },
   specialTarget(b, u) {
     const c = b.bestCluster(u, 2);
-    u.mem.mc = c.col;
-    u.mem.mr = c.row;
-    return b.enemies(u).find((x) => x.col === c.col && x.row === c.row)?.uid ?? -1;
+    u.mem.mx = c.x;
+    u.mem.mz = c.z;
+    return c.uid;
   },
   special(b, u) {
-    const col = u.mem.mc ?? u.col, row = u.mem.mr ?? u.row;
-    const x = hexX(col, row), z = hexZ(col, row);
+    const x = u.mem.mx ?? u.x, z = u.mem.mz ?? u.z, at = { x, z };
     b.fx('meteor', { u, x, z, data: { fall: 0.8, r: 2 } });
     const dmg = mag(u, [600, 900, 2400]), burn = 60 * ap(u);
     b.schedule(24, () => {
       b.fx('meteorImpact', { u, x, z, data: { r: 2, dur: 3 } });
-      for (const e of b.enemiesNear(u, col, row, 2)) b.damage(u, e, dmg, 'magic');
+      for (const e of b.enemiesNear(u, at, 2)) b.damage(u, e, dmg, 'magic');
       repeat(b, 6, 0.5, () => {
-        for (const e of b.enemiesNear(u, col, row, 2)) b.status(e, 'burn', 1, burn, u.uid);
+        for (const e of b.enemiesNear(u, at, 2)) b.status(e, 'burn', 1, burn, u.uid);
       });
     });
   },

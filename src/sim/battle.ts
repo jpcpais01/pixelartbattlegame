@@ -5,7 +5,7 @@
  */
 import { HEROES, type HeroDef, type HeroId, type Stats, starMult } from '../data/heroes';
 import { Rng } from './rng';
-import { COLS, ROWS, hexDist, hexX, hexZ, neighbors, inBoard, cellsInRadius, type Cell } from './hex';
+import { hexX, hexZ, cellsInRadius, nearestCell, hd, reachOf, clampArena, DIR16, HEX_W, type P } from './hex';
 import { KITS } from './kits';
 import { applyTraits } from './traits';
 import { applyAugments } from './augments';
@@ -113,6 +113,12 @@ export class Unit {
   deadAt = -1;
   /** last tick the unit moved (for "while not moving" effects) */
   lastMoved = -999;
+  /** free movement: velocity (world units/s), body radius, position at the start of the tick (view interpolation) */
+  vx = 0;
+  vz = 0;
+  rad = 0.38;
+  px = 0;
+  pz = 0;
   // hooks
   onAttackHit: Hook<[Battle, Unit, Unit, number]> = []; // (b, self, target, damage)
   onDamaged: Hook<[Battle, Unit, Unit | null, number, DType]> = [];
@@ -132,9 +138,14 @@ export class Unit {
     this.base = { ...this.def.stats, hp: Math.round(this.def.stats.hp * m), ad: Math.round(this.def.stats.ad * m) };
     this.hp = this.base.hp;
     this.mana = this.base.manaStart;
-    this.x = hexX(col, row);
-    this.z = hexZ(col, row);
+    this.x = this.px = hexX(col, row);
+    this.z = this.pz = hexZ(col, row);
     this.fz = team === 0 ? -1 : 1;
+    this.rad = hero === 'oakheart' ? 0.48 : hero === 'korrin' || hero === 'seren' ? 0.42 : 0.38;
+  }
+  /** melee heroes walk into contact (no basic-attack projectile) */
+  get melee() {
+    return this.def.projSpeed <= 0;
   }
 
   get maxHp() {
@@ -232,7 +243,6 @@ export class Battle {
   rng: Rng;
   events: SimEvent[] = [];
   winner: Team | -1 | null = null;
-  occ: Int32Array = new Int32Array(COLS * ROWS).fill(-1);
   private projs: Projectile[] = [];
   private sched: Scheduled[] = [];
   private seq = 0;
@@ -246,13 +256,13 @@ export class Battle {
       const u = new Unit(s.uid, s.hero, s.star, s.team, s.col, s.row, s.augments);
       this.units.push(u);
       this.byId.set(u.uid, u);
-      this.occ[s.row * COLS + s.col] = u.uid;
     }
     // classes, kits, augments
     applyTraits(this);
     for (const u of this.units) KITS[u.hero]?.init?.(this, u);
     applyAugments(this);
     for (const u of this.units) u.hp = u.maxHp;
+    for (const u of this.units) if (u.mem.giant) u.rad *= 1.3;
   }
 
   // ------------------------------------------------------------ helpers
@@ -276,17 +286,26 @@ export class Battle {
   enemies(u: Unit) {
     return this.units.filter((o) => o.targetable && o.team !== u.team);
   }
-  dist(a: Unit, b: Unit) {
-    return hexDist(a.col, a.row, b.col, b.row);
+  /** distance in hex units (continuous: free movement) */
+  dist(a: P, b: P) {
+    return hd(a, b);
   }
-  inRadius(team: Team | -1, col: number, row: number, r: number, enemiesOf?: Team): Unit[] {
-    return this.units.filter((o) => o.alive && (team === -1 || o.team === team) && (enemiesOf === undefined || o.team !== enemiesOf) && hexDist(col, row, o.col, o.row) <= r);
+  /** world distance between two points */
+  wd(a: P, b: P) {
+    return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
   }
-  enemiesNear(u: Unit, col: number, row: number, r: number) {
-    return this.units.filter((o) => o.targetable && o.team !== u.team && hexDist(col, row, o.col, o.row) <= r);
+  /** units within hex radius r of a point (measured to the edge of their body) */
+  private within(p: P, o: Unit, r: number) {
+    return this.wd(p, o) - o.rad * 0.5 <= reachOf(r);
   }
-  alliesNear(u: Unit, col: number, row: number, r: number) {
-    return this.units.filter((o) => o.alive && o.team === u.team && hexDist(col, row, o.col, o.row) <= r);
+  inRadius(team: Team | -1, p: P, r: number, enemiesOf?: Team): Unit[] {
+    return this.units.filter((o) => o.alive && (team === -1 || o.team === team) && (enemiesOf === undefined || o.team !== enemiesOf) && this.within(p, o, r));
+  }
+  enemiesNear(u: Unit, p: P, r: number) {
+    return this.units.filter((o) => o.targetable && o.team !== u.team && this.within(p, o, r));
+  }
+  alliesNear(u: Unit, p: P, r: number) {
+    return this.units.filter((o) => o.alive && o.team === u.team && this.within(p, o, r));
   }
   nearestEnemy(u: Unit): Unit | null {
     let best: Unit | null = null, bd = 1e9;
@@ -314,46 +333,59 @@ export class Battle {
     }
     return best;
   }
-  /** cell with the most enemies within r (for area specials) */
-  bestCluster(u: Unit, r: number, maxRange = 99): { col: number; row: number; n: number } {
-    let best = { col: u.col, row: u.row, n: 0 };
+  /** the enemy with the most other enemies within r around it (for area specials) */
+  bestCluster(u: Unit, r: number, maxRange = 99): { x: number; z: number; n: number; uid: number } {
+    let best = { x: u.x, z: u.z, n: 0, uid: -1 };
     for (const e of this.enemies(u)) {
       if (this.dist(u, e) > maxRange) continue;
-      const n = this.enemiesNear(u, e.col, e.row, r).length;
-      if (n > best.n) best = { col: e.col, row: e.row, n };
+      const n = this.enemiesNear(u, e, r).length;
+      if (n > best.n) best = { x: e.x, z: e.z, n, uid: e.uid };
     }
     return best;
   }
-  cellFree(col: number, row: number) {
-    return inBoard(col, row) && this.occ[row * COLS + col] === -1;
-  }
-  /** nearest free cell to (col,row), preferring ones adjacent to it */
-  freeCellNear(col: number, row: number, from?: Unit): Cell | null {
-    let best: Cell | null = null, bd = 1e9;
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-      if (!this.cellFree(c, r)) continue;
-      let d = hexDist(col, row, c, r) * 10;
-      if (from) d += hexDist(from.col, from.row, c, r) * 0.1;
-      if (d < bd) { bd = d; best = { col: c, row: r }; }
+  /** true when a body of radius `rad` at p overlaps no living unit (except `skip`) */
+  spotFree(p: P, rad: number, skip?: Unit) {
+    for (const o of this.units) {
+      if (!o.alive || o === skip) continue;
+      if (this.wd(p, o) < rad + o.rad - 0.04) return false;
     }
-    return best;
+    return true;
   }
-  /** relocate a unit to a cell (teleports, dashes, pulls); returns false if impossible */
-  placeAt(u: Unit, col: number, row: number, kind: Motion['kind'], dur: number, arc = 0) {
-    if (!this.cellFree(col, row) && this.occ[row * COLS + col] !== u.uid) return false;
-    this.occ[u.row * COLS + u.col] = -1;
-    this.occ[row * COLS + col] = u.uid;
-    const fx = u.motion && this.tick < u.motion.end ? u.x : hexX(u.col, u.row);
-    const fz = u.motion && this.tick < u.motion.end ? u.z : hexZ(u.col, u.row);
-    u.col = col;
-    u.row = row;
-    u.x = hexX(col, row);
-    u.z = hexZ(col, row);
+  /** nearest free spot to p for a body of radius rad (rings of 16 directions) */
+  freeSpotNear(p: P, rad: number, skip?: Unit): P {
+    const c = clampArena({ x: p.x, z: p.z });
+    if (this.spotFree(c, rad, skip)) return c;
+    for (let ring = 1; ring <= 8; ring++) {
+      const d = ring * 0.3;
+      for (const [dx, dz] of DIR16) {
+        const q = clampArena({ x: p.x + dx * d, z: p.z + dz * d });
+        if (this.spotFree(q, rad, skip)) return q;
+      }
+    }
+    return c;
+  }
+  /** relocate a unit (dashes, leaps, blinks, pulls) to a free spot near (x, z) */
+  moveTo(u: Unit, x: number, z: number, kind: Motion['kind'], dur: number, arc = 0) {
+    const to = this.freeSpotNear({ x, z }, u.rad, u);
+    const vis = this.visualPos(u);
+    u.x = to.x;
+    u.z = to.z;
+    u.vx = u.vz = 0;
+    const c = nearestCell(u.x, u.z);
+    u.col = c.col;
+    u.row = c.row;
     const end = this.tick + Math.max(1, sec(dur));
-    u.motion = { fx, fz, tx: u.x, tz: u.z, start: this.tick, end, arc, kind };
+    u.motion = { fx: vis.x, fz: vis.z, tx: u.x, tz: u.z, start: this.tick, end, arc, kind };
     u.lastMoved = this.tick;
     this.emit({ type: 'motion', t: this.tick, u: u.uid, kind, end });
     return true;
+  }
+  /** where a unit currently appears (mid-dash units are between their endpoints) */
+  visualPos(u: Unit): P {
+    const m = u.motion;
+    if (!m || this.tick >= m.end) return { x: u.x, z: u.z };
+    const k = (this.tick - m.start) / Math.max(1, m.end - m.start);
+    return { x: m.fx + (m.tx - m.fx) * k, z: m.fz + (m.tz - m.fz) * k };
   }
   face(u: Unit, x: number, z: number) {
     const dx = x - u.x, dz = z - u.z;
@@ -477,21 +509,17 @@ export class Battle {
     t.deadAt = this.tick;
     t.action = null;
     t.shields = [];
-    this.occ[t.row * COLS + t.col] = -1;
     this.emit({ type: 'death', t: this.tick, u: t.uid, src: src?.uid ?? -1 });
     if (src) for (const h of src.onKill) h(this, src, t);
   }
 
   revive(u: Unit, hpFrac: number) {
     if (u.alive) return;
-    const c = this.cellFree(u.col, u.row) ? { col: u.col, row: u.row } : this.freeCellNear(u.col, u.row);
-    if (!c) return;
+    const c = this.freeSpotNear(u, u.rad, u);
     u.alive = true;
-    u.col = c.col;
-    u.row = c.row;
-    u.x = hexX(c.col, c.row);
-    u.z = hexZ(c.col, c.row);
-    this.occ[c.row * COLS + c.col] = u.uid;
+    u.x = u.px = c.x;
+    u.z = u.pz = c.z;
+    u.vx = u.vz = 0;
     u.hp = u.maxHp * hpFrac;
     u.statuses.clear();
     u.deadAt = -1;
@@ -542,10 +570,12 @@ export class Battle {
         }
       }
     }
+    for (const u of this.units) { u.px = u.x; u.pz = u.z; }
     for (const u of this.units) {
       if (!u.alive) continue;
       this.tickUnit(u);
     }
+    this.separate();
     // end check
     const a0 = this.units.some((u) => u.alive && u.team === 0);
     const a1 = this.units.some((u) => u.alive && u.team === 1);
@@ -614,9 +644,12 @@ export class Battle {
     }
     // target
     const tgt = this.pickTarget(u);
-    if (!tgt) return;
-    const range = Math.round(u.stat('range'));
-    if (this.dist(u, tgt) <= range) {
+    if (!tgt) { this.brake(u); return; }
+    const reach = this.attackReach(u, tgt);
+    if (this.wd(u, tgt) <= reach) {
+      // hunters step back out of a melee brawl between shots
+      if (this.kite(u)) return;
+      this.brake(u);
       this.face(u, tgt.x, tgt.z);
       if (T >= u.nextAttack) {
         const as = Math.min(5, Math.max(0.2, u.stat('as') * (u.has('chill') ? 0.75 : 1)));
@@ -628,23 +661,197 @@ export class Battle {
         for (const h of u.onAttack) h(this, u, tgt);
       }
     } else if (!u.has('root')) {
-      this.stepToward(u, tgt, range);
-    }
+      this.steer(u, u.melee ? this.meleeSlot(u, tgt) : tgt, tgt);
+    } else this.brake(u);
+  }
+
+  // ------------------------------------------------------------ free movement + AI
+  /** world distance at which u can hit t with a basic attack */
+  attackReach(u: Unit, t: Unit) {
+    const r = Math.max(1, Math.round(u.stat('range')));
+    return u.melee ? u.rad + t.rad + 0.22 + (r - 1) * HEX_W : r * HEX_W + t.rad * 0.5;
+  }
+
+  /** combat role from classes and range: tanks peel, divers dive the backline, ranged pick off the weak */
+  role(u: Unit): 'tank' | 'diver' | 'fighter' | 'ranged' {
+    if (!u.melee) return 'ranged';
+    const c = u.def.classes;
+    if (c.includes('ironclad')) return 'tank';
+    if (c.includes('blademaster')) return 'diver';
+    return 'fighter';
   }
 
   pickTarget(u: Unit): Unit | null {
     const cur = this.byId.get(u.target);
     const T = this.tick;
-    if (cur && cur.targetable && cur.team !== u.team && (T < u.retargetAt || u.has('taunt'))) return cur;
-    const n = this.nearestEnemy(u);
-    // keep current target if it's in range and as close as the nearest
-    if (cur && cur.targetable && cur.team !== u.team && n && this.dist(u, cur) <= Math.max(this.dist(u, n), Math.round(u.stat('range')))) {
-      u.retargetAt = T + sec(1);
-      return cur;
+    const curOk = !!cur && cur.targetable && cur.team !== u.team;
+    if (curOk && (T < u.retargetAt || u.has('taunt'))) return cur!;
+    const role = this.role(u);
+    let best: Unit | null = null, bs = 1e9;
+    for (const e of this.units) {
+      if (!e.targetable || e.team === u.team) continue;
+      const d = this.wd(u, e);
+      const hurt = 1 - e.hp / Math.max(1, e.maxHp);
+      let sc = d;
+      if (role === 'diver') sc -= (e.melee ? 0 : 2.4) + hurt * 1.4;
+      else if (role === 'ranged') sc -= hurt * 0.9;
+      else if (role === 'tank') {
+        // peel: punish whoever is hitting our backline
+        const v = this.byId.get(e.target);
+        if (v && v.team === u.team && !v.melee && d < 4) sc -= 1.6;
+      }
+      if (e === cur) sc -= 0.7 + (d <= this.attackReach(u, e) ? 1.2 : 0);
+      sc += (e.uid % 97) * 1e-4;
+      if (sc < bs) { bs = sc; best = e; }
     }
-    u.target = n?.uid ?? -1;
-    u.retargetAt = T + sec(1);
-    return n;
+    u.target = best?.uid ?? -1;
+    u.retargetAt = T + sec(0.8);
+    return best;
+  }
+
+  /** the free spot around t that u should walk to: close, uncrowded, sticky */
+  private meleeSlot(u: Unit, t: Unit): P {
+    const ring = u.rad + t.rad + 0.1;
+    let best: P = t, bs = 1e9, bi = -1;
+    for (let i = 0; i < 16; i++) {
+      const q = { x: t.x + DIR16[i][0] * ring, z: t.z + DIR16[i][1] * ring };
+      const c = clampArena({ x: q.x, z: q.z });
+      let sc = this.wd(u, q) + (Math.abs(c.x - q.x) + Math.abs(c.z - q.z)) * 8;
+      for (const o of this.units) {
+        if (!o.alive || o === u || o === t) continue;
+        const ov = o.rad + u.rad + 0.06 - this.wd(o, q);
+        if (ov > 0) sc += ov * 7;
+      }
+      if (i === u.mem.slot) sc -= 0.35;
+      if (sc < bs) { bs = sc; best = c; bi = i; }
+    }
+    u.mem.slot = bi;
+    return best;
+  }
+
+  private speedOf(u: Unit) {
+    return Math.max(0.5, u.stat('speed') * (u.has('slow') ? 0.6 : 1)) * HEX_W * 0.92;
+  }
+
+  /** walk toward goal with arrival, separation and side-stepping around bodies in the way */
+  private steer(u: Unit, goal: P, tgt: Unit | null) {
+    const spd = this.speedOf(u);
+    const dx = goal.x - u.x, dz = goal.z - u.z;
+    const l = Math.sqrt(dx * dx + dz * dz);
+    if (l < 0.02) { this.brake(u); return; }
+    const wx = dx / l, wz = dz / l;
+    const arrive = Math.min(1, l / 0.35);
+    let ax = wx, az = wz;
+    const diver = this.role(u) === 'diver';
+    for (const o of this.units) {
+      if (!o.alive || o === u || o === tgt) continue;
+      const rx = o.x - u.x, rz = o.z - u.z;
+      const d = Math.sqrt(rx * rx + rz * rz) || 1e-4;
+      // divers give enemy frontliners a wide berth (they flank round them)
+      const min = u.rad + o.rad + 0.12 + (diver && o.team !== u.team ? 0.45 : 0);
+      if (d > min + 1.4) continue;
+      if (d < min) {
+        const k = ((min - d) / min) * 1.6;
+        ax -= (rx / d) * k;
+        az -= (rz / d) * k;
+      }
+      const ahead = rx * wx + rz * wz;
+      if (ahead > 0 && ahead < Math.min(1.5, l + 0.2)) {
+        const lat = -rx * wz + rz * wx; // + = to the left of the heading
+        if (Math.abs(lat) < min) {
+          const side = Math.abs(lat) < 0.03 ? (u.uid & 1 ? 1 : -1) : lat > 0 ? -1 : 1;
+          const k = (1 - ahead / 1.5) * (1 - Math.abs(lat) / min) * 1.4;
+          ax += -wz * side * k;
+          az += wx * side * k;
+        }
+      }
+    }
+    const al = Math.sqrt(ax * ax + az * az) || 1;
+    const tvx = (ax / al) * spd * arrive, tvz = (az / al) * spd * arrive;
+    // acceleration: ease into and out of a run instead of snapping
+    u.vx += (tvx - u.vx) * 0.3;
+    u.vz += (tvz - u.vz) * 0.3;
+    this.integrate(u, spd);
+  }
+
+  private integrate(u: Unit, spd: number) {
+    const ox = u.x, oz = u.z;
+    u.x += u.vx * DT;
+    u.z += u.vz * DT;
+    clampArena(u);
+    const mx = u.x - ox, mz = u.z - oz;
+    const m2 = mx * mx + mz * mz;
+    if (m2 > 1e-5) {
+      u.lastMoved = this.tick;
+      // face where we are going once really moving (turns are eased by velocity smoothing)
+      if (m2 > (spd * DT * 0.3) * (spd * DT * 0.3)) this.face(u, u.x + u.vx, u.z + u.vz);
+    }
+  }
+
+  /** come to a quick but not instant stop */
+  private brake(u: Unit) {
+    if (u.vx === 0 && u.vz === 0) return;
+    u.vx *= 0.45;
+    u.vz *= 0.45;
+    if (u.vx * u.vx + u.vz * u.vz < 0.01) { u.vx = 0; u.vz = 0; return; }
+    this.integrate(u, this.speedOf(u));
+  }
+
+  /** hunters back off from a melee attacker between shots (short bursts, with a cooldown) */
+  private kite(u: Unit) {
+    const T = this.tick;
+    if (u.has('root') || !u.def.classes.includes('hunter') || u.melee) return false;
+    if (T < (u.mem.kiteEnd ?? -1)) {
+      this.steer(u, { x: u.x + (u.mem.kx ?? 0), z: u.z + (u.mem.kz ?? 0) }, null);
+      return true;
+    }
+    if (T < (u.mem.kiteCd ?? 0) || T > u.nextAttack - sec(0.35)) return false;
+    let th: Unit | null = null, td = 1e9;
+    for (const e of this.units) {
+      if (!e.targetable || e.team === u.team || !e.melee || e.target !== u.uid) continue;
+      const d = this.wd(u, e) - u.rad - e.rad;
+      if (d < 0.7 && d < td) { td = d; th = e; }
+    }
+    if (!th) return false;
+    let kx = u.x - th.x, kz = u.z - th.z + (u.team === 0 ? 0.4 : -0.4);
+    const kl = Math.sqrt(kx * kx + kz * kz) || 1;
+    kx = (kx / kl) * 1.2; kz = (kz / kl) * 1.2;
+    const c = clampArena({ x: u.x + kx, z: u.z + kz });
+    if (Math.abs(c.x - u.x - kx) + Math.abs(c.z - u.z - kz) > 0.5) return false; // cornered
+    u.mem.kx = kx; u.mem.kz = kz;
+    u.mem.kiteEnd = T + sec(0.45);
+    u.mem.kiteCd = T + sec(3);
+    this.steer(u, { x: u.x + kx, z: u.z + kz }, null);
+    return true;
+  }
+
+  /** push overlapping bodies apart (busy or rooted units are heavier) */
+  private separate() {
+    const T = this.tick;
+    const us = this.units.filter((o) => o.alive && !(o.motion && T < o.motion.end) && !o.has('knockup'));
+    const heavy = (o: Unit) => (o.action || o.cc || o.has('root') ? 0.25 : 1);
+    for (let it = 0; it < 2; it++) {
+      for (let i = 0; i < us.length; i++) for (let j = i + 1; j < us.length; j++) {
+        const a = us[i], b = us[j];
+        let dx = b.x - a.x, dz = b.z - a.z;
+        const min = a.rad + b.rad;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= min * min) continue;
+        let d = Math.sqrt(d2);
+        if (d < 1e-4) { dx = a.uid < b.uid ? 0.01 : -0.01; dz = 0.003; d = Math.sqrt(dx * dx + dz * dz); }
+        const ov = min - d, nx = dx / d, nz = dz / d;
+        const wa = heavy(a), wb = heavy(b), w = wa + wb;
+        a.x -= nx * ov * (wa / w); a.z -= nz * ov * (wa / w);
+        b.x += nx * ov * (wb / w); b.z += nz * ov * (wb / w);
+        clampArena(a); clampArena(b);
+      }
+    }
+    for (const o of this.units) {
+      if (!o.alive) continue;
+      const c = nearestCell(o.x, o.z);
+      o.col = c.col;
+      o.row = c.row;
+    }
   }
 
   private startAction(u: Unit, slot: Slot, target: number, dur: number, impactFrac: number, locked: boolean, variant = 0) {
@@ -690,46 +897,6 @@ export class Battle {
     if (kit.attackHit) kit.attackHit(this, u, t);
     else this.damage(u, t, u.stat('ad'), 'phys', { attack: true });
     for (const h of u.onAttackHit) h(this, u, t, u.stat('ad'));
-  }
-
-  private stepToward(u: Unit, tgt: Unit, range: number) {
-    // BFS from u over free cells to any cell within range of tgt
-    const start = u.row * COLS + u.col;
-    const prev = new Int32Array(COLS * ROWS).fill(-2);
-    prev[start] = -1;
-    const q = [start];
-    let goal = -1;
-    while (q.length) {
-      const k = q.shift()!;
-      const c = k % COLS, r = (k / COLS) | 0;
-      if (k !== start && hexDist(c, r, tgt.col, tgt.row) <= range) { goal = k; break; }
-      for (const n of neighbors(c, r)) {
-        const nk = n.row * COLS + n.col;
-        if (prev[nk] !== -2) continue;
-        if (this.occ[nk] !== -1) continue;
-        prev[nk] = k;
-        q.push(nk);
-      }
-    }
-    let next = -1;
-    if (goal >= 0) {
-      let k = goal;
-      while (prev[k] !== start && prev[k] >= 0) k = prev[k];
-      next = k;
-    } else {
-      // blocked: step to any free neighbour that gets closer
-      let bd = hexDist(u.col, u.row, tgt.col, tgt.row);
-      for (const n of neighbors(u.col, u.row)) {
-        if (!this.cellFree(n.col, n.row)) continue;
-        const d = hexDist(n.col, n.row, tgt.col, tgt.row);
-        if (d < bd) { bd = d; next = n.row * COLS + n.col; }
-      }
-    }
-    if (next < 0) return;
-    const nc = next % COLS, nr = (next / COLS) | 0;
-    this.face(u, hexX(nc, nr), hexZ(nc, nr));
-    const spd = Math.max(0.5, u.stat('speed') * (u.has('slow') ? 0.6 : 1));
-    this.placeAt(u, nc, nr, 'walk', 1 / spd);
   }
 
   /** run to the end (headless) */

@@ -1,24 +1,30 @@
 import type { Battle, Unit } from '../battle';
-import { hexX, hexZ, neighbors, hexDist, type Cell } from '../hex';
+import { hexX, hexZ, clampArena, DIR16, type Cell, type P } from '../hex';
 
 /** ability power scaling (and Arcanist echo power) */
 export const ap = (u: Unit) => (u.stat('ap') / 100) * (u.mem.power ?? 1);
 /** per-star magic value scaled by AP */
 export const mag = (u: Unit, arr: number[]) => u.v(arr) * ap(u);
 
-/** free cell adjacent to `t`, preferring the side away from (fromCol, fromRow) or nearest to it */
-export function cellBeside(b: Battle, t: { col: number; row: number }, from: { col: number; row: number }, behind: boolean): Cell | null {
-  let best: Cell | null = null, bs = -1e9;
-  const fx = hexX(from.col, from.row), fz = hexZ(from.col, from.row);
-  for (const n of neighbors(t.col, t.row)) {
-    if (!b.cellFree(n.col, n.row)) continue;
-    // hex distance first; world distance breaks ties (several cells share a hex distance,
-    // the straight-line one is the true "behind" / "in front")
-    const d = hexDist(n.col, n.row, from.col, from.row) + Math.hypot(hexX(n.col, n.row) - fx, hexZ(n.col, n.row) - fz) * 0.01;
-    const s = behind ? d : -d;
-    if (s > bs) { bs = s; best = n; }
+/**
+ * A free spot touching `t`: directly behind it as seen from `from` (behind=true, for dashes
+ * through a target) or on the near side (pulls). Falls back to the nearest free spot.
+ */
+export function spotBeside(b: Battle, t: P, from: P, behind: boolean, rad = 0.38, skip?: Unit): P {
+  let dx = t.x - from.x, dz = t.z - from.z;
+  const l = Math.sqrt(dx * dx + dz * dz) || 1;
+  dx /= l; dz /= l;
+  if (!behind) { dx = -dx; dz = -dz; }
+  const tr = (t as Unit).rad ?? 0.38;
+  const ring = tr + rad + 0.08;
+  let best: P | null = null, bs = 1e9;
+  for (const [ux, uz] of DIR16) {
+    const q = clampArena({ x: t.x + ux * ring, z: t.z + uz * ring });
+    if (!b.spotFree(q, rad, skip)) continue;
+    const s = -(ux * dx + uz * dz); // prefer the requested side
+    if (s < bs) { bs = s; best = q; }
   }
-  return best ?? b.freeCellNear(t.col, t.row);
+  return best ?? b.freeSpotNear({ x: t.x + dx * ring, z: t.z + dz * ring }, rad, skip);
 }
 
 /** enemies within `w` world units of the segment a->b */
@@ -34,17 +40,21 @@ export function enemiesOnSegment(b: Battle, u: Unit, ax: number, az: number, bx:
 
 export const cellPos = (c: Cell) => ({ x: hexX(c.col, c.row), z: hexZ(c.col, c.row) });
 
-/** step a unit one hex toward a point if a free neighbour is closer (pull effects) */
-export function pullToward(b: Battle, e: Unit, col: number, row: number, dur = 0.3) {
-  const d0 = hexDist(e.col, e.row, col, row);
-  if (d0 <= 1) return;
-  let best: Cell | null = null, bd = d0;
-  for (const n of neighbors(e.col, e.row)) {
-    if (!b.cellFree(n.col, n.row)) continue;
-    const d = hexDist(n.col, n.row, col, row);
-    if (d < bd) { bd = d; best = n; }
-  }
-  if (best && e.ccImmune <= 0) b.placeAt(e, best.col, best.row, 'pull', dur);
+/** drag a unit up to `step` world units toward p (never into contact closer than `stop`) */
+export function pullToward(b: Battle, e: Unit, p: P, dur = 0.3, step = 1.1, stop = 0.9) {
+  if (e.ccImmune > 0) return;
+  const dx = p.x - e.x, dz = p.z - e.z;
+  const d = Math.sqrt(dx * dx + dz * dz);
+  if (d <= stop) return;
+  const m = Math.min(step, d - stop);
+  b.moveTo(e, e.x + (dx / d) * m, e.z + (dz / d) * m, 'pull', dur);
+}
+
+/** shove a unit `dist` world units along (dx, dz) */
+export function pushAlong(b: Battle, e: Unit, dx: number, dz: number, dist: number, dur = 0.35) {
+  if (e.ccImmune > 0) return;
+  const l = Math.sqrt(dx * dx + dz * dz) || 1;
+  b.moveTo(e, e.x + (dx / l) * dist, e.z + (dz / l) * dist, 'pull', dur);
 }
 
 /** repeat fn every `every` seconds `n` times starting now */

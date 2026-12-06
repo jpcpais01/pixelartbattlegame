@@ -258,7 +258,7 @@ const garrick: HeroFx = {
       const u = c.battle.byId.get(e.u);
       if (u) {
         const g = chest(c, e.u);
-        for (const en of c.battle.enemiesNear(u, u.col, u.row, 2)) {
+        for (const en of c.battle.enemiesNear(u, u, 2)) {
           const q = chest(c, en.uid);
           if (!q || !g) continue;
           let t = 0;
