@@ -358,7 +358,7 @@ const A: Record<string, AnimSpec> = {
   attack2: { frames: 12, loop: false, dur: 0.85, sample: attack2 },
 };
 const H: Hero2 = {
-  id: 'sayo', W: 104, H: 104, ax: 52, ay: 90, stride: 1 / 32, bust: 50, scale: 1.2,
+  id: 'sayo', W: 104, H: 104, ax: 52, ay: 90, stride: 1 / (2 * SRC.STRIDE * SK.K), bust: 50, scale: 1.2,
   anims: A,
 
   strands: {

@@ -299,7 +299,7 @@ const A: Record<string, AnimSpec> = {
   victory: rs('victory', ht),
 };
 const H: Hero2 = {
-  id: 'grimmet', W: 136, H: 136, ax: 68, ay: 112, stride: 1 / 28, bust: 52, scale: 1.25,
+  id: 'grimmet', W: 136, H: 136, ax: 68, ay: 112, stride: 1 / (2 * SRC.STRIDE * SK.K), bust: 52, scale: 1.25,
   anims: A,
 
   draw,

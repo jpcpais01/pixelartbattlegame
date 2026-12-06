@@ -591,7 +591,7 @@ const A = {
 const H: Hero2 = {
   id: 'halvard',
   W: 96, H: 104, ax: 48, ay: 88,
-  stride: 1 / 36,
+  stride: 1 / (2 * GAR.STRIDE * SK.K),
   bust: 55,
   anims: A,
 

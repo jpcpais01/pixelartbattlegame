@@ -355,7 +355,7 @@ const A: Record<string, AnimSpec> = {
   victory: rs('victory', bowUp),
 };
 const H: Hero2 = {
-  id: 'elowen', W: 96, H: 104, ax: 48, ay: 90, stride: 1 / 32, bust: 50, scale: 1.2,
+  id: 'elowen', W: 96, H: 104, ax: 48, ay: 90, stride: 1 / (2 * SRC.STRIDE * SK.K), bust: 50, scale: 1.2,
   anims: A,
 
   strands: {
