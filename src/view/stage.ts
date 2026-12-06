@@ -125,6 +125,8 @@ export class Stage {
   private acc = 0;
   private us = new Map<number, UState>();
   private nums: Num[] = [];
+  /** the final kill of the current battle already got its slow-motion beat */
+  private finalBlow = false;
   private projs = new Map<number, ProjState & { end: number; t0: number; src0: number }>();
   private pendingImpacts: ActEv[] = [];
   private cine: { c: Cinematic; t: number; hurry?: boolean } | null = null;
@@ -156,6 +158,7 @@ export class Stage {
   private lastStop = -9;
   private slowT = 0;
   private slowS = 1;
+  private slowD = 1;
   simSpeedV = 1;
   private caT = 0;
   private caA = 0;
@@ -244,6 +247,7 @@ export class Stage {
     this.pendingImpacts = [];
     this.nums = [];
     this.battleDone = false;
+    this.finalBlow = false;
     this.cine = null;
     this.cineQueue = [];
     this.simSpeedV = 1;
@@ -371,7 +375,7 @@ export class Stage {
       this.lastStop = this.time;
       this.hitstopT = Math.max(this.hitstopT, dur);
     },
-    slowmo: (s, dur) => { this.slowS = s; this.slowT = dur; },
+    slowmo: (s, dur) => { this.slowS = s; this.slowT = this.slowD = Math.max(0.01, dur); },
     shock: (x, z, s, v = 140, d = 0.45) => { if (this.shocks.length < 4) this.shocks.push({ x, z, s: s * (this.cine ? 0.7 : 0.45), v, t: 0, d }); },
     ca: (a, dur) => { if (!this.cine) return; this.caA = Math.max(this.caA, a * 0.4); this.caT = Math.max(this.caT, dur); },
     zoom: (to, x, z, dur, hold, back = 0.5) => {
@@ -406,7 +410,12 @@ export class Stage {
     // hitstop freezes battle time but not the director
     const stopped = this.hitstopT > 0;
     if (stopped) this.hitstopT -= rawDt;
-    if (this.slowT > 0) { this.slowT -= rawDt; dt *= this.slowS; }
+    if (this.slowT > 0) {
+      // ease back to full speed over the last 40% instead of snapping
+      const k = Math.min(1, this.slowT / (this.slowD * 0.4));
+      this.slowT -= rawDt;
+      dt *= 1 - (1 - this.slowS) * k;
+    }
     const bdt = stopped ? 0 : dt;
     this.time += bdt;
     // cinematic (real time)
@@ -557,6 +566,17 @@ export class Stage {
       case 'death':
         this.state(e.u).deathT = this.time;
         commonFx.death(c, e.u);
+        {
+          // final blow: the last unit of a team falls, so the battle's ending gets a beat of slow motion
+          const v = b.byId.get(e.u);
+          if (v && !this.finalBlow && !this.cine && !b.units.some((o) => o.alive && o.team === v.team)) {
+            this.finalBlow = true;
+            c.dir.slowmo(0.3, 0.55);
+            c.dir.zoom(1.15, v.x, v.z, 0.12, 0.45, 0.5);
+            c.dir.shock(v.x, v.z, 0.35);
+            sfx.play('boom', 0.35, 0.8);
+          }
+        }
         break;
       case 'revive':
         this.state(e.u).deathT = -1;
