@@ -91,6 +91,62 @@ const arrowProj: ProjDraw = {
 // ------------------------------------------------------------------ named (trait + augment) fx
 
 const named: Record<string, (c: FxCtx, e: FxEv) => void> = {
+  rally(c, e) {
+    const p = c.pos(e.u);
+    if (!p) return;
+    ring(c, p.x, p.z, GOLD, GOLD2, 200, 0.5, { thick: 0.12 });
+    c.vfx.burst({ x: p.x, z: p.z, y: 1.4, n: 14, speed: [0.5, 2], up: [0.5, 2], life: [0.4, 0.7], size: [1, 2], colors: [WHITE, GOLD, GOLD2], kind: 'star' });
+    c.sound('powerup', 0.4, 1.1);
+  },
+  huntMark(c, e) {
+    const t = chest(c, e.target), p = c.pos(e.target);
+    if (!t || !p) return;
+    c.vfx.shape({ kind: Kind.Ring, follow: e.target, x: 0, z: 0.05, y: t.y - p.y + 0.9, w: E.lerp(30, 14, E.outBack), p1: 1, col: hexc('#ff5a4a'), col2: hexc('#8a1a1a'), alpha: E.fadeOut(0.7), life: 4, inten: 1.2 });
+    c.vfx.shape({ kind: Kind.Sparkle, follow: e.target, x: 0, z: 0.06, y: t.y - p.y + 0.9, w: 8, rot: 0.78, col: WHITE, col2: hexc('#ff5a4a'), alpha: E.fadeOut(0.7), life: 4, inten: 1.2 });
+    c.sound('stun', 0.25, 1.6);
+  },
+  ironWill(c, e) {
+    const p = c.pos(e.u);
+    if (!p) return;
+    c.vfx.shape({ kind: Kind.Ring, follow: e.u, x: 0, z: 0, y: 0.04, flat: true, w: 44, p1: 1.2, col: hexc('#c8d0e0'), col2: hexc('#4a5070'), alpha: E.fadeInOut(0.05, 0.9), life: 10, inten: 0.8 });
+  },
+  lastStand(c, e) {
+    const p = c.pos(e.u);
+    if (!p) return;
+    const R: C3 = hexc('#ff3a3a'), R2: C3 = hexc('#6a0a0a');
+    ring(c, p.x, p.z, R, R2, 70, 0.5);
+    c.vfx.shape({ kind: Kind.Flame, follow: e.u, x: 0, z: 0.03, y: 0.8, w: 34, h: 56, col: R, col2: R2, alpha: E.fadeOut(0.4), life: 1.2, inten: 0.8 });
+    c.dir.shake(1.2, 0.15);
+    c.sound('roar', 0.35, 1.2);
+  },
+  spellblade(c, e) {
+    const t = c.point(e.u, 'tip') ?? chest(c, e.u);
+    if (!t) return;
+    const [a, b] = c.colors(e.u);
+    c.vfx.shape({ kind: Kind.Glow, x: t.x, z: t.z + 0.03, y: t.y, w: E.lerp(10, 26, E.out), col: mixc(a, WHITE, 0.4), col2: b, alpha: E.fadeOut(0.4), life: 0.5, inten: 1.0 });
+    c.sound('powerup', 0.25, 1.6);
+  },
+  spellbladeHit(c, e) {
+    const t = chest(c, e.target);
+    if (!t) return;
+    const [a, b] = c.colors(e.u);
+    c.vfx.shape({ kind: Kind.Runes, x: t.x, z: t.z + 0.04, y: t.y, w: E.lerp(14, 36, E.out), p1: 2, p2: 1, col: mixc(a, WHITE, 0.3), col2: b, alpha: E.fadeOut(0.3), life: 0.3, inten: 1.3 });
+    sparkBurst(c, t, [WHITE, a, b], 6, 2.2);
+  },
+  divineShield(c, e) {
+    const p = c.pos(e.u);
+    if (!p) return;
+    for (const s of [-1, 1]) c.vfx.shape({ kind: Kind.Feather, follow: e.u, x: s * 0.4, z: 0, y: 1.1, w: 22, h: 8, rot: s < 0 ? Math.PI + 0.5 : -0.5, flip: s < 0, col: WHITE, col2: GOLD, alpha: E.fadeInOut(0.1, 0.6), life: 0.9, inten: 1.3 });
+    c.vfx.shape({ kind: Kind.Orb, follow: e.u, x: 0, z: 0.03, y: 0.85, w: E.lerp(30, 58, E.outBack), col: GOLD, col2: GOLD2, alpha: E.fadeInOut(0.1, 0.5), life: 0.7, inten: 0.3 });
+    c.sound('shield', 0.4, 1.3);
+  },
+  bloodMoon(c, e) {
+    const p = c.pos(e.u);
+    if (!p) return;
+    const R: C3 = hexc('#ff3a5a'), R2: C3 = hexc('#5a0a1a');
+    for (const u of c.battle.units) if (u.alive && u.team === c.team(e.u)) c.vfx.shape({ kind: Kind.Glow, follow: u.uid, x: 0, z: 0.02, y: 0.8, w: E.lerp(20, 40, E.out), col: R, col2: R2, alpha: E.fadeOut(0.4), life: 0.9, inten: 0.5 });
+    c.sound('dark', 0.35, 1.1);
+  },
   doubleStrike(c, e) {
     const t = chest(c, e.target);
     if (!t) return;

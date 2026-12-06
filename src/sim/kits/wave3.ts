@@ -267,7 +267,7 @@ const wren: Kit = {
   castTarget: (b, u) => (b.lowestAlly(u) ?? u).uid,
   cast(b, u) {
     const ts = b.allies(u).sort((p, q) => p.hp / p.maxHp - q.hp / q.maxHp || p.uid - q.uid).slice(0, 2);
-    const heal = mag(u, [200, 300, 450]), sh = mag(u, [90, 135, 200]);
+    const heal = mag(u, [230, 345, 520]), sh = mag(u, [90, 135, 200]);
     b.fx('wrenSong', { u });
     ts.forEach((t, i) => {
       b.schedule(3 + i * 4, () => {
@@ -280,7 +280,7 @@ const wren: Kit = {
   },
   special(b, u) {
     b.fx('crescendo', { u, x: u.x, z: u.z, data: { r: 4 } });
-    const dmg = mag(u, [260, 390, 600]);
+    const dmg = mag(u, [300, 450, 680]);
     for (const e of b.enemiesNear(u, u, 4)) {
       b.schedule(2 + Math.round(b.wd(u, e) * 1.5), () => {
         if (!e.alive) return;
@@ -368,7 +368,7 @@ const ren: Kit = {
       self.shields = [];
       b.status(self, 'untargetable', 2.5, 0, self.uid);
       b.fx('renSpirit', { u: self, data: { dur: 2.5 } });
-      const frac = self.v([0.25, 0.3, 0.4]);
+      const frac = self.v([0.2, 0.25, 0.35]);
       b.schedule(75, () => {
         self.mem.spirit = 0;
         if (!self.alive) return;
@@ -384,15 +384,15 @@ const ren: Kit = {
   },
   cast(b, u) {
     b.fx('spiritDraw', { u, x: u.x, z: u.z, data: { r: 1.2 } });
-    const dmg = mag(u, [260, 390, 600]) + u.stat('ad');
+    const dmg = mag(u, [230, 345, 540]) + u.stat('ad');
     let total = 0;
     for (const e of b.enemiesNear(u, u, 1.2)) total += b.damage(u, e, dmg, 'phys', { canCrit: true });
-    if (total > 0) b.heal(u, total * 0.3, u);
+    if (total > 0) b.heal(u, total * 0.2, u);
   },
   special(b, u) {
     b.fx('hundredLanterns', { u, data: { dur: 1.4 } });
     for (const a of b.allies(u)) {
-      b.heal(a, a.maxHp * 0.15, u);
+      b.heal(a, a.maxHp * 0.1, u);
       b.fx('lanternMend', { u, target: a });
     }
     const ts = b.enemies(u).sort((p, q) => p.hp - q.hp || p.uid - q.uid).slice(0, 3);
@@ -482,7 +482,7 @@ const chronia: Kit = {
     if (!t) return;
     const dur = u.v([1.5, 2, 3]);
     b.fx('timeLock', { u, target: t, data: { dur } });
-    b.damage(u, t, mag(u, [180, 270, 800]), 'magic');
+    b.damage(u, t, mag(u, [220, 330, 900]), 'magic');
     b.status(t, 'freeze', dur, 0, u.uid);
   },
   special(b, u) {

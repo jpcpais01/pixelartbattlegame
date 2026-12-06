@@ -76,8 +76,8 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   near(U(solo('vex', ['vigor']), 1).hp, U(solo('vex', ['vigor']), 1).maxHp, 0.01, 'Heart of Oak starts at full HP');
   near(stat('whetstone', 'ad') / v0.stat('ad'), 1.18, 0.001, 'Whetstone +18% AD');
   near(stat('quickdraw', 'as') / v0.stat('as'), 1.18, 0.001, 'Quickdraw +18% AS');
-  near(stat('focusCrystal', 'ap') - v0.stat('ap'), 25, 0.01, 'Focus Crystal +25 AP');
-  near(stat('keenEye', 'crit') - v0.stat('crit'), 0.18, 0.001, 'Keen Eye +18% crit');
+  near(stat('focusCrystal', 'ap') - v0.stat('ap'), 20, 0.01, 'Focus Crystal +20 AP');
+  near(stat('keenEye', 'crit') - v0.stat('crit'), 0.25, 0.001, 'Keen Eye +25% crit');
   near(U(solo('vex', ['battery']), 1).mana - v0.mana, 25, 0.01, 'Battery +25 mana');
   near(stat('brutal', 'critDmg') - v0.stat('critDmg'), 0.3, 0.001, 'Brutal +30% crit dmg');
   near(stat('leech', 'vamp'), 0.12, 0.001, 'Leech 12% omnivamp');
@@ -151,7 +151,7 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   ok(U(b, 2).has('chill'), 'Rime Rune chills');
   ok(dmgEv(b, (e) => e.tag === 'rune').length === 1, 'Rime Rune +30 magic');
   const burn = U(b, 2).statuses.get('burn');
-  ok(burn && Math.abs(burn.value - U(b, 2).maxHp * 0.02) < 0.01, 'Cinder Rune burn 2% max HP/s');
+  ok(burn && Math.abs(burn.value - U(b, 2).maxHp * 0.03) < 0.01, 'Cinder Rune burn 3% max HP/s');
   // isolate the burn on a lone target: 3s burn = 6 pulses
   b = solo('vex');
   b.status(U(b, 2), 'burn', 3, 100, 1);
@@ -194,7 +194,7 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   b.damage(null, u, 99999, 'true');
   ok(u.alive && u.has('untargetable') && u.has('stun'), 'Guardian Angel holds the hero');
   run(b, 61);
-  near(u.hp, u.maxHp * 0.5 + 1, 2, 'Guardian Angel returns with 50%');
+  near(u.hp, u.maxHp * 0.25 + 1, 2, 'Guardian Angel returns with 25%');
   run(b, 5);
   b.damage(null, u, 99999, 'true');
   ok(!u.alive, 'Guardian Angel only once');
@@ -227,18 +227,18 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   // Mana Overflow
   b = battle([{ hero: 'korrin', col: 3, row: 4, augments: ['overflow'] }, { hero: 'garrick', team: 1, col: 3, row: 3 }]);
   castNow(b, U(b, 1));
-  near(U(b, 1).mana, U(b, 1).stat('mana') * 0.4, 0.5, 'Mana Overflow refunds 40%');
+  near(U(b, 1).mana, U(b, 1).stat('mana') * 0.55, 0.5, 'Mana Overflow refunds 55%');
 
   // Titan's Resolve
   b = solo('vex', ['titan']);
   u = U(b, 1);
   const a0 = u.stat('armor');
   for (let i = 0; i < 30; i++) b.damage(null, u, 1, 'true');
-  near(u.stat('armor') - a0, 50, 0.01, "Titan's Resolve +2 armor x 25 max");
-  near(u.stat('amp') / U(solo('vex'), 1).stat('amp'), 1.5, 0.001, "Titan's Resolve +50% dmg at max");
+  near(u.stat('armor') - a0, 30, 0.01, "Titan's Resolve +2 armor x 15 max");
+  near(u.stat('amp') / U(solo('vex'), 1).stat('amp'), 1.3, 0.001, "Titan's Resolve +30% dmg at max");
 
   // Burning Soul
-  near(U(solo('vex', ['headstart']), 1).special, 60, 0.01, 'Burning Soul special starts at 60');
+  near(U(solo('vex', ['headstart']), 1).special, 30, 0.01, 'Burning Soul special starts at 30');
 
   // Bloodlust
   b = battle([{ hero: 'vex', col: 3, row: 4, augments: ['bloodlust'] }, { hero: 'garrick', team: 1, col: 3, row: 3 }, FAR]);
@@ -246,7 +246,7 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   u.hp = 100;
   const as0 = u.stat('as');
   b.damage(u, U(b, 2), 99999, 'true');
-  near(u.stat('as') / as0, 1.35, 0.001, 'Bloodlust +35% AS on kill');
+  near(u.stat('as') / as0, 1.5, 0.001, 'Bloodlust +50% AS on kill');
   near(u.hp, 100 + u.maxHp * 0.2, 1, 'Bloodlust heals 20% on kill');
 
   // Quaking Fists
@@ -258,7 +258,7 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   // Aegis Field
   b = battle([{ hero: 'vex', col: 3, row: 5, augments: ['aegis'], star: 2 }, { hero: 'korrin', col: 3, row: 7 }, { hero: 'sol', col: 0, row: 7 }, FAR]);
   run(b, 3);
-  near(U(b, 2).shields.find((s) => s.key?.startsWith('a_aegis'))?.amt ?? 0, 600, 1, 'Aegis 300 x star to allies in 2 hexes');
+  near(U(b, 2).shields.find((s) => s.key?.startsWith('a_aegis'))?.amt ?? 0, 480, 1, 'Aegis 240 x star to allies in 2 hexes');
   ok(!U(b, 3).shields.some((s) => s.key?.startsWith('a_aegis')), 'Aegis not beyond 2 hexes');
 }
 
@@ -291,7 +291,7 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   run(b, 90);
   const balls = dmgEv(b, (e) => e.u === 2 && e.src === 1 && e.tag === '').map((e) => e.amount);
   ok(balls.length >= 10, `Sol + Spell Echo fires 10 fireballs (${balls.length})`);
-  if (balls.length >= 10) near(Math.min(...balls) / Math.max(...balls), 0.6, 0.05, 'Sol echo fireballs at 60%');
+  if (balls.length >= 10) near(Math.min(...balls) / Math.max(...balls), 0.75, 0.05, 'Sol echo fireballs at 75%');
 
   // Ricochet
   b = battle([{ hero: 'garrick', col: 3, row: 4, augments: ['ricochet'] }, { hero: 'oakheart', team: 1, col: 3, row: 3 }, { hero: 'oakheart', team: 1, col: 4, row: 3 }, { hero: 'oakheart', team: 1, col: 2, row: 3 }]);
@@ -301,8 +301,8 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
 
   // Colossus
   b = solo('vex', ['colossus']);
-  near(U(b, 1).maxHp / U(solo('vex'), 1).maxHp, 1.6, 0.001, 'Colossus +60% HP');
-  near(U(b, 1).stat('amp') / U(solo('vex'), 1).stat('amp'), 1.25, 0.001, 'Colossus +25% dmg');
+  near(U(b, 1).maxHp / U(solo('vex'), 1).maxHp, 1.45, 0.001, 'Colossus +45% HP');
+  near(U(b, 1).stat('amp') / U(solo('vex'), 1).stat('amp'), 1.2, 0.001, 'Colossus +20% dmg');
   near(U(b, 1).stat('as') / U(solo('vex'), 1).stat('as'), 0.9, 0.001, 'Colossus -10% AS');
   b.status(U(b, 1), 'stun', 1);
   ok(!U(b, 1).has('stun') && U(b, 1).mem.giant === 1, 'Colossus CC immune + giant flag');
@@ -314,9 +314,9 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   ok(u.alive && u.hp >= 1, 'Undying survives lethal');
   run(b, 60);
   b.damage(null, u, 99999, 'true');
-  ok(u.alive, 'Undying unkillable during 4s');
-  run(b, 61);
-  near(u.hp, 1 + u.maxHp * 0.4, 2, 'Undying heals 40% after');
+  ok(u.alive, 'Undying unkillable during 3s');
+  run(b, 31);
+  near(u.hp, 1 + u.maxHp * 0.3, 2, 'Undying heals 30% after');
   b.damage(null, u, 99999, 'true');
   ok(!u.alive, 'Undying only once');
 
@@ -426,7 +426,7 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   // Ironclad
   let b = team(['garrick']);
   let c = team(['vex']);
-  near(U(b, 1).maxHp / (720), 1.12, 0.001, 'Ironclad 1: +12% HP');
+  near(U(b, 1).maxHp / (690), 1.12, 0.001, 'Ironclad 1: +12% HP');
   b = team(['garrick', 'valka', 'korrin']);
   run(b, 2);
   near(U(b, 1).shield, U(b, 1).maxHp * 0.2, 1, 'Ironclad 3: 20% shield');
@@ -511,7 +511,7 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   let b = duel('garrick');
   let u = U(b, 1);
   b.damage(null, u, u.maxHp * 0.6, 'true');
-  near(u.shield, u.maxHp * 0.25, 1, 'Garrick vow 25% shield below 50%');
+  near(u.shield, u.maxHp * 0.2, 1, 'Garrick vow 20% shield below 50%');
   b = duel('garrick');
   for (let i = 1; i <= 3; i++) { U(b, 1).attacks = i; b.basicHit(U(b, 1), U(b, 2)); }
   ok(fxEv(b, 'shieldBash').length === 1 && U(b, 2).has('stun'), 'Garrick 3rd attack stuns');
