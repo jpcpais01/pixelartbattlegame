@@ -192,6 +192,9 @@ function css() {
 .trait.pv .tr-n{color:var(--green)}
 .trait.up{filter:drop-shadow(0 0 ${P(2)} var(--cc))}
 .trait.up .tr-n{color:#fff}
+.trait.rx{margin-top:${P(2)}}
+.trait.rx .hexb{background:color-mix(in srgb,var(--cc) 28%,#0d0a18)}
+.rx-n{color:var(--cc);padding-right:${P(1)}}
 .stand{right:calc(var(--sar) + ${P(3)});pointer-events:auto;${frame('glass', F.glass)}padding:${P(1)};gap:${P(2)}}
 .srow{display:flex;align-items:center;gap:${P(2)};height:${P(5)}}
 .sav{width:${P(5)};height:${P(5)};background:var(--pc);box-shadow:0 0 0 ${P(1)} var(--ink);flex:none}
