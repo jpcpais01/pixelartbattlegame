@@ -14,6 +14,7 @@ import { ramp, tones } from './color';
 import { type Pose, type V3, va, vs, vm, vn, vlerp } from './pose';
 import { at, ring, volume, facing, limb } from './kit';
 import { body, squash, zOf, n, type Dims } from './human';
+import { swapMats, mats } from './skin';
 
 const M = {
   stone: { ramp: ramp('#6c7488', { shift: 8, cool: 230, spread: 1.15 }) } as Mat,
@@ -28,6 +29,40 @@ const M = {
 };
 const INK: [number, number, number] = [22, 22, 32];
 for (const m of Object.values(M)) if (!m.ink) m.ink = [0, 1, 2].map((i) => Math.round(m.ramp[0][i] * 0.5 + INK[i] * 0.5)) as [number, number, number];
+
+// ------------------------------------------------------------------ skins
+// grove: Mossback Grove (epic) - overgrown with moss, a little tree growing from one shoulder, red-capped mushrooms on the other, leaf orbit
+// obsidian: Obsidian Titan (legendary) - black volcanic glass split by magma, a crown and pauldrons of obsidian spires, molten orbiting rocks
+let SKIN = '';
+const MX = mats({
+  bark: { ramp: ramp('#6a4a32', { shift: 8 }), form: 'cyl' } as Mat,
+  leaf: { ramp: ramp('#5aa848', { shift: 10, cool: 130 }), form: 'round' } as Mat,
+  cap: { ramp: ramp('#d0382e', { shift: 9, cool: 330 }), form: 'round' } as Mat,
+  stalk: { ramp: ramp('#e8dcc0', { shift: 6 }), form: 'round' } as Mat,
+  glass: { ramp: tones('#08060c', '#14101c', '#241e30', '#3a3050', '#6a5a8a', '#c8a0ff'), form: 'metal' } as Mat,
+}, INK);
+const SWAPS: Record<string, Record<string, Mat>> = {
+  grove: {
+    stone: { ramp: ramp('#6e7a68', { shift: 8, cool: 140, spread: 1.15 }) },
+    stone2: { ramp: ramp('#5a6656', { shift: 8, cool: 140, spread: 1.2 }) },
+    moss: { ramp: ramp('#58a03a', { shift: 10, cool: 120 }) },
+    iron: { ramp: ramp('#4a3a2a', { shift: 6, spread: 1.3 }) },
+    brass: { ramp: ramp('#8a6a3a', { shift: 8 }), form: 'metal' },
+    rune: { ramp: tones('#3a8a2a', '#5ac83a', '#8af05a', '#c8ffa0', '#f0ffe0', '#ffffff'), form: 'glow', emis: 1 },
+    fire: { ramp: tones('#a87a10', '#d8a82a', '#f0d04a', '#fff08a', '#fffcd0', '#ffffff'), form: 'glow', emis: 1 },
+  },
+  obsidian: {
+    stone: { ramp: tones('#0e0c14', '#1e1a28', '#2e2a3c', '#44405a', '#6c6890', '#a8a4d0'), form: 'metal' },
+    stone2: { ramp: tones('#0a080e', '#16131e', '#24202e', '#363248', '#565274', '#8a86b0'), form: 'metal' },
+    moss: { ramp: tones('#c83a10', '#f06a1a', '#ffa83a', '#ffd870', '#fff4c8', '#ffffff'), form: 'glow', emis: 1 },
+    iron: { ramp: ramp('#2a2026', { shift: 6, spread: 1.3 }), form: 'metal' },
+    brass: { ramp: ramp('#c8602a', { shift: 10 }), form: 'metal' },
+    rune: { ramp: tones('#c83a10', '#f06a1a', '#ffa83a', '#ffd870', '#fff4c8', '#ffffff'), form: 'glow', emis: 1 },
+    fire: { ramp: tones('#f0a03a', '#ffd060', '#fff0a0', '#fffadc', '#ffffff', '#ffffff'), form: 'glow', emis: 1 },
+    crys: { ramp: tones('#0e0c14', '#1e1a28', '#34304a', '#5a5478', '#9a94c0', '#e0dcff'), form: 'metal' },
+    smear: { ramp: tones('#c83a10', '#f06a1a', '#ffa83a', '#ffd870', '#fff4c8', '#ffffff'), form: 'flat', ink: [120, 40, 20], emis: 0.6 },
+  },
+};
 
 const D: Dims = { shin: 8.5, thigh: 8.5, upper: 9, fore: 9.5, ank: 2.6, hipW: 5, shW: 11, chest: 12, head: 14.5, hs: 1.15 };
 
@@ -51,7 +86,9 @@ function draw(c: Ctx) {
   // rune seams: short glowing lines carved across a stone layer
   const seams = (L: ReturnType<typeof c.L>, pts: V3[][], z: number, nm: string) => {
     const R = c.L(nm, M.rune, z + 0.02, { form: 'glow', noLine: true, noInk: true, clip: L, noCast: true });
-    for (const s of pts) P.lines(R, s.map((q) => c.pr(q)), glow > 0.5 ? 4 : 2);
+    for (const s of pts) P.lines(R, s.map((q) => c.pr(q)), glow > 0.5 ? 4 : SKIN === 'obsidian' ? 3 : 2);
+    // obsidian: the magma cracks are wide and bright
+    if (SKIN === 'obsidian') for (const s of pts) P.lines(R, s.map((q) => add2(c.pr(q), { x: 1, y: 0 })), 2);
   };
 
   // ---------------------------------------------------------------- legs: stubby pillars with blocky feet
@@ -129,6 +166,16 @@ function draw(c: Ctx) {
     // brow ridge
     P.line(HD, c.pr(at(Fh, -4, 2.4, 4.4)), c.pr(at(Fh, 4, 2.4, 4.4)), 0, true);
   }
+  if (SKIN === 'obsidian') {
+    const CZ = hz + 0.15;
+    const CR = c.L('crownSpires', MX.glass, CZ, { form: 'metal', sep: true });
+    for (const [x, h, zz] of [[0, 13, 0], [-3.4, 9, 0.5], [3.4, 9, 0.5], [-5.6, 6, -0.5], [5.6, 6, -0.5]] as const) {
+      const b0 = at(Fh, x, 4.4, zz), tip = at(Fh, x * 1.25, 4.4 + h, zz - 0.6);
+      const q0 = c.pr(b0), q1 = c.pr(tip);
+      P.poly(CR, [add2(q0, { x: -2.2, y: 0 }), q1, add2(q0, { x: 2.2, y: 0 })]);
+      P.line(CR, lerp2(q0, q1, 0.2), lerp2(q0, q1, 0.8), 4, true);
+    }
+  }
   // a rune carved on the brow
   if (hf > 0.2) {
     const q = c.pr(at(Fh, 0, 3.6, 4));
@@ -161,7 +208,59 @@ function draw(c: Ctx) {
     const SH = c.L('shoulder' + side, M.stone, Math.max(az, tz) + 0.5, { form: 'round', sep: true });
     const so = va(sh, [sx * 1.5, 2, 0]);
     volume(c, SH, [ring({ o: so, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, -3.4, 4.4, 4.4, 10), ring({ o: so, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, 0.5, 6.4, 6, 10), ring({ o: so, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, 3.6, 4.4, 4, 10)]);
-    if (side === 'L') {
+    if (SKIN === 'obsidian') {
+      // great obsidian spires bursting from both shoulders, magma at their roots
+      const cz = Math.max(az, tz) + 0.53;
+      const CR = c.L('spire' + side, MX.glass, cz, { form: 'metal', sep: true });
+      for (const [dx, h, lean] of [[0, 19, 0.3], [-2.6, 13, -0.2], [2.8, 10, 0.75], [-4.4, 7, -0.6]] as const) {
+        const b0 = va(so, [dx * -sx, 3, -0.5]);
+        const tip = va(b0, [lean * h * -sx, h, -0.8]);
+        const w = h > 12 ? 3.6 : 2.6;
+        const q0 = c.pr(b0), q1 = c.pr(tip);
+        P.poly(CR, [add2(q0, { x: -w, y: 0 }), add2(lerp2(q0, q1, 0.7), { x: -w * 0.8, y: 0 }), q1, add2(lerp2(q0, q1, 0.7), { x: w * 0.8, y: 0 }), add2(q0, { x: w, y: 0 })]);
+        P.line(CR, lerp2(q0, q1, 0.15), lerp2(q0, q1, 0.85), 4, true);
+        // a magma vein running up the spire
+        P.line(c.L('spireVein' + side + dx, M.rune, cz + 0.005, { form: 'glow', noInk: true, noLine: true, noCast: true, clip: CR }), q0, lerp2(q0, q1, 0.45), 3);
+      }
+      const MG = c.L('magmaRoot' + side, M.moss, cz + 0.01, { form: 'glow', noInk: true, noLine: true, noCast: true });
+      const mq = c.pr(va(so, [0, 3.4, 0]));
+      P.ellipse(MG, mq, 4.4, 1.6);
+    } else if (SKIN === 'grove' && side === 'L') {
+      const MO = c.L('moss' + side, M.moss, Math.max(az, tz) + 0.52, { form: 'round', noLine: true, clip: SH });
+      const mq = c.pr(va(so, [0, 4, 0]));
+      P.ellipse(MO, mq, 6.4, 3.8);
+      // a sapling: crooked trunk, two branches, a round leafy crown swaying
+      const cz = Math.max(az, tz) + 0.55;
+      const sway = c.frames > 1 ? Math.sin(c.t * Math.PI * 2) * 0.8 : 0;
+      const t0 = va(so, [0, 4, 0]), t1 = va(t0, [1, 7, 0]), t2 = va(t1, [-0.5 + sway, 7, -0.5]);
+      const TR = c.L('trunk', MX.bark, cz, { form: 'cyl' });
+      P.stroke(TR, [c.pr(t0), c.pr(t1), c.pr(t2)], [3, 2.2, 1.6]);
+      P.stroke(TR, [c.pr(t1), c.pr(va(t1, [4, 4, 0]))], [1.4, 0.8]);
+      P.stroke(TR, [c.pr(vlerp(t0, t1, 0.6)), c.pr(va(t1, [-4, 2, 0]))], [1.2, 0.6]);
+      const LF = c.L('canopy', MX.leaf, cz + 0.02, { form: 'round' });
+      const cq = c.pr(va(t2, [0, 2, 0]));
+      P.blob(LF, [add2(cq, { x: -8, y: 2 }), add2(cq, { x: -7, y: -4 }), add2(cq, { x: -2, y: -8 }), add2(cq, { x: 4, y: -7 }), add2(cq, { x: 8, y: -2 }), add2(cq, { x: 7, y: 3 }), add2(cq, { x: 1, y: 5 }), add2(cq, { x: -4, y: 5 })]);
+      for (const [dx, dy] of [[-4, -2], [2, -4], [4, 1], [-1, 2], [-5, 2]] as [number, number][]) { P.dot(LF, cq.x + dx, cq.y + dy, 4, true); P.dot(LF, cq.x + dx + 1, cq.y + dy + 1, 2, true); }
+      const L2 = c.L('canopy2', MX.leaf, cz + 0.01, { form: 'round' });
+      const sq = c.pr(va(t1, [4.5, 4.5, 0]));
+      P.ellipse(L2, sq, 3.6, 2.8);
+    } else if (SKIN === 'grove') {
+      const MO = c.L('moss' + side, M.moss, Math.max(az, tz) + 0.52, { form: 'round', noLine: true, clip: SH });
+      const mq = c.pr(va(so, [0, 4, 0]));
+      P.ellipse(MO, mq, 6, 3.4);
+      // red-capped mushrooms
+      const cz = Math.max(az, tz) + 0.55;
+      for (const [dx, h, r] of [[-2, 5, 3.6], [2.6, 3.4, 2.6], [-5, 2.4, 2]] as const) {
+        const b0 = va(so, [dx, 3.4, 0.5]);
+        const top = va(b0, [0, h, 0]);
+        const ST = c.L('stalk' + dx, MX.stalk, cz, { form: 'round', sep: true });
+        P.stroke(ST, [c.pr(b0), c.pr(top)], [r * 0.6, r * 0.5]);
+        const CP = c.L('cap' + dx, MX.cap, cz + 0.01, { form: 'round', sep: true });
+        const tq = c.pr(top);
+        P.blob(CP, [add2(tq, { x: -r * 1.3, y: 1 }), add2(tq, { x: -r, y: -r * 0.8 }), add2(tq, { x: 0, y: -r * 1.1 }), add2(tq, { x: r, y: -r * 0.8 }), add2(tq, { x: r * 1.3, y: 1 })]);
+        P.dot(CP, tq.x - 1, tq.y - r * 0.6, 5); P.dot(CP, tq.x + 1, tq.y - 1, 5);
+      }
+    } else if (side === 'L') {
       const MO = c.L('moss' + side, M.moss, Math.max(az, tz) + 0.52, { form: 'round', noLine: true, clip: SH });
       const mq = c.pr(va(so, [0, 4, 0]));
       P.ellipse(MO, mq, 6, 3.4);
@@ -199,8 +298,22 @@ function draw(c: Ctx) {
       const rad = 17 + glow * 4;
       const o = va(Fc.o, [Math.cos(a) * rad, 10 + Math.sin(a * 2 + i) * 2 + glow * 6, Math.sin(a) * rad * 0.9]);
       const q = c.pr(o);
+      if (SKIN === 'grove') {
+        // drifting leaves instead of rune stones
+        const LF = c.L('orbLeaf' + i, MX.leaf, zOf(c, o) + 0.2, { form: 'round' });
+        const r = a * 0.5;
+        P.stroke(LF, [add2(q, { x: -Math.cos(r) * 3.4, y: -Math.sin(r) * 2 }), q, add2(q, { x: Math.cos(r) * 3.4, y: Math.sin(r) * 2 })], [0.6, 3, 0.6]);
+        P.line(LF, add2(q, { x: -Math.cos(r) * 2.4, y: -Math.sin(r) * 1.4 }), add2(q, { x: Math.cos(r) * 2.4, y: Math.sin(r) * 1.4 }), 2, true);
+        continue;
+      }
       const RS = c.L('runestone' + i, M.stone, zOf(c, o) + 0.2, { form: 'round' });
       P.poly(RS, [add2(q, { x: -2.4, y: -3 }), add2(q, { x: 2.2, y: -3.4 }), add2(q, { x: 2.6, y: 2.6 }), add2(q, { x: -2, y: 3 })]);
+      if (SKIN === 'obsidian') {
+        // molten trail behind each rock
+        const TL = c.L('rockTrail' + i, M.rune, zOf(c, o) + 0.15, { form: 'glow', noInk: true, noLine: true, noCast: true });
+        const prev = c.pr(va(Fc.o, [Math.cos(a - 0.35) * rad, 10 + Math.sin((a - 0.35) * 2 + i) * 2 + glow * 6, Math.sin(a - 0.35) * rad * 0.9]));
+        P.stroke(TL, [prev, q], [0.4, 2.6]);
+      }
       const RG = c.L('runeglyph' + i, M.rune, zOf(c, o) + 0.21, { form: 'glow', noInk: true, noLine: true, clip: RS, noCast: true });
       P.line(RG, add2(q, { x: -1, y: -2 }), add2(q, { x: 1, y: 2 }), 3);
       P.line(RG, add2(q, { x: 1, y: -2 }), add2(q, { x: -1, y: 0 }), 3);
@@ -244,5 +357,7 @@ const H: Hero2 = {
   anims: A,
 
   draw,
+  skins: ['grove', 'obsidian'],
+  skin: (id) => { SKIN = id; swapMats(M, SWAPS[id], INK); },
 };
 export default H;

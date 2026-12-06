@@ -15,6 +15,7 @@ import { ramp, tones } from './color';
 import { E, track, type Pose, type V3, va, vs, vm, vn, vlerp, vcross } from './pose';
 import { at, ring, volume, facing, hull } from './kit';
 import { body, squash, zOf, leg, arm, face, band, smearArc, n, v3, type Dims } from './human';
+import { swapMats, mats } from './skin';
 
 const M = {
   skin: { ramp: ramp('#f6d2b4', { shift: 6, cool: 10, spread: 0.8 }) } as Mat,
@@ -35,6 +36,43 @@ const M = {
 };
 const INK: [number, number, number] = [26, 20, 36];
 for (const m of Object.values(M)) if (!m.ink) m.ink = [0, 1, 2].map((i) => Math.round(m.ramp[0][i] * 0.5 + INK[i] * 0.5)) as [number, number, number];
+
+// ------------------------------------------------------------------ skins
+// shrine: Moon Shrine Kitsune (epic) - raven hair, a white fox mask worn at the temple, five tails, shide-paper rope belt
+// inferno: Nine-Tailed Inferno (legendary) - nine fanned tails tipped with fire, black and gold kimono, a burning nodachi, foxfire orbs
+let SKIN = '';
+let TAILS = ['tailL', 'tailC', 'tailR'];
+const MX = mats({
+  mask: { ramp: ramp('#f4f0f4', { shift: 6, cool: 260 }), form: 'round' } as Mat,
+  maskRed: { ramp: ramp('#d02a3a', { shift: 8 }), form: 'flat' } as Mat,
+  rope: { ramp: ramp('#d8c088', { shift: 8 }), form: 'cyl' } as Mat,
+  flame: { ramp: tones('#c82a10', '#ff5a1a', '#ff9a2a', '#ffd060', '#fff2b0', '#ffffff'), form: 'glow', emis: 1 } as Mat,
+}, INK);
+const SWAPS: Record<string, Record<string, Mat>> = {
+  shrine: {
+    hair: { ramp: ramp('#2e2a44', { shift: 8, spread: 1.5, cool: 260 }) },
+    fur: { ramp: tones('#5a5068', '#8a809a', '#c4bcd4', '#ece8f4', '#fffaff', '#ffffff') },
+    furTip: { ramp: ramp('#8a6ac8', { shift: 8 }) },
+    indigo: { ramp: ramp('#ece8f2', { shift: 6, cool: 260 }) },
+    white: { ramp: ramp('#f6f2f6', { shift: 6, cool: 260 }) },
+    red: { ramp: ramp('#6a2a5a', { shift: 9, cool: 280 }) },
+    blade: { ramp: tones('#3a3060', '#6a60a0', '#a8a0d8', '#d8d4f4', '#f4f2ff', '#ffffff'), form: 'metal' },
+    eye: { ramp: tones('#2a140c', '#2a140c', '#3a2010', '#a070e8', '#ffffff', '#ffffff'), form: 'flat' },
+  },
+  inferno: {
+    hair: { ramp: ramp('#f2e6d0', { shift: 7, cool: 20 }) },
+    fur: { ramp: tones('#7a3a1a', '#c0602a', '#f0a050', '#ffd890', '#fff4d8', '#ffffff') },
+    furTip: { ramp: ramp('#2a1a1a', { shift: 6 }) },
+    indigo: { ramp: ramp('#26202a', { shift: 8, spread: 1.5 }) },
+    white: { ramp: ramp('#c8303a', { shift: 9, cool: 300 }) },
+    red: { ramp: ramp('#2a2228', { shift: 8, spread: 1.4 }) },
+    black: { ramp: ramp('#e0a83a', { shift: 10, cool: 10 }) },
+    blade: { ramp: tones('#a8300c', '#e8601a', '#ffa030', '#ffd870', '#fff6c8', '#ffffff'), form: 'metal', emis: 0.6 },
+    smear: { ramp: tones('#ff5a1a', '#ff9a2a', '#ffc850', '#ffe890', '#fff8d8', '#ffffff'), form: 'flat', ink: [190, 60, 20], emis: 0.7 },
+    paper: { ramp: tones('#c82a10', '#ff5a1a', '#ff9a2a', '#ffd060', '#fff2b0', '#ffffff'), form: 'glow', emis: 1 },
+    eye: { ramp: tones('#2a140c', '#2a140c', '#3a2010', '#ff5a1a', '#ffffff', '#ffffff'), form: 'flat' },
+  },
+};
 
 const D: Dims = { shin: 9.5, thigh: 9.5, upper: 8, fore: 8, ank: 2.4, hipW: 3.3, shW: 6.2, chest: 10, head: 15.8, hs: 1.12 };
 
@@ -68,14 +106,25 @@ function draw(c: Ctx) {
 
   // ---------------------------------------------------------------- fox tails (three, fanning)
   const tails = () => {
-    for (const nm of ['tailL', 'tailC', 'tailR']) {
+    for (const nm of TAILS) {
       const tl = c.strand(nm);
       if (!tl.length) continue;
       const z0 = zOf(c, tl[2]);
       const T = c.L(nm, M.fur, z0, { form: 'round' });
       const path = tl.map((q) => c.pr(q));
-      P.stroke(T, path, [3, 6.5, 8, 7.5, 5]);
-      const tip = c.L(nm + 'tip', M.fur, z0 + 0.01, { form: 'round', clip: T, noLine: true });
+      const tw = SKIN === 'inferno' ? 0.85 : 1;
+      P.stroke(T, path, [3, 6.5, 8, 7.5, 5].map((w) => w * tw));
+      if (SKIN === 'inferno') {
+        // the tip of every tail burns: a flickering tongue of foxfire
+        const end = path[path.length - 1], prev = path[path.length - 2];
+        const dir = { x: end.x - prev.x, y: end.y - prev.y };
+        const l = Math.hypot(dir.x, dir.y) || 1;
+        const fl = Math.sin(c.t * Math.PI * 4 + nm.length) * 1.5;
+        const FL = c.L(nm + 'fire', MX.flame, z0 + 0.02, { form: 'glow', noInk: true, noLine: true, noCast: true });
+        const tip = add2(end, { x: (dir.x / l) * 5 + fl, y: (dir.y / l) * 5 - 4 });
+        P.stroke(FL, [lerp2(prev, end, 0.5), end, tip], [5, 5.5, 0.6]);
+      }
+      const tip = c.L(nm + 'tip', SKIN === 'shrine' ? M.furTip : M.fur, z0 + 0.01, { form: 'round', clip: T, noLine: true });
       P.stroke(tip, path.slice(-2), [0.1, 9]);
       void tip;
       // fur clumps
@@ -238,8 +287,57 @@ function draw(c: Ctx) {
     else P.dot(ML, mq.x, mq.y, 1);
   }
 
+  // ---------------------------------------------------------------- skin: fox mask at the temple, shide rope
+  if (SKIN === 'shrine') {
+    const nrm = vm(vn(Fh.x), 1);
+    const o = at(Fh, 6.4, 1.5, 2.2);
+    const u = vn(va(vm(vn(Fh.z), 1), vm(vn(Fh.x), 0.35))), v = vn(Fh.y);
+    const vis = facing(c, nrm) > -0.15;
+    const MK = c.L('foxMask', MX.mask, vis ? hz + 0.45 : hz - 0.7, { form: 'round', sep: true });
+    const Q = (a: number, b: number) => c.pr(va(o, va(vm(u, a), vm(v, b))));
+    P.poly(MK, [Q(-3.4, 2.6), Q(-3.8, 6.4), Q(-1.6, 3.6), Q(1.6, 3.6), Q(3.8, 6.4), Q(3.4, 2.6), Q(3.6, -1), Q(1.4, -4.2), Q(0, -5.4), Q(-1.4, -4.2), Q(-3.6, -1)]);
+    if (vis) {
+      const RD = c.L('maskRed', MX.maskRed, hz + 0.46, { form: 'flat', noLine: true, clip: MK });
+      P.line(RD, Q(-2.6, 0.6), Q(-1, 1.2), 3); P.line(RD, Q(2.6, 0.6), Q(1, 1.2), 3);
+      P.line(RD, Q(0, 3), Q(0, 1.4), 3);
+      P.dot(RD, Q(0, -4.4).x, Q(0, -4.4).y, 2);
+      P.line(RD, Q(-3, 4.6), Q(-2.2, 3.6), 3); P.line(RD, Q(3, 4.6), Q(2.2, 3.6), 3);
+    }
+    // a twisted straw rope over the obi with zigzag shide papers
+    const RP = c.L('shimenawa', MX.rope, tz + 0.7, { form: 'cyl', sep: true });
+    const rr = ring(Fp, 3.6, 6.2, 5.2, 20).filter((q) => zOf(c, q) > zOf(c, Fp.o) - 0.5).map((q) => c.pr(q)).sort((a, b) => a.x - b.x);
+    if (rr.length > 1) { P.stroke(RP, rr, 2.4, { cap: false }); for (let i = 0; i < rr.length; i += 2) P.dot(RP, rr[i].x, rr[i].y, 2, true); }
+    if (front > -0.2) for (const x of [-3, 3]) {
+      const q = c.pr(at(Fp, x, 3, 6.2));
+      const SH = c.L('shide' + x, M.paper, tz + 0.72, { form: 'flat' });
+      P.poly(SH, [q, add2(q, { x: 2, y: 0 }), add2(q, { x: 2, y: 2.5 }), add2(q, { x: 0, y: 2.5 }), add2(q, { x: 0, y: 5 }), add2(q, { x: -2, y: 5 }), add2(q, { x: -2, y: 2.5 }), add2(q, { x: 0, y: 2.5 })]);
+    }
+  }
+  if (SKIN === 'inferno') {
+    // flames lick along the back of the burning nodachi
+    const { h, Dd } = SW;
+    const FL = c.L('bladeFire', MX.flame, Math.max(...arms.map((a) => a.az)) + 0.38, { form: 'glow', noInk: true, noLine: true, noCast: true });
+    for (let i = 0; i < 5; i++) {
+      const k = 0.2 + i * 0.16;
+      const b0 = va(h, vm(Dd, 3 + k * 27));
+      const fl = Math.sin(c.t * Math.PI * 6 + i * 1.7);
+      P.stroke(FL, [c.pr(b0), c.pr(va(b0, [fl * 0.8, 3.5 + fl, 0]))], [2.6, 0.4]);
+    }
+  }
+
   // ---------------------------------------------------------------- talismans orbiting
-  {
+  if (SKIN === 'inferno') {
+    // foxfire orbs instead of paper
+    for (let i = 0; i < 4; i++) {
+      const a = (c.t + i / 4) * Math.PI * 2;
+      const o = va(Fc.o, [Math.cos(a) * 13, 7 + Math.sin(a * 2 + i) * 2.5, Math.sin(a) * 13]);
+      const q = c.pr(o);
+      const OR = c.L('orb' + i, MX.flame, zOf(c, o) + 0.2, { form: 'glow', noInk: true, noLine: true, noCast: true });
+      P.ellipse(OR, q, 2.2, 2.4);
+      P.stroke(OR, [add2(q, { x: 0, y: -1 }), add2(q, { x: Math.sin(a) * 1.5, y: -5.5 })], [3, 0.4]);
+      P.dot(OR, q.x, q.y, 5);
+    }
+  } else {
     const k = c.anim === 'idle' || c.anim === 'run' ? c.t : c.t * 1.5;
     for (let i = 0; i < 3; i++) {
       const a = (k + i / 3) * Math.PI * 2;
@@ -308,5 +406,24 @@ const H: Hero2 = {
     sleeveL: { root: (p) => body(p, D).elL, rest: () => [0, -1, -0.2], segs: 2, len: 7, stiff: 0.25, damp: 0.75 },
   },
   draw,
+  skins: ['shrine', 'inferno'],
+  skin: (id) => {
+    SKIN = id;
+    swapMats(M, SWAPS[id], INK);
+    // more tails: five for the shrine fox, nine fanned for the inferno
+    const fan = id === 'inferno' ? [-2.4, -1.8, -1.2, -0.6, 0, 0.6, 1.2, 1.8, 2.4] : [-1.5, -0.75, 0, 0.75, 1.5];
+    TAILS = fan.map((_, i) => 'tailX' + i);
+    const span = id === 'inferno' ? 1.35 : 1.05; // half-angle of the fan (rad)
+    fan.forEach((sx, i) => {
+      const th = (sx / fan[fan.length - 1]) * span;
+      const rest = (p: Pose): V3 => {
+        const B = body(p, D);
+        const f = n(p, 'tailFan');
+        // a half-circle fan behind the hips: the middle tail stands up, the outer ones splay sideways
+        return va(va(vm(vn(B.Fp.z), -0.5), vm(vn(B.Fp.x), Math.sin(th) * (1.1 + f * 0.3))), [0, Math.cos(th) * (1.5 + f * 0.3) + 0.25, 0]);
+      };
+      H.strands!['tailX' + i] = { root: (p) => at(body(p, D).Fp, 0, -2, -4.5), rest, segs: 4, len: id === 'inferno' ? 19 : 16, stiff: 0.24, damp: 0.82, grav: 0.04 };
+    });
+  },
 };
 export default H;

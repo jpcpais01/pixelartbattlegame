@@ -4,12 +4,11 @@
  */
 import { PNG } from 'pngjs';
 import fs from 'node:fs';
-import { HEROES2 } from './heroes';
+import { heroArg } from './heroes';
 import { drawFrame, strandsFor } from './hero';
 
 const [hero = 'halvard', anim = 'idle', out = '/tmp/pix2.png', sc = '4', ...fr] = process.argv.slice(2);
-const H = HEROES2[hero];
-if (!H) throw new Error('unknown hero ' + hero);
+const { H } = heroArg(hero);
 const S = Number(sc);
 const spec = H.anims[anim];
 const frames = fr.length && fr[0] !== 'all' ? fr.map(Number) : Array.from({ length: spec.frames }, (_, i) => i);
@@ -22,8 +21,8 @@ const bg = process.env.BG ? process.env.BG.split(',').map(Number) : [92, 104, 88
 for (let i = 0; i < png.data.length; i += 4) png.data.set([bg[0], bg[1], bg[2], 255], i);
 frames.forEach((f, row) => {
   cols.forEach((dd, col) => {
-    const d = dd <= 4 ? dd : 8 - dd;
-    const flip = dd > 4;
+    const d = dd;
+    const flip = false;
     const { P } = drawFrame(H, anim, f, d, ST);
     const { color } = P.render();
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {

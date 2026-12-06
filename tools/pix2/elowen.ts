@@ -14,6 +14,7 @@ import { ramp, tones } from './color';
 import { type Pose, type V3, va, vs, vm, vn, vlerp, vcross } from './pose';
 import { at, ring, volume, facing, hull, plate } from './kit';
 import { body, squash, zOf, leg, arm, face, band, panel, n, v3, type Dims } from './human';
+import { swapMats, mats } from './skin';
 
 const M = {
   skin: { ramp: ramp('#f4cba6', { shift: 6, cool: 15, spread: 0.8 }) } as Mat,
@@ -36,6 +37,50 @@ const M = {
 };
 const INK: [number, number, number] = [30, 24, 32];
 for (const m of Object.values(M)) if (!m.ink) m.ink = [0, 1, 2].map((i) => Math.round(m.ramp[0][i] * 0.5 + INK[i] * 0.5)) as [number, number, number];
+
+// ------------------------------------------------------------------ skins
+// autumn: Autumn Stag (epic) - a great branching stag rack hung with maple leaves, long leaf-cut cloak, recurve bow
+// moon: Moonlit Hart (legendary) - crystal antlers cradling a crescent moon, starry night cloak, crescent-moon bow, orbiting stars
+let SKIN = '';
+const MX = mats({
+  leaf: { ramp: tones('#4a1010', '#7a1a14', '#a8281c', '#c8402a', '#e0643a', '#f08a50'), form: 'flat' } as Mat,
+  leafY: { ramp: tones('#4a2a08', '#7a4a10', '#a86a1a', '#c8902a', '#deb048', '#f0d070'), form: 'flat' } as Mat,
+  crystal: { ramp: tones('#3a5aa0', '#5a86d0', '#8ab8f0', '#c0e0ff', '#e8f6ff', '#ffffff'), form: 'metal', emis: 0.45 } as Mat,
+  moon: { ramp: tones('#7a8ab8', '#a8b8e0', '#d8e4fa', '#f2f6ff', '#ffffff', '#ffffff'), form: 'flat', emis: 0.85 } as Mat,
+  star: { ramp: tones('#5a7ac8', '#8ab0f0', '#c8e0ff', '#f0f8ff', '#ffffff', '#ffffff'), form: 'flat', emis: 1 } as Mat,
+}, INK);
+const SWAPS: Record<string, Record<string, Mat>> = {
+  autumn: {
+    green: { ramp: ramp('#c2602c', { shift: 10, cool: 330, warm: 50 }) },
+    greenD: { ramp: ramp('#7c3420', { shift: 9, cool: 320 }) },
+    hair: { ramp: ramp('#5e2a1c', { shift: 8, cool: 320 }) },
+    antler: { ramp: ramp('#d8bf92', { shift: 8, cool: 20 }) },
+    vine: { ramp: ramp('#d89a2e', { shift: 9 }) },
+    bloom: { ramp: ramp('#e8402c', { shift: 9, cool: 320 }), form: 'flat' },
+    fletch: { ramp: ramp('#e87a30', { shift: 9 }), form: 'flat' },
+    fur: { ramp: ramp('#e6d0a8', { shift: 7, cool: 30 }) },
+    bow: { ramp: ramp('#8a4a26', { shift: 8 }), form: 'cyl' },
+    wrap: { ramp: ramp('#b89a74', { shift: 7 }) },
+    eye: { ramp: tones('#1a1410', '#1a1410', '#2a2010', '#d08a2a', '#ffffff', '#ffffff'), form: 'flat' },
+  },
+  moon: {
+    green: { ramp: ramp('#2c3a80', { shift: 10, cool: 260 }) },
+    greenD: { ramp: ramp('#1a2050', { shift: 9, cool: 260 }) },
+    hair: { ramp: ramp('#9aa6d4', { shift: 9, cool: 250 }) },
+    skin: { ramp: ramp('#f0d0c0', { shift: 6, cool: 280, spread: 0.8 }) },
+    antler: { ramp: tones('#3a5aa0', '#5a86d0', '#8ab8f0', '#c0e0ff', '#e8f6ff', '#ffffff'), form: 'metal', emis: 0.4 },
+    leather: { ramp: ramp('#3a3a60', { shift: 8 }) },
+    fur: { ramp: ramp('#eef0fa', { shift: 6, cool: 240 }) },
+    wrap: { ramp: ramp('#b4bcd8', { shift: 7 }) },
+    vine: { ramp: ramp('#b8d4ff', { shift: 8 }), emis: 0.6 },
+    bloom: { ramp: tones('#5a7ac8', '#8ab0f0', '#c8e0ff', '#f0f8ff', '#ffffff', '#ffffff'), form: 'flat', emis: 0.9 },
+    bow: { ramp: tones('#7a8ab8', '#a8b8e0', '#d8e4fa', '#f2f6ff', '#ffffff', '#ffffff'), form: 'cyl', emis: 0.6 },
+    fletch: { ramp: ramp('#a8c8ff', { shift: 8 }), form: 'flat', emis: 0.5 },
+    eye: { ramp: tones('#1a1430', '#1a1430', '#2a2050', '#6aa8ff', '#ffffff', '#ffffff'), form: 'flat' },
+  },
+};
+/** a maple leaf stamp (5 points) */
+const MAPLE = ['...3...', '3..3..3', '33343 3', '.33433.', '3334333', '..333..', '...2...'].map((r) => r.replace(/ /g, '.'));
 
 const D: Dims = { shin: 9.5, thigh: 9.5, upper: 8, fore: 8, ank: 2.5, hipW: 3.2, shW: 6.2, chest: 10, head: 15.8, hs: 1.12 };
 
@@ -138,6 +183,26 @@ function draw(c: Ctx) {
         const hem = [sL[sL.length - 1], sC[sC.length - 1], sR[sR.length - 1]].map((q) => c.pr(q));
         P.lines(CP, [lerp2(c.pr(top[1]), c.pr(top[2]), 0.5), ...sC.slice(1).map((q) => c.pr(q))], 2, true);
         for (const q of hem) P.dot(CP, q.x, q.y, 1, true);
+        if (SKIN === 'moon') {
+          // a field of stars sewn into the night cloak
+          const ST = c.L('capeStars', MX.star, cz + 0.01, { form: 'flat', noLine: true, noInk: true, clip: CP });
+          const all = [...sL, ...sC, ...sR];
+          for (let i = 0; i < 14; i++) {
+            const a = all[(i * 5) % all.length], b = all[(i * 7 + 3) % all.length];
+            const q = lerp2(c.pr(a), c.pr(b), ((i * 37) % 10) / 10);
+            P.dot(ST, q.x, q.y, i % 3 === 0 ? 5 : 3);
+            if (i % 4 === 0) { P.dot(ST, q.x + 1, q.y, 2); P.dot(ST, q.x - 1, q.y, 2); P.dot(ST, q.x, q.y + 1, 2); P.dot(ST, q.x, q.y - 1, 2); }
+          }
+        }
+        if (SKIN === 'autumn') {
+          // leaf-cut hem: maple leaves along the bottom edge
+          const LF = c.L('capeLeaves', MX.leaf, cz + 0.02, { form: 'flat' });
+          const edge = [sL[sL.length - 1], sC[sC.length - 1], sR[sR.length - 1]];
+          for (let i = 0; i < 4; i++) {
+            const k = (i + 0.5) / 4, q = k < 0.5 ? lerp2(c.pr(edge[0]), c.pr(edge[1]), k * 2) : lerp2(c.pr(edge[1]), c.pr(edge[2]), k * 2 - 1);
+            P.stamp(i % 2 ? c.L('capeLeavesY', MX.leafY, cz + 0.021, { form: 'flat' }) : LF, MAPLE, { '2': 1, '3': 3, '4': 4, '5': 5 }, add2(q, { x: 0, y: 1 }));
+          }
+        }
       }
     }
     // shoulder mantle in front: the capelet wraps over the shoulders
@@ -164,13 +229,26 @@ function draw(c: Ctx) {
     const midD = va(g, va(vm(U, -7), vm(A, 1.2)));
     const z = Math.max(zOf(c, g) + 0.4, armL.az + 0.35);
     const BW = c.L('bow', M.bow, z, { form: 'cyl' });
-    const path = [tipD, midD, g, midU, tipU].map((q) => c.pr(q));
-    P.stroke(BW, path, [1.4, 2.4, 3, 2.4, 1.4]);
+    let path = [tipD, midD, g, midU, tipU].map((q) => c.pr(q));
+    if (SKIN === 'autumn') {
+      // recurve: the limb ends flick forward
+      const rU = va(tipU, va(vm(U, 2), vm(A, 2.6))), rD = va(tipD, va(vm(U, -2), vm(A, 2.6)));
+      path = [rD, tipD, midD, g, midU, tipU, rU].map((q) => c.pr(q));
+      P.stroke(BW, path, [1, 1.6, 2.6, 3.2, 2.6, 1.6, 1]);
+    } else if (SKIN === 'moon') {
+      // a crescent moon: a thick belly that thins to two sharp horns
+      const fat = va(g, vm(A, 3.6));
+      const outer = [tipD, va(g, va(vm(U, -9), vm(A, 2.8))), fat, va(g, va(vm(U, 9), vm(A, 2.8))), tipU].map((q) => c.pr(q));
+      const inner = [tipU, va(g, va(vm(U, 7), vm(A, 0.6))), va(g, vm(A, 0.4)), va(g, va(vm(U, -7), vm(A, 0.6))), tipD].map((q) => c.pr(q));
+      P.blob(BW, [...outer, ...inner]);
+      P.lines(BW, outer.slice(1, 4), 5, true);
+    } else P.stroke(BW, path, [1.4, 2.4, 3, 2.4, 1.4]);
     // vine winding + a blossom at each limb
     const VN = c.L('vine', M.vine, z + 0.01, { form: 'flat', noLine: true, clip: BW });
     for (let i = 0; i < path.length - 1; i++) for (let k = 0; k < 3; k++) { const q = lerp2(path[i], path[i + 1], (k + 0.5) / 3); P.dot(VN, q.x, q.y, (i + k) % 2 ? 3 : 4); }
     const BL = c.L('bloom', M.bloom, z + 0.02, { form: 'flat' });
-    for (const q of [midU, midD]) { const a = c.pr(q); P.stamp(BL, ['.4.', '454', '.4.'], { '4': 4, '5': 5 }, a); }
+    if (SKIN === 'autumn') for (const q of [midU, midD]) P.stamp(c.L('bowLeaf', MX.leaf, z + 0.02, { form: 'flat' }), MAPLE, { '2': 1, '3': 3, '4': 4, '5': 5 }, c.pr(q));
+    else if (SKIN === '') for (const q of [midU, midD]) { const a = c.pr(q); P.stamp(BL, ['.4.', '454', '.4.'], { '4': 4, '5': 5 }, a); }
     // string: from tip to tip, through the drawing hand when drawn
     const ST = c.L('string', M.string, z + 0.03, { form: 'flat', noLine: true, noInk: true });
     const pull = draw > 0.05 ? vlerp(vlerp(tipU, tipD, 0.5), B.hR, draw) : vlerp(tipU, tipD, 0.5);
@@ -195,6 +273,64 @@ function draw(c: Ctx) {
     return z;
   })();
   void bowZ;
+
+  // ---------------------------------------------------------------- skin antlers
+  function skinAntlers(hz: number, hf: number) {
+    const AZ = hf > 0.2 ? hz - 0.8 : hz + 0.5;
+    const big = SKIN === 'moon' ? 1.15 : 1.25;
+    const AN = c.L('antler', M.antler, AZ, { form: SKIN === 'moon' ? 'metal' : 'cyl' });
+    const X = vn(Fh.x), Y = vn(Fh.y), Z = vn(Fh.z);
+    const leaves: [V3, number][] = [];
+    const tips: V3[] = [];
+    for (const sx of [-1, 1]) {
+      // main beam sweeps out, back and up; four tines rise off it
+      const a0 = at(Fh, sx * 3.6, 6.2, -0.5);
+      const a1 = va(a0, vm(va(vm(Y, 3.6), va(vm(X, sx * 3), vm(Z, -0.6))), big));
+      const a2 = va(a1, vm(va(vm(Y, 3.4), va(vm(X, sx * 3.6), vm(Z, -0.8))), big));
+      const a3 = va(a2, vm(va(vm(Y, 3.8), va(vm(X, sx * 1.6), vm(Z, -0.4))), big));
+      const a4 = va(a3, vm(va(vm(Y, 3), vm(X, sx * -1)), big));
+      P.stroke(AN, [c.pr(a0), c.pr(a1), c.pr(a2), c.pr(a3), c.pr(a4)], [2.8, 2.5, 2.1, 1.6, 1]);
+      const tine = (from: V3, d: V3, w: number) => { const e = va(from, vm(d, big)); P.stroke(AN, [c.pr(from), c.pr(e)], [w, w * 0.45]); return e; };
+      tips.push(tine(vlerp(a0, a1, 0.7), va(vm(Y, 3.4), vm(Z, 2)), 1.9));
+      tips.push(tine(a1, va(vm(Y, 4.6), va(vm(Z, 1), vm(X, sx * -0.6))), 1.8));
+      tips.push(tine(vlerp(a1, a2, 0.8), va(vm(Y, 4.4), vm(X, sx * -0.4)), 1.6));
+      tips.push(tine(a3, va(vm(Y, 1.6), vm(X, sx * 2.6)), 1.3));
+      tips.push(a4);
+      leaves.push([vlerp(a1, a2, 0.5), sx]);
+    }
+    if (SKIN === 'autumn') {
+      // maple leaves caught in the rack, one hanging on a thread
+      leaves.forEach(([q, sx], i) => {
+        const L = c.L('antLeaf' + i, i % 2 ? MX.leafY : MX.leaf, AZ + 0.05 + i * 0.001, { form: 'flat' });
+        const a = c.pr(q);
+        P.stamp(L, MAPLE, { '2': 1, '3': 3, '4': 4, '5': 5 }, add2(a, { x: sx * 1.5, y: i % 3 === 2 ? 3 : 0 }));
+      });
+    } else {
+      // crystal glints at the tips, and a crescent moon cradled between the beams
+      const GL = c.L('antTips', MX.star, AZ + 0.05, { form: 'flat', noLine: true, noInk: true });
+      for (const q of tips) { const a = c.pr(q); P.dot(GL, a.x, a.y, 5); }
+      const mo = at(Fh, 0, 17.5, -1.2);
+      const bob = c.frames > 1 ? Math.sin(c.t * Math.PI * 2) * 0.8 : 0;
+      const mc = va(mo, [0, bob, 0]);
+      const MZ = c.L('crescent', MX.moon, zOf(c, mc) + (hf > 0.2 ? -0.5 : 0.6), { form: 'flat', noCast: true, emis: 0.9 });
+      const outer: [number, number][] = Array.from({ length: 13 }, (_, i) => { const a = Math.PI * (0.15 + (i / 12) * 1.7); return [Math.cos(a) * 5.2, Math.sin(a) * 5.2]; });
+      const inner: [number, number][] = Array.from({ length: 13 }, (_, i) => { const a = Math.PI * (1.85 - (i / 12) * 1.7); return [Math.cos(a) * 4.2 + 1.9, Math.sin(a) * 4.2 + 0.6]; });
+      // the moon always turns its face to the viewer (a sprite-like disc)
+      const vu: V3 = [Math.cos((c.d * Math.PI) / 4), 0, Math.sin((c.d * Math.PI) / 4)];
+      const vv: V3 = [0, 1, 0];
+      plate(c, MZ, mc, vu, vv, [...outer, ...inner]);
+      // orbiting star motes
+      const SL = c.L('motes', MX.star, zOf(c, Fh.o) + 3, { form: 'flat', noLine: true, noInk: true, noCast: true, emis: 1 });
+      for (let i = 0; i < 3; i++) {
+        const a = c.t * Math.PI * 2 + (i * Math.PI * 2) / 3;
+        const q = va(Fh.o, [Math.cos(a) * 11, 6 + Math.sin(a * 2) * 2, Math.sin(a) * 11]);
+        const z2 = zOf(c, q);
+        const Lm = z2 > zOf(c, Fh.o) ? SL : c.L('motesB' + i, MX.star, zOf(c, Fh.o) - 3, { form: 'flat', noLine: true, noInk: true, noCast: true, emis: 1 });
+        const sp = c.pr(q);
+        P.dot(Lm, sp.x, sp.y, 5); P.dot(Lm, sp.x + 1, sp.y, 3); P.dot(Lm, sp.x - 1, sp.y, 3); P.dot(Lm, sp.x, sp.y + 1, 3); P.dot(Lm, sp.x, sp.y - 1, 3);
+      }
+    }
+  }
 
   // ---------------------------------------------------------------- head: hair, face, ears, antlers
   const hz = zOf(c, Fh.o) + 1;
@@ -228,7 +364,8 @@ function draw(c: Ctx) {
     P.line(EA, c.pr(vlerp(root, tip, 0.15)), c.pr(vlerp(root, tip, 0.7)), 2, true);
   }
   // antlers: branching tines, blossoms threaded on them
-  {
+  if (SKIN !== '') skinAntlers(hz, hf);
+  else {
     const AZ = hf > 0.2 ? hz - 0.8 : hz + 0.5;
     const AN = c.L('antler', M.antler, AZ, { form: 'cyl' });
     const BLs: V3[] = [];
@@ -301,6 +438,14 @@ const H: Hero2 = {
     capeR: { root: (p) => at(body(p, D).Fc, 6, 7.5, -2.5), rest: (p) => va(vm(body(p, D).Fc.z, -0.35), [0, -1, 0]), segs: 3, len: 13, stiff: 0.18, damp: 0.8 },
   },
   draw,
+  skins: ['autumn', 'moon'],
+  skin: (id) => {
+    SKIN = id;
+    swapMats(M, SWAPS[id], INK);
+    // longer cloaks for both skins (the night cloak sweeps the ground)
+    const k = id === 'moon' ? 1.9 : 1.45;
+    for (const s of ['capeL', 'capeC', 'capeR']) H.strands![s].len *= k;
+  },
 };
 void plate; void panel; void tones;
 export default H;
