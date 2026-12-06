@@ -61,6 +61,8 @@ interface UState {
   runPh?: number;
   runAt?: number;
   lastDir?: number;
+  face?: number;
+  faceT?: number;
 }
 
 interface Num {
@@ -89,7 +91,9 @@ interface Track {
 /** slowest the battle runs under a cinematic (slow motion instead of a hard pause) */
 const CINE_MIN_SPEED = 0.1;
 /** run-cycle loops per world unit travelled (one loop = two strides) */
-const RUN_CYCLE_PER_UNIT = 0.62;
+const RUN_CYCLE_PER_UNIT = 0.81;
+/** how fast a unit visibly turns (rad/s): turns sweep through the in-between facings */
+const TURN_RATE = 11;
 const TEAM_COL: [C3, C3] = [[0.35, 0.85, 1], [1, 0.38, 0.4]];
 /** contact shadow width (art px) per hero footprint */
 const SHADOW_W: Record<string, number> = { garrick: 22, valka: 22, vex: 20, mirelle: 20, korrin: 26, lirael: 22, seren: 26, oakheart: 34, sol: 24, astra: 22 };
@@ -802,7 +806,18 @@ export class Stage {
     if (!hasSheet(u.hero)) return;
     const sh = sheet(u.hero);
     const st = this.state(u.key);
-    const { d, flip } = dirFor(u.fx, u.fz, dirCount(sh.meta), st.lastDir ?? -1);
+    // ease the visible facing toward the sim's so turns sweep instead of snapping
+    const want = Math.atan2(u.fx, u.fz);
+    if (st.face === undefined || u.dead) st.face = want;
+    else {
+      const dt = Math.max(0, this.time - (st.faceT ?? this.time));
+      let dd = want - st.face;
+      dd = Math.atan2(Math.sin(dd), Math.cos(dd));
+      const step = TURN_RATE * dt * (u.anim === 'attack' || u.anim === 'cast' || u.anim === 'special' ? 2 : 1);
+      st.face += Math.abs(dd) <= step ? dd : Math.sign(dd) * step;
+    }
+    st.faceT = this.time;
+    const { d, flip } = dirFor(Math.sin(st.face), Math.cos(st.face), dirCount(sh.meta), st.lastDir ?? -1);
     st.lastDir = d;
     let fr: FrameRect;
     let pts: Record<string, [number, number]> | null = null;

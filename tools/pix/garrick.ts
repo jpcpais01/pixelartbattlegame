@@ -289,43 +289,44 @@ function idle(t: number): Pose {
   });
 }
 
-/** run cycle: feet planted while in contact (stride = travel per half cycle, no skating) */
+/** run cycle: feet planted while in contact (stride = travel per half cycle, no skating), low clean foot arcs */
 const STRIDE = 0.56;
 function run(t: number): Pose {
-  const foot = (ph: number, side: number): V3 => {
+  const foot = (ph: number, side: number): [V3, number] => {
     const q = ((ph % 1) + 1) % 1;
     if (q < 0.5) {
-      // stance: ground contact, moves back linearly
+      // stance: flat on the ground, slides back at exactly the travel speed
       const k = q / 0.5;
-      return [side * 0.1, ANKLE + (k < 0.15 ? 0 : 0) , STRIDE / 2 - STRIDE * k];
+      return [[side * 0.1, ANKLE, STRIDE / 2 - STRIDE * k], k > 0.7 ? (k - 0.7) * 60 : 0];
     }
-    // swing: lift behind, pass under, reach forward
+    // swing: peel the heel, carry the foot low and forward, reach and plant
     const k = (q - 0.5) / 0.5;
     const z = -STRIDE / 2 + STRIDE * E.smooth(k);
-    const y = ANKLE + Math.sin(k * Math.PI) * 0.2 + (k < 0.3 ? k * 0.15 : 0);
-    return [side * 0.1, y, z - Math.sin(k * Math.PI) * 0.06];
+    const lift = Math.sin(Math.min(1, k * 1.15) * Math.PI);
+    return [[side * 0.1, ANKLE + 0.1 * lift, z], k < 0.4 ? 18 * (1 - k / 0.4) : -6 * Math.sin(k * Math.PI)];
   };
-  const fR = foot(t, -1), fL = foot(t + 0.5, 1);
-  const bob = -0.035 * C(t * 2);
+  const [fR, tR] = foot(t, -1), [fL, tL] = foot(t + 0.5, 1);
+  // lowest just after each contact, highest mid-stride
+  const bob = -0.02 * Math.cos((t * 2 - 0.08) * Math.PI * 2);
   const sw = S(t); // + when the right foot is behind (right arm forward)
   const o = offset(GUARD, {
-    pelvis: [0, -0.03 + bob, 0.02],
+    pelvis: [0, -0.025 + bob, 0.02],
     footR: sub(fR, v3(GUARD, 'footR')),
     footL: sub(fL, v3(GUARD, 'footL')),
-    toeR: (t % 1) > 0.5 ? 25 * Math.sin(((t % 1) - 0.5) * 2 * Math.PI) : 0,
-    toeL: ((t + 0.5) % 1) > 0.5 ? 25 * Math.sin((((t + 0.5) % 1) - 0.5) * 2 * Math.PI) : 0,
-    lean: 10 + 2 * C(t * 2),
-    hipYaw: -7 * S(t + 0.25),
-    twist: 9 * S(t + 0.25),
-    roll: 2.5 * S(t),
-    headYaw: -5 * S(t + 0.25),
-    handR: [-0.03, -0.06 + 0.04 * Math.abs(sw), -0.12 - 0.2 * sw],
-    handL: [0.02, 0.02 + 0.02 * C(t * 2), -0.04 + 0.07 * sw],
+    toeR: tR,
+    toeL: tL,
+    lean: 6 + 1.5 * Math.cos(t * 4 * Math.PI),
+    hipYaw: -6 * sw,
+    twist: 7 * sw,
+    roll: -1.5 * sw,
+    headYaw: -3 * sw,
+    handR: [-0.02, -0.04 + 0.02 * Math.abs(sw), -0.1 + 0.12 * sw],
+    handL: [0.02, 0.015 * Math.cos(t * 4 * Math.PI), -0.04 - 0.05 * sw],
     shieldN: [0.1, 0, 0],
-    cape: 0.5,
+    cape: 0.5 + 0.06 * Math.cos(t * 4 * Math.PI),
   });
-  // blade trails low behind, swinging with the arm (never into the ground)
-  o.sword = [-0.18, -0.38 + 0.08 * sw, -0.9 + 0.25 * sw];
+  // blade trails low behind, swinging gently with the arm (never into the ground)
+  o.sword = [-0.18, -0.36 + 0.05 * sw, -0.9 + 0.15 * sw];
   return o;
 }
 

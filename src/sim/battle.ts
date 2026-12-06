@@ -612,7 +612,7 @@ export class Battle {
       const src = this.byId.get(taunt.src);
       if (src && src.targetable) u.target = src.uid;
     }
-    if (u.cc) return;
+    if (u.cc) { u.vx = u.vz = 0; return; }
     // actions
     if (u.action) {
       const a = u.action;
@@ -686,6 +686,8 @@ export class Battle {
     const T = this.tick;
     const curOk = !!cur && cur.targetable && cur.team !== u.team;
     if (curOk && (T < u.retargetAt || u.has('taunt'))) return cur!;
+    // already trading blows: stay on it (switching mid-fight reads as dithering)
+    if (curOk && this.wd(u, cur!) <= this.attackReach(u, cur!) + 0.15) { u.retargetAt = T + sec(0.8); return cur!; }
     const role = this.role(u);
     let best: Unit | null = null, bs = 1e9;
     for (const e of this.units) {
@@ -698,9 +700,9 @@ export class Battle {
       else if (role === 'tank') {
         // peel: punish whoever is hitting our backline
         const v = this.byId.get(e.target);
-        if (v && v.team === u.team && !v.melee && d < 4) sc -= 1.6;
+        if (v && v.team === u.team && !v.melee && d < 2.6) sc -= 1.0;
       }
-      if (e === cur) sc -= 0.7 + (d <= this.attackReach(u, e) ? 1.2 : 0);
+      if (e === cur) sc -= 1.2;
       sc += (e.uid % 97) * 1e-4;
       if (sc < bs) { bs = sc; best = e; }
     }
@@ -861,6 +863,7 @@ export class Battle {
     const end = T + Math.max(2, sec(dur));
     const impact = T + Math.max(1, Math.round((end - T) * impactFrac));
     u.action = { slot, start: T, impact, end, target, fired: false, tx: t?.x ?? u.x, tz: t?.z ?? u.z, variant, locked };
+    u.vx = u.vz = 0;
     this.emit({ type: 'act', t: T, u: u.uid, slot, target, impact, end, variant });
     const kit = KITS[u.hero];
     if (slot === 'cast') kit.castStart?.(this, u, u.action);
