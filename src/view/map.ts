@@ -18,7 +18,7 @@ import { PPU, GROUND, HEIGHT, PX } from '../render/proj';
 
 /** time-of-day state the stage feeds the map (0 = day .. 1 = deep night) */
 /** stage-driven mood: night/rain levels, `calm` between battles, and the bodies plaza doves keep clear of */
-export const mapEnv = { night: 0, rain: 0, calm: true, avoid: [] as { x: number; z: number }[] };
+export const mapEnv = { night: 0, rain: 0, snow: 0, calm: true, avoid: [] as { x: number; z: number }[] };
 
 interface Dove { x: number; z: number; y: number; tx: number; tz: number; st: 'land' | 'ground' | 'fly'; t: number; next: number; pose: number; flip: boolean; coat: number; vx: number; vz: number; vy: number; ph: number }
 import type { FxOut } from './vfx';
@@ -556,7 +556,7 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
       }
 
       // ---- butterflies flutter over the meadows by day (they settle away as night falls)
-      const dayK = (1 - mapEnv.night) * (1 - mapEnv.rain);
+      const dayK = (1 - mapEnv.night) * (1 - mapEnv.rain) * (1 - mapEnv.snow);
       if (dayK > 0.15) for (let i = 0; i < flies.length; i++) {
         const f = flies[i];
         const ph = f.ph + 2.1;
@@ -599,6 +599,34 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
             const k = (tc - fall) / 0.14;
             const ly = Math.round(land), sp2 = 1 + Math.round(k * 2);
             out.fx.push({ i: { x: x0 - sp2, y: ly - 1 - Math.round(Math.sin(k * 3.1) * 1.5), w: sp2 * 2 + 1, h: 1, kind: Kind.Square, col: [0.85, 0.92, 1, ra * (1 - k) * 0.8], depth: 0.02 } });
+          }
+        }
+      }
+
+      // ---- snow on hushed rounds: slow drifting flakes that settle for a moment and melt
+      const snow = mapEnv.snow;
+      if (snow > 0.02) {
+        const N = Math.round(380 * snow * Math.min(2, (iw * ih) / (450 * 975)));
+        const sa = Math.min(1, snow * 1.3);
+        for (let i = 0; i < N; i++) {
+          const sp = 26 + hh(i * 3 + 1) * 30;
+          const land = ih * (0.08 + hh(i * 7 + 2) * 0.95);
+          const fall = (land + 20) / sp;
+          const P = fall + 0.9;
+          const tt = t + hh(i * 11 + 5) * P;
+          const cyc = Math.floor(tt / P);
+          const tc = tt - cyc * P;
+          const x0 = hh(i * 13 + cyc * 17.3) * (iw + 40) - 20;
+          const big = hh(i * 5 + 3) < 0.3 ? 3 : 2;
+          if (tc < fall) {
+            const y = -20 + tc * sp;
+            const x = Math.round(x0 + Math.sin(tc * 1.7 + i) * 6 + y * 0.08);
+            if (x < -4 || x > iw + 4) continue;
+            out.fx.push({ i: { x, y: Math.round(y), w: big, h: big, kind: Kind.Square, col: [0.96, 0.98, 1, sa * (big > 2 ? 0.95 : 0.75)], depth: 0.02 } });
+          } else {
+            const k = (tc - fall) / 0.9;
+            const x = Math.round(x0 + Math.sin(fall * 1.7 + i) * 6 + land * 0.08);
+            out.fx.push({ i: { x, y: Math.round(land), w: big, h: 1, kind: Kind.Square, col: [0.92, 0.95, 1, sa * 0.6 * (1 - k)], depth: 0.02 } });
           }
         }
       }
