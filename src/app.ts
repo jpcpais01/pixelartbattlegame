@@ -331,6 +331,9 @@ class App {
     const g = this.game, me = g.me;
     if (g.phase !== 'battle') return;
     const hpBefore = me.hp;
+    // who carried this fight (my side is team 0)
+    const top = (this.stage.battle?.units ?? []).filter((u) => u.team === 0).sort((a, b) => b.dmgDealt - a.dmgDealt).slice(0, 3)
+      .map((u) => ({ hero: u.hero, dmg: Math.round(u.dmgDealt), star: u.star }));
     // snapshot the warband: elimination clears the board inside finishBattles
     this.stats.team = g.units(g.me).filter((u) => g.me.board.includes(u)).map((u) => ({ hero: u.hero, star: u.star }));
     g.finishBattles();
@@ -346,7 +349,7 @@ class App {
     this.hud?.render();
     resultBanner(this.layer, {
       res, oppName: opp?.name ?? 'Ghost', oppColor: opp?.color ?? '#888', dmgTaken: me.lastDamage, dmgDealt: opp?.lastDamage ?? 0,
-      hpBefore, hpAfter: me.hp, income, streak: me.streak, noGold: g.isDraft,
+      hpBefore, hpAfter: me.hp, income, streak: me.streak, noGold: g.isDraft, top,
     }, () => this.afterResult(), this.fast, this.words);
   }
 

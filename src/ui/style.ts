@@ -478,6 +478,14 @@ ${cards}
 .res-facts{position:absolute;left:0;right:0;top:calc(var(--ry) + ${P(26)});display:flex;justify-content:center;gap:${P(10)};animation:rise .4s .5s cubic-bezier(.2,1.2,.4,1) both}
 .rf{display:flex;align-items:center;gap:${P(3)};font-weight:700;text-shadow:${P(1)} 0 0 var(--ink),${P(-1)} 0 0 var(--ink),0 ${P(1)} 0 var(--ink),0 ${P(-1)} 0 var(--ink),0 ${P(2)} 0 var(--ink)}
 .rf b{font-size:${P(20)};line-height:${P(20)}}
+.res-top{position:absolute;left:50%;top:calc(var(--ry) + ${P(52)});transform:translateX(-50%);display:flex;flex-direction:column;gap:${P(3)};width:${P(150)}}
+.rt{display:flex;align-items:center;gap:${P(4)};animation:rise .35s var(--d) cubic-bezier(.2,1.2,.4,1) both}
+.rt-face{flex:none;width:${P(20)};height:${P(20)};background:#100c1e;box-shadow:0 0 0 ${P(1)} var(--ink),0 0 0 ${P(2)} var(--hc);overflow:hidden;display:grid;place-items:center}
+.rt-face canvas{display:block}
+.rt-bar{flex:1;height:${P(6)};background:rgba(16,12,30,.75);box-shadow:0 0 0 ${P(1)} var(--ink)}
+.rt-bar i{display:block;height:100%;width:calc(var(--w) * 100%);background:linear-gradient(180deg,#ffe6a0 0 ${P(2)},#ff9a3a ${P(2)});transform-origin:left;animation:rtgrow .5s calc(var(--d) + .1s) ease-out both}
+@keyframes rtgrow{from{transform:scaleX(0)}}
+.rt-n{min-width:${P(26)};text-align:right;font-weight:700;text-shadow:${P(1)} 0 0 var(--ink),${P(-1)} 0 0 var(--ink),0 ${P(1)} 0 var(--ink),0 ${P(-1)} 0 var(--ink)}
 .rf.gold b{color:var(--gold)}
 .rf.hp.hurt b{color:#ffb0bb}
 .rf-d{color:var(--red)}
