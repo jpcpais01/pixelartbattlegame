@@ -15,5 +15,15 @@ import kira from './kira';
 import morwen from './morwen';
 import brakka from './brakka';
 import nyra from './nyra';
+import tobin from './tobin';
+import zahra from './zahra';
+import glim from './glim';
+import fenn from './fenn';
+import akane from './akane';
+import wren from './wren';
+import gorrum from './gorrum';
+import ren from './ren';
+import drakhar from './drakhar';
+import chronia from './chronia';
 
-export const SKIN_ART: Record<string, HeroSkins> = Object.fromEntries([garrick, valka, vex, mirelle, korrin, lirael, seren, oakheart, sol, astra, pip, kira, morwen, brakka, nyra].map((s) => [s.hero, s]));
+export const SKIN_ART: Record<string, HeroSkins> = Object.fromEntries([garrick, valka, vex, mirelle, korrin, lirael, seren, oakheart, sol, astra, pip, kira, morwen, brakka, nyra, tobin, zahra, glim, fenn, akane, wren, gorrum, ren, drakhar, chronia].map((s) => [s.hero, s]));
