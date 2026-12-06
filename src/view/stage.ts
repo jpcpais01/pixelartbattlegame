@@ -450,6 +450,7 @@ export class Stage {
   // ------------------------------------------------------------------ update
   update(rawDt: number) {
     let dt = rawDt;
+    this.lastDt = rawDt;
     // hitstop freezes battle time but not the director
     const stopped = this.hitstopT > 0;
     if (stopped) this.hitstopT -= rawDt;
@@ -1110,6 +1111,18 @@ export class Stage {
     this.vfx.draw(out);
     if (this.cine?.c.draw) this.cine.c.draw(this.ctx(), this.cine.t, out);
     if (PX !== 1) { scaleItems(geo, g0); scaleItems(fx, f0); scaleItems(add, a0); }
+    // glow budget: when additive effects pile up (stacked specials in a 10v10 brawl) the glow ceiling eases
+    // down so they read as bright colour, not as a white blowout; a lone effect keeps its full punch
+    {
+      let cov = 0;
+      for (let j = a0; j < add.length; j++) { const i = add[j].i; cov += i.w * i.h * Math.min(2, i.inten ?? 1); }
+      cov /= Math.max(1, this.r.iw * this.r.ih);
+      this.glowCov = cov;
+      const k = Math.max(0, Math.min(1, (cov - 0.7) / 1.1));
+      const want = 1.05 - k * k * (3 - 2 * k) * 0.3;
+      const P = this.r.post;
+      P.glowMax += (want - P.glowMax) * Math.min(1, (want < P.glowMax ? 12 : 3) * Math.max(0.016, this.lastDt ?? 0.016));
+    }
     this.drawNumbers(over);
     // sort: geometry by depth handled by depth buffer + painter order for equal depths
     this.r.lights = out.lights.slice(0, 48);
@@ -1161,6 +1174,9 @@ export class Stage {
   private gridAlpha = 0;
   /** level-up: the placement grid breathes in for a moment (1 -> 0) */
   gridFlash = 0;
+  /** additive glow coverage of the last frame (screen fractions, intensity-weighted) */
+  glowCov = 0;
+  private lastDt = 0.016;
   private gridT = -1;
   private drawGrid(_geo: DrawItem[]) {
     const dt = this.gridT < 0 ? 0 : Math.max(0, Math.min(0.1, this.time - this.gridT));
