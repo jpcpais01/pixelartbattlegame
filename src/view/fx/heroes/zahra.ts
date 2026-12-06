@@ -146,6 +146,16 @@ const fx: HeroFx = {
     c.sound(e.crit ? 'crit' : 'arrowhit', e.crit ? 0.4 : 0.22, 1.1 + h1(e.t) * 0.2);
     return true;
   },
+  // the dune wind never quite drops: grains of sand skitter off her heels
+  idle(c, uid, dt) {
+    const acc = (idleT.get(uid) ?? 0) + dt;
+    if (acc < 0.5) { idleT.set(uid, acc); return; }
+    idleT.set(uid, h1(acc * 53 + uid) * 0.2);
+    const q = c.point(uid, h1(uid + acc * 7) < 0.5 ? 'footL' : 'footR');
+    if (q) c.vfx.burst({ x: q.x, z: q.z + 0.02, y: q.y + 0.04, n: 2, speed: [0.5, 1.1], up: [0.1, 0.4], dir: 0, spread: 0.5, life: [0.35, 0.6], size: [1, 1], colors: [SAND, G1, G2], kind: 'square', gravity: 2, drag: 1.5, additive: false });
+  },
 };
+
+const idleT = new Map<number, number>();
 
 export default fx;

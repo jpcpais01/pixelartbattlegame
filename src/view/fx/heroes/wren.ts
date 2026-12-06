@@ -134,6 +134,16 @@ const fx: HeroFx = {
     note(c, t.x, t.z, t.y, 2);
     return false;
   },
+  // hums between shots: now and then a lone note drifts up
+  idle(c, uid, dt) {
+    const acc = (idleT.get(uid) ?? 0) + dt;
+    if (acc < 1.6) { idleT.set(uid, acc); return; }
+    idleT.set(uid, h1(acc * 31 + uid) * 0.8);
+    const q = c.point(uid, 'head') ?? c.point(uid, 'chest');
+    if (q) note(c, q.x + 0.12, q.z + 0.02, q.y + 0.1, 1, h1(uid + acc) < 0.5 ? [N0, TEAL] : [N1, N0]);
+  },
 };
+
+const idleT = new Map<number, number>();
 
 export default fx;
