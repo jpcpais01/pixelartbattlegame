@@ -164,6 +164,8 @@ export class Stage {
   benchHighlight = -1;
   showGrid = false;
   battleDone = false;
+  /** stage time of the last enemy death (bench heroes hop in support) */
+  benchCheer = -9;
   onTitle: (name: string, sub: string, color: string, dur: number) => void = () => {};
   onBattleEnd: () => void = () => {};
   /** overtime began (damage ramps, healing fades) */
@@ -690,6 +692,8 @@ export class Stage {
         {
           // final blow: the last unit of a team falls, so the battle's ending gets a beat of slow motion
           const v = b.byId.get(e.u);
+          // the player's bench cheers when one of the enemy falls (hud reads benchCheer)
+          if (v && v.team === 1) this.benchCheer = this.time;
           if (v && !this.finalBlow && !this.cine && !b.units.some((o) => o.alive && o.team === v.team)) {
             this.finalBlow = true;
             c.dir.slowmo(0.3, 0.55);
