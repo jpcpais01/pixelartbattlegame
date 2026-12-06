@@ -1,17 +1,16 @@
 /**
  * Celestial Summons: the banner tab and the pull cinematic.
  *
- * The cinematic is drawn on an art-resolution canvas (one canvas pixel = one
- * art pixel, scaled up crisp) under DOM cards:
- *   gather  a summoning circle draws itself, motes spiral in
- *   fall    comets streak into the circle; their colour teases the best
- *           rarity (blue, then purple, then gold with a shake)
- *   burst   white-out, shockwave, sparks
- *   cards   cards are dealt face down with a rarity glow and flip one by one
- *           (tap a card to flip it, Skip to flip all); epics burst, legendaries
- *           raise a pillar of light
- *   reveal  each new Epic/Legendary gets a full-screen showcase: rotating rays,
- *           the hero skin animating at 3x, its name typed out, a NEW stamp
+ * The cinematic plays in a moonlit sky shrine (summonScene.ts) drawn at art
+ * resolution under DOM cards:
+ *   charge  crystals on the pillars ignite and beam into a star orb over the
+ *           altar; the armillary rings and rune stones spin up; the orb's
+ *           colour teases the best rarity (blue, then purple, then gold)
+ *   burst   the orb squeezes and bursts; cards fly out of it into place
+ *   cards   ornate backs flip in 3D one by one (tap to flip, Skip flips all);
+ *           epics and legendaries charge up first, legendaries raise a pillar
+ *   reveal  each new Epic/Legendary gets a showcase: rays, the hero animating
+ *           large, its name typed out, a NEW stamp
  *   summary pull again or leave
  */
 import { h, clear, U } from './core';
@@ -25,6 +24,7 @@ import { HEROES } from '../data/heroes';
 import { cosArt, heroAnim, rarityTag, price, cosName, dialog, fmt, curIcon, type Hub, type HubTabImpl } from './meta';
 import { COSMETIC } from '../data/skins';
 import { loadSkin } from '../render/sprites';
+import { SummonScene, cardBack, cardFrame } from './summonScene';
 
 const P = (n: number) => `calc(var(--px) * ${n})`;
 const RC: Record<Rarity, [number, number, number]> = { rare: [79, 168, 255], epic: [196, 107, 255], legendary: [255, 180, 58] };
@@ -130,11 +130,9 @@ function bannerFx() {
 
 // ------------------------------------------------------------------ the pull cinematic
 type Part = { x: number; y: number; vx: number; vy: number; life: number; max: number; c: [number, number, number]; s: number; g: number };
-type Comet = { x0: number; y0: number; t0: number; dur: number; s: number };
 
 interface CardSlot { el: HTMLElement; res: PullResult; flipped: boolean; x: number; y: number; w: number; h: number }
 
-const RUNE = [['.x.', 'xxx', '.x.'], ['x.x', '.x.', 'x.x'], ['xx.', 'x.x', '.xx'], ['.xx', 'x..', '.xx'], ['x..', 'xxx', '..x'], ['xxx', '.x.', 'x.x']];
 
 export class PullShow {
   el: HTMLElement;
@@ -145,7 +143,9 @@ export class PullShow {
   private t = 0;
   private last = performance.now();
   private parts: Part[] = [];
-  private comets: Comet[] = [];
+  private scene: SummonScene;
+  private burstAt = -1;
+  private punch = 0;
   private shake = 0;
   private flash = 0;
   private flashC: [number, number, number] = [255, 255, 255];
@@ -171,7 +171,7 @@ export class PullShow {
     this.cv.width = this.W; this.cv.height = this.H;
     this.cv.className = 'gx-cv';
     this.g = this.cv.getContext('2d')!;
-    const cw = Math.min(52, Math.floor((U.w - 14 - 4 * 3) / 5));
+    const cw = Math.min(66, Math.floor((U.w - 14 - 4 * 3) / 5));
     this.cardLayer = h('div', { class: 'gx-cards' + (res.length > 1 ? ' ten' : ' one'), style: `--cw:${cw};--ch:${Math.round(cw * 1.42)}` });
     this.ui = h('div', { class: 'gx-ui' });
     this.el = h('div', { class: 'gx', onclick: (e: Event) => { if (e.target === this.el || e.target === this.cv) this.tap(); } }, this.cv, this.cardLayer, this.ui);
@@ -180,15 +180,18 @@ export class PullShow {
     this.ui.appendChild(h('button', { class: 'btn gx-skip mini', onclick: () => this.skip() }, 'SKIP ›'));
     // preload skin art for the reveal
     for (const r of res) if (r.item.kind === 'hero') void loadSkin(r.item.id);
+    this.scene = new SummonScene(this.W, this.H);
+    this.scene.onIgnite = (i) => {
+      const c = this.scene.crystals[i];
+      this.burst(c.x, c.y, 26, this.col(this.tease), 60, 10, 1);
+      sfx.play('zap', 0.7, 1.2 - i * 0.15);
+    };
     sfx.play('charge', 0.9, 0.8);
-    // comets: one per pull (max 10), staggered
-    const n = Math.min(10, res.length);
-    for (let i = 0; i < n; i++) this.comets.push({ x0: this.W * (0.1 + Math.random() * 0.8), y0: -20 - Math.random() * 60, t0: 1.55 + i * 0.07, dur: 0.9 + Math.random() * 0.25, s: 1 + (i === 0 ? 1 : 0) });
     requestAnimationFrame(this.loop);
   }
 
   private get cx() { return this.W / 2; }
-  private get cy() { return this.H * 0.44; }
+  private get cy() { return this.scene.orbY; }
 
   private tap() {
     if (this.phase === 'gather' || this.phase === 'fall') this.speed = 3;
@@ -221,30 +224,41 @@ export class PullShow {
   }
 
   private update(dt: number) {
-    const t = this.t;
+    const t = this.t, sc = this.scene;
     if (this.phase === 'gather' && t > 1.5) { this.phase = 'fall'; sfx.play('whoosh', 0.8, 0.7); }
     if (this.phase === 'gather' || this.phase === 'fall') {
-      // motes spiralling into the circle
-      if (Math.random() < 0.9) {
-        const a = Math.random() * Math.PI * 2, r = 90 + Math.random() * 60;
-        const x = this.cx + Math.cos(a) * r, y = this.cy + Math.sin(a) * r * 0.5;
-        this.parts.push({ x, y, vx: (this.cx - x) * 1.2 - Math.sin(a) * 40, vy: (this.cy - y) * 1.2 + Math.cos(a) * 20, life: 0, max: 0.8, c: this.col(this.tease), s: 1, g: 0 });
+      sc.charge = Math.min(1, Math.max(0, (t - 0.3) / 2.3));
+      sc.compress = Math.max(0, (t - 2.65) / 0.25);
+      // energy motes spiralling into the orb
+      const n = 1 + Math.floor(sc.charge * 3);
+      for (let k = 0; k < n; k++) {
+        const a = Math.random() * Math.PI * 2, r = 50 + Math.random() * 70;
+        const x = this.cx + Math.cos(a) * r, y = this.cy + Math.sin(a) * r * 0.7;
+        this.parts.push({ x, y, vx: (this.cx - x) * 1.6 - Math.sin(a) * 50, vy: (this.cy - y) * 1.6 + Math.cos(a) * 30, life: 0, max: 0.6, c: this.col(this.tease), s: 1, g: 0 });
       }
-    }
+    } else sc.charge = Math.max(0.25, sc.charge - dt * 0.8);
     if (this.phase === 'fall') {
       // rarity tease
-      if (this.tease === 'rare' && this.best !== 'rare' && t > 2.05) { this.tease = 'epic'; this.flash = 0.35; this.flashC = [196, 107, 255]; sfx.play('cast', 0.9, 0.8); this.shake = 2; }
-      if (this.tease === 'epic' && this.best === 'legendary' && t > 2.45) { this.tease = 'legendary'; this.flash = 0.55; this.flashC = [255, 200, 90]; sfx.play('legendary', 0.9); this.shake = 5; buzz(40); }
+      if (this.tease === 'rare' && this.best !== 'rare' && t > 1.95) { this.tease = 'epic'; this.flash = 0.3; this.flashC = [196, 107, 255]; sfx.play('cast', 0.9, 0.8); this.shake = 2; this.waves.push({ t: 0, c: this.col('epic'), x: this.cx, y: this.cy, big: 0.4 }); }
+      if (this.tease === 'epic' && this.best === 'legendary' && t > 2.4) { this.tease = 'legendary'; this.flash = 0.5; this.flashC = [255, 200, 90]; sfx.play('legendary', 0.9); this.shake = 5; buzz(40); this.waves.push({ t: 0, c: this.col('legendary'), x: this.cx, y: this.cy, big: 0.6 }); }
       if (t > 2.9) this.toCards();
     }
+    const tc = this.col(this.tease);
+    sc.tint = [sc.tint[0] + (tc[0] - sc.tint[0]) * Math.min(1, dt * 8), sc.tint[1] + (tc[1] - sc.tint[1]) * Math.min(1, dt * 8), sc.tint[2] + (tc[2] - sc.tint[2]) * Math.min(1, dt * 8)];
+    sc.update(dt, t);
     for (const p of this.parts) { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; p.vx *= 1 - dt * 1.5; p.vy *= 1 - dt * 1.2; }
     this.parts = this.parts.filter((p) => p.life < p.max);
     this.shake = Math.max(0, this.shake - dt * 10);
-    this.flash = Math.max(0, this.flash - dt * 1.6);
+    this.flash = Math.max(0, this.flash - dt * 2.4);
+    this.punch = Math.max(0, this.punch - dt * 0.12);
     for (const w of this.waves) w.t += dt;
     this.waves = this.waves.filter((w) => w.t < 1.2);
     for (const pl of this.pillars) pl.t += dt;
     this.pillars = this.pillars.filter((p) => p.t < 1.6);
+    // camera: slow dolly in while charging, punch on the burst
+    const k = Math.min(1, this.t / 2.9);
+    const zoom = this.burstAt < 0 ? 1.07 - 0.05 * (1 - (1 - k) * (1 - k)) : 1 + this.punch;
+    this.cv.style.transform = `scale(${zoom.toFixed(4)})`;
     if (this.phase === 'cards' && this.t >= this.flipAt) this.flipNext(false);
   }
 
@@ -252,8 +266,12 @@ export class PullShow {
     if (this.phase === 'cards' || this.phase === 'reveal' || this.phase === 'done') return;
     this.phase = 'cards';
     this.speed = 1;
+    this.burstAt = this.t;
+    this.scene.burstT = 0;
+    this.scene.compress = 0;
+    this.punch = 0.06;
     const c = this.col(this.best);
-    this.flash = 1; this.flashC = [255, 255, 255];
+    this.flash = 0.85; this.flashC = [255, 255, 255];
     this.shake = this.best === 'legendary' ? 9 : 5;
     this.waves.push({ t: 0, c, x: this.cx, y: this.cy, big: this.best === 'legendary' ? 1.6 : 1 });
     this.burst(this.cx, this.cy, this.best === 'legendary' ? 120 : 70, c, 140, 40, 1);
@@ -268,7 +286,7 @@ export class PullShow {
     const ten = this.res.length > 1;
     this.res.forEach((r, i) => {
       const it = r.item;
-      const cw = Math.min(52, Math.floor((U.w - 14 - 4 * 3) / 5));
+      const cw = Math.min(66, Math.floor((U.w - 14 - 4 * 3) / 5));
       const w = ten ? cw : 116, hh = ten ? Math.round(cw * 1.42) : 162;
       const front = h('div', { class: 'gx-front' },
         h('div', { class: 'art' }, cosArt(it as Cosmetic | Loot, w - 6, ten ? Math.round(hh * 0.64) : 104)),
@@ -276,18 +294,29 @@ export class PullShow {
         ten ? null : h('div', { class: 'sub mini' }, it.kind === 'hero' ? HEROES[it.hero].name.toUpperCase() : it.kind === 'aug' ? 'LEGENDARY CUTSCENE' : (it as Loot).name.toUpperCase()),
         r.isNew && it.kind !== 'loot' ? h('div', { class: 'gx-new mini' }, 'NEW') : null,
         r.dupe ? h('div', { class: 'gx-dupe mini' }, `+${r.dust}`, icon('prism', { color: '#8ff6ff' })) : null);
-      const el = h('div', { class: `gx-card r-${r.rarity}`, style: `--d:${i * 0.05}s;--rc:${RARITY[r.rarity].color};--rg:${RARITY[r.rarity].glow}` },
-        h('div', { class: 'gx-flip' }, h('div', { class: 'gx-back' }, h('i')), front));
+      front.style.setProperty('--frame', `url(${cardFrame(w, hh, r.rarity)})`);
+      const back = h('div', { class: 'gx-back' });
+      back.style.backgroundImage = `url(${cardBack(w, hh, r.rarity)})`;
+      const el = h('div', { class: `gx-card wait r-${r.rarity}`, style: `--d:${i * 0.045}s;--rc:${RARITY[r.rarity].color};--rg:${RARITY[r.rarity].glow};--rot:${Math.round((Math.random() - 0.5) * 50)}deg` },
+        h('div', { class: 'gx-flip' }, back, front));
       const slot: CardSlot = { el, res: r, flipped: false, x: 0, y: 0, w, h: hh };
+      el.addEventListener('animationend', (e) => { if (e.animationName === 'gx-deal') el.classList.remove('go'); });
       el.addEventListener('click', (e) => { e.stopPropagation(); if (!slot.flipped) this.flip(slot, false); });
       this.cards.push(slot);
       this.cardLayer.appendChild(el);
     });
     requestAnimationFrame(() => {
+      const base = this.el.getBoundingClientRect();
+      const ox = base.left + (this.cx / this.W) * base.width, oy = base.top + (this.cy / this.H) * base.height;
       for (const c of this.cards) {
-        const r = c.el.getBoundingClientRect(), base = this.cv.getBoundingClientRect();
-        c.x = ((r.left + r.width / 2 - base.left) / base.width) * this.W;
-        c.y = ((r.top + r.height / 2 - base.top) / base.height) * this.H;
+        const r = c.el.getBoundingClientRect();
+        const mx = r.left + r.width / 2, my = r.top + r.height / 2;
+        c.x = ((mx - base.left) / base.width) * this.W;
+        c.y = ((my - base.top) / base.height) * this.H;
+        c.el.style.setProperty('--fx', `${Math.round(ox - mx)}px`);
+        c.el.style.setProperty('--fy', `${Math.round(oy - my)}px`);
+        c.el.classList.remove('wait');
+        c.el.classList.add('go');
       }
     });
   }
@@ -301,29 +330,52 @@ export class PullShow {
   private flip(c: CardSlot, quick: boolean) {
     if (c.flipped) return;
     c.flipped = true;
-    c.el.classList.add('flip');
-    setTimeout(() => c.el.classList.add('face'), 170);
     const r = c.res.rarity;
     const col = this.col(r);
+    // epics and legendaries gather light before they turn
+    const hold = quick ? 0 : r === 'legendary' ? 0.75 : r === 'epic' ? 0.35 : 0;
+    if (hold) {
+      c.el.classList.add('charge', r === 'legendary' ? 'ch-l' : 'ch-e');
+      sfx.play('charge', 0.7, r === 'legendary' ? 0.9 : 1.3);
+      const n = r === 'legendary' ? 40 : 16;
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2, d = 30 + Math.random() * 40;
+        const x = c.x + Math.cos(a) * d, y = c.y + Math.sin(a) * d;
+        this.parts.push({ x, y, vx: (c.x - x) / hold, vy: (c.y - y) / hold, life: Math.random() * 0.2, max: hold, c: col, s: 1, g: 0 });
+      }
+      if (r === 'legendary') { this.shake = Math.max(this.shake, 2); buzz(20); }
+    }
+    setTimeout(() => this.turn(c), hold * 1000);
+    const allDone = this.cards.every((x) => x.flipped);
+    this.flipAt = this.t + hold + (quick ? 0.12 : r === 'legendary' ? 1.1 : r === 'epic' ? 0.55 : 0.22);
+    if (allDone) setTimeout(() => this.reveals(), (hold + (quick ? 0.6 : 1.1)) * 1000);
+  }
+
+  private turn(c: CardSlot) {
+    const r = c.res.rarity;
+    const col = this.col(r);
+    c.el.classList.remove('charge');
+    c.el.classList.add('flip');
     setTimeout(() => {
+      c.el.classList.add('face');
       if (r === 'legendary') {
+        c.el.classList.add('pop');
         this.pillars.push({ x: c.x, y: c.y, t: 0, c: col });
-        this.burst(c.x, c.y, 60, col, 110, 50, 1);
-        this.burst(c.x, c.y, 20, [255, 255, 255], 70, 30, 1);
-        this.shake = Math.max(this.shake, 5); this.flash = Math.max(this.flash, 0.4); this.flashC = [255, 220, 140];
+        this.burst(c.x, c.y, 70, col, 120, 50, 1);
+        this.burst(c.x, c.y, 24, [255, 255, 255], 80, 30, 1);
+        this.waves.push({ t: 0, c: col, x: c.x, y: c.y, big: 0.5 });
+        this.shake = Math.max(this.shake, 5); this.flash = Math.max(this.flash, 0.35); this.flashC = [255, 220, 140];
         sfx.play('holy', 0.9); buzz(50);
       } else if (r === 'epic') {
-        this.burst(c.x, c.y, 34, col, 80, 40, 1);
+        c.el.classList.add('pop');
+        this.burst(c.x, c.y, 36, col, 85, 40, 1);
         this.waves.push({ t: 0, c: col, x: c.x, y: c.y, big: 0.35 });
         sfx.play('chime', 0.9, 0.9); this.shake = Math.max(this.shake, 2);
       } else {
-        this.burst(c.x, c.y, 10, col, 40, 40, 1);
+        this.burst(c.x, c.y, 12, col, 45, 40, 1);
         sfx.play('coin', 0.5, 1 + Math.random() * 0.2);
       }
-    }, 170);
-    const allDone = this.cards.every((x) => x.flipped);
-    this.flipAt = this.t + (quick ? 0.12 : r === 'legendary' ? 0.95 : r === 'epic' ? 0.5 : 0.2);
-    if (allDone) setTimeout(() => this.reveals(), quick ? 500 : 900);
+    }, 200);
   }
 
   /** showcase every new epic/legendary, then the summary */
@@ -411,23 +463,13 @@ export class PullShow {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
-    // backdrop: deep space with a slow vertical gradient, darker toward the edges
-    const bg = g.createRadialGradient(this.cx, this.cy, 10, this.cx, this.cy, H * 0.75);
-    const tc = this.col(this.tease);
-    const lift = this.phase === 'gather' ? Math.min(1, t / 1.5) : 1;
-    bg.addColorStop(0, `rgb(${30 + tc[0] * 0.12 * lift},${18 + tc[1] * 0.08 * lift},${54 + tc[2] * 0.12 * lift})`);
-    bg.addColorStop(0.6, '#0e0a22');
-    bg.addColorStop(1, '#05040a');
-    g.fillStyle = bg;
-    g.fillRect(0, 0, W, H);
     const sx = this.shake ? Math.round((Math.random() - 0.5) * this.shake) : 0, sy = this.shake ? Math.round((Math.random() - 0.5) * this.shake) : 0;
     g.setTransform(1, 0, 0, 1, sx, sy);
-    // stars
-    for (let i = 0; i < 70; i++) {
-      const x = (i * 97.13) % W, y = (i * 57.71 + i * i * 0.37) % H;
-      const a = 0.3 + 0.7 * Math.max(0, Math.sin(t * 1.7 + i));
-      g.fillStyle = `rgba(200,190,255,${a * 0.7})`;
-      g.fillRect(Math.floor(x), Math.floor(y), 1, 1);
+    this.scene.draw(g, t);
+    // dim the chamber once cards are out so they read clearly
+    if (this.burstAt >= 0) {
+      g.fillStyle = `rgba(5,4,12,${Math.min(0.5, (t - this.burstAt) * 0.8)})`;
+      g.fillRect(-10, -10, W + 20, H + 20);
     }
     g.globalCompositeOperation = 'lighter';
     // reveal rays
@@ -446,38 +488,6 @@ export class PullShow {
       glow.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},0.55)`);
       glow.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = glow; g.fillRect(0, 0, W, H);
-    }
-    // summoning circle
-    if (this.phase === 'gather' || this.phase === 'fall' || (this.phase === 'cards' && t < 4.2)) {
-      const fade = this.phase === 'cards' ? Math.max(0, 1 - (t - 3) / 1.2) : 1;
-      this.circle(t, fade);
-    }
-    // comets
-    if (this.phase === 'fall' || this.phase === 'gather') {
-      for (const c of this.comets) {
-        const k = (t - c.t0) / c.dur;
-        if (k < 0 || k > 1) continue;
-        const e = k * k;
-        const x = c.x0 + (this.cx - c.x0) * e, y = c.y0 + (this.cy - c.y0) * e;
-        const px = c.x0 + (this.cx - c.x0) * Math.max(0, (k - 0.12) ** 2), py = c.y0 + (this.cy - c.y0) * Math.max(0, (k - 0.12) ** 2);
-        const col = this.col(this.tease);
-        // trail
-        const steps = 18;
-        for (let i = 0; i < steps; i++) {
-          const q = i / steps;
-          const tx = x + (px - x) * q * 3, ty = y + (py - y) * q * 3;
-          g.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${(1 - q) * 0.7})`;
-          const s = Math.max(1, Math.round((1 - q) * (4 + c.s)));
-          g.fillRect(Math.round(tx - s / 2), Math.round(ty - s / 2), s, s);
-        }
-        const hg = g.createRadialGradient(x, y, 0, x, y, 10 + c.s * 4);
-        hg.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},0.8)`);
-        hg.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = hg; g.fillRect(x - 16, y - 16, 32, 32);
-        g.fillStyle = '#ffffff';
-        g.fillRect(Math.round(x - 1), Math.round(y - 1), 3 + c.s, 3 + c.s);
-        if (Math.random() < 0.5) this.parts.push({ x, y, vx: (Math.random() - 0.5) * 20, vy: -10, life: 0, max: 0.4, c: col, s: 1, g: 20 });
-      }
     }
     // shockwaves
     for (const w of this.waves) {
@@ -512,55 +522,6 @@ export class PullShow {
       g.fillStyle = `rgba(${this.flashC[0]},${this.flashC[1]},${this.flashC[2]},${Math.min(1, this.flash)})`;
       g.fillRect(0, 0, W, H);
     }
-  }
-
-  /** three rings of runes that draw themselves, spin and pulse with the teased rarity */
-  private circle(t: number, fade: number) {
-    const g = this.g, cx = this.cx, cy = this.cy;
-    const c = this.col(this.tease);
-    const grow = Math.min(1, t / 1.2);
-    const pulse = 0.75 + 0.25 * Math.sin(t * (this.phase === 'fall' ? 14 : 5));
-    const rings = [[86, 0.35], [64, -0.6], [40, 1.1]] as const;
-    rings.forEach(([R, spin], ri) => {
-      const span = Math.PI * 2 * Math.min(1, Math.max(0, grow * 1.4 - ri * 0.2));
-      const N = Math.round(R * 4);
-      for (let i = 0; i < N; i++) {
-        const a = (i / N) * Math.PI * 2;
-        if (a > span) break;
-        const aa = a + t * spin * 0.4;
-        const x = cx + Math.cos(aa) * R, y = cy + Math.sin(aa) * R * 0.5;
-        g.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${0.75 * fade * pulse})`;
-        g.fillRect(Math.round(x), Math.round(y), 1, 1);
-      }
-      // runes on the middle and outer ring
-      if (ri < 2) {
-        const n = ri === 0 ? 12 : 8;
-        for (let i = 0; i < n; i++) {
-          const a = (i / n) * Math.PI * 2 + t * spin * 0.4;
-          if ((i / n) * Math.PI * 2 > span) break;
-          const x = Math.round(cx + Math.cos(a) * (R - 7)), y = Math.round(cy + Math.sin(a) * (R - 7) * 0.5);
-          const glyph = RUNE[(i + ri * 3) % RUNE.length];
-          g.fillStyle = `rgba(${Math.min(255, c[0] + 60)},${Math.min(255, c[1] + 60)},${Math.min(255, c[2] + 60)},${fade * pulse})`;
-          for (let yy = 0; yy < 3; yy++) for (let xx = 0; xx < 3; xx++) if (glyph[yy][xx] === 'x') g.fillRect(x - 1 + xx, y - 1 + yy, 1, 1);
-        }
-      }
-    });
-    // star sigil at the centre
-    const s = 10 + (this.phase === 'fall' ? (t - 1.5) * 16 : 0);
-    g.strokeStyle = `rgba(255,255,255,${0.6 * fade * grow})`;
-    g.lineWidth = 1;
-    g.beginPath();
-    for (let i = 0; i <= 5; i++) {
-      const a = -Math.PI / 2 + (i * 4 * Math.PI) / 5 + t * 0.3;
-      const x = cx + Math.cos(a) * s, y = cy + Math.sin(a) * s * 0.5;
-      if (i) g.lineTo(x, y); else g.moveTo(x, y);
-    }
-    g.stroke();
-    const glow = g.createRadialGradient(cx, cy, 0, cx, cy, 60 + (this.phase === 'fall' ? (t - 1.5) * 50 : 0));
-    glow.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},${0.5 * fade * grow})`);
-    glow.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = glow;
-    g.fillRect(0, 0, this.W, this.H);
   }
 }
 
@@ -607,29 +568,43 @@ function installGachaStyle() {
 .gx-cards{position:absolute;left:0;right:0;top:calc(var(--sat) + ${P(40)});bottom:calc(var(--sab) + ${P(64)});display:grid;place-content:center;pointer-events:none;transition:opacity .35s,transform .35s}
 .gx-cards.gx-hide{opacity:0;transform:scale(.92)}
 .gx-cards.ten{grid-template-columns:repeat(5,calc(var(--px)*var(--cw)));gap:${P(6)} ${P(3)}}
-.gx-card{position:relative;width:calc(var(--px)*var(--cw));height:calc(var(--px)*var(--ch));pointer-events:auto;animation:gx-deal .5s var(--d) cubic-bezier(.2,1.3,.4,1) both}
-.gx-cards.one .gx-card{width:${P(116)};height:${P(162)}}
-@keyframes gx-deal{0%{transform:translateY(${P(-60)}) scale(.3) rotate(12deg);opacity:0}60%{opacity:1}}
-.gx-flip{position:absolute;inset:0;transform-style:preserve-3d}
-.gx-card.flip .gx-flip{animation:gx-flip .34s cubic-bezier(.35,0,.3,1.2)}
-@keyframes gx-flip{0%{transform:scaleX(1)}50%{transform:scaleX(0) scaleY(1.08)}100%{transform:scaleX(1)}}
-.gx-back,.gx-front{position:absolute;inset:0}
-.gx-card.face .gx-back,.gx-card:not(.face) .gx-front{visibility:hidden}
-.gx-back{background:linear-gradient(160deg,#2a2052,#120e26);box-shadow:inset 0 0 0 ${P(1)} var(--ink),inset 0 0 0 ${P(2)} var(--rc),inset 0 0 0 ${P(3)} var(--ink),0 0 ${P(10)} color-mix(in srgb,var(--rc) 70%,transparent);animation:gx-pulse 1s steps(4) infinite}
-.gx-back i{position:absolute;left:50%;top:50%;width:${P(22)};height:${P(22)};transform:translate(-50%,-50%) rotate(45deg);background:color-mix(in srgb,var(--rc) 22%,transparent);box-shadow:inset 0 0 0 ${P(1)} var(--rc),0 0 0 ${P(3)} rgba(7,6,13,.6),0 0 0 ${P(4)} color-mix(in srgb,var(--rc) 50%,transparent)}
-.gx-cards.one .gx-back i{width:${P(46)};height:${P(46)}}
-.gx-back::before{content:'';position:absolute;inset:${P(5)};box-shadow:inset 0 0 0 ${P(1)} color-mix(in srgb,var(--rc) 45%,transparent)}
-.gx-back::after{content:'✦';position:absolute;inset:0;display:grid;place-items:center;color:var(--rg);font-size:${P(20)};text-shadow:0 0 ${P(6)} var(--rc)}
-@keyframes gx-pulse{50%{filter:brightness(1.35)}}
-.gx-front{display:flex;flex-direction:column;background:#120e22;box-shadow:inset 0 0 0 ${P(1)} var(--ink),inset 0 0 0 ${P(2)} var(--rc),inset 0 0 0 ${P(3)} var(--ink),0 0 ${P(8)} color-mix(in srgb,var(--rc) 60%,transparent);padding:${P(3)}}
+.gx-cv{transform-origin:50% 55%}
+.gx-card{position:relative;width:calc(var(--px)*var(--cw));height:calc(var(--px)*var(--ch));pointer-events:auto;perspective:${P(260)}}
+.gx-card.wait{visibility:hidden}
+.gx-card.go{animation:gx-deal .75s var(--d) cubic-bezier(.12,.85,.3,1.08) both}
+.gx-cards.one .gx-card{width:${P(116)};height:${P(162)};perspective:${P(500)}}
+@keyframes gx-deal{0%{transform:translate(var(--fx),var(--fy)) scale(.08) rotate(var(--rot));opacity:0;filter:brightness(4)}12%{opacity:1}70%{filter:brightness(1.4)}100%{transform:none;filter:none}}
+.gx-flip{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .42s cubic-bezier(.3,1.35,.5,1)}
+.gx-card.flip .gx-flip{transform:rotateY(180deg)}
+.gx-back,.gx-front{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.gx-front{transform:rotateY(180deg)}
+.gx-back{background-size:100% 100%;image-rendering:pixelated;box-shadow:0 0 ${P(6)} color-mix(in srgb,var(--rc) 55%,transparent);animation:gx-float 2.4s ease-in-out infinite}
+.gx-card:nth-child(2n) .gx-back{animation-delay:-1.2s}
+.gx-card:nth-child(3n) .gx-back{animation-delay:-.6s}
+@keyframes gx-float{50%{box-shadow:0 0 ${P(11)} color-mix(in srgb,var(--rc) 85%,transparent);filter:brightness(1.12)}}
+.gx-back::after,.gx-front::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.5) 48%,rgba(255,255,255,.15) 52%,transparent 60%);background-size:320% 100%;background-position:110% 0;mix-blend-mode:screen}
+.gx-back::after{animation:gx-shine 3.2s var(--d) ease-in-out infinite}
+@keyframes gx-shine{0%,55%{background-position:110% 0}100%{background-position:-10% 0}}
+.gx-card.charge{animation:gx-charge .12s steps(2) infinite}
+.gx-card.charge .gx-back{filter:brightness(1.5);box-shadow:0 0 ${P(16)} var(--rc),0 0 ${P(4)} #fff}
+.gx-card.ch-l.charge .gx-back{filter:brightness(1.9) saturate(1.3)}
+@keyframes gx-charge{0%{transform:translate(${P(-1)},0) scale(1.06)}50%{transform:translate(${P(1)},${P(-1)}) scale(1.08)}}
+.gx-card.pop{animation:gx-pop .55s cubic-bezier(.2,1.8,.4,1)}
+@keyframes gx-pop{0%{transform:scale(1.25)}100%{transform:none}}
+.gx-front{display:flex;flex-direction:column;background:linear-gradient(180deg,#1c1640,#100c24);padding:${P(3)}}
+.gx-front::before{content:'';position:absolute;inset:0;background-image:var(--frame);background-size:100% 100%;image-rendering:pixelated;pointer-events:none;z-index:2}
+.gx-front{box-shadow:0 0 ${P(8)} color-mix(in srgb,var(--rc) 60%,transparent)}
+.gx-card.face .gx-front::after{animation:gx-shine1 .9s .15s ease-out both}
+@keyframes gx-shine1{0%{background-position:110% 0}100%{background-position:-10% 0}}
+.gx-card.r-legendary.face .gx-front::after{background-image:linear-gradient(115deg,transparent 34%,rgba(255,240,160,.55) 44%,rgba(160,255,240,.4) 50%,rgba(255,160,240,.45) 56%,transparent 66%);animation:gx-shine 2.4s .15s ease-in-out infinite}
 .gx-front .art canvas{display:block}
-.gx-front .nm{font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;padding-top:${P(2)}}
+.gx-front .nm{font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;padding-top:${P(2)};position:relative;z-index:3}
 .gx-front .nm.mini{font-weight:400;color:var(--rg)}
 .gx-front .sub{text-align:center;color:var(--tx3);padding-top:${P(1)}}
-.gx-card.r-legendary.face .gx-front{animation:gx-leg 1.6s steps(8) infinite}
-@keyframes gx-leg{50%{box-shadow:inset 0 0 0 ${P(1)} var(--ink),inset 0 0 0 ${P(2)} #fff0a8,inset 0 0 0 ${P(3)} var(--ink),0 0 ${P(14)} #ffb43a}}
-.gx-new{position:absolute;top:${P(1)};right:${P(1)};background:#ff4f6a;color:#fff;padding:${P(1)} ${P(2)};box-shadow:inset 0 0 0 ${P(1)} var(--ink)}
-.gx-dupe{position:absolute;top:${P(1)};left:${P(1)};display:flex;align-items:center;gap:${P(1)};background:rgba(7,6,13,.85);color:#8ff6ff;padding:0 ${P(1)}}
+.gx-card.r-legendary.face .gx-front{animation:gx-leg 1.6s ease-in-out infinite}
+@keyframes gx-leg{50%{box-shadow:0 0 ${P(16)} #ffb43a,0 0 ${P(4)} #fff0a8}}
+.gx-new{z-index:3;position:absolute;top:${P(1)};right:${P(1)};background:#ff4f6a;color:#fff;padding:${P(1)} ${P(2)};box-shadow:inset 0 0 0 ${P(1)} var(--ink)}
+.gx-dupe{z-index:3;position:absolute;top:${P(1)};left:${P(1)};display:flex;align-items:center;gap:${P(1)};background:rgba(7,6,13,.85);color:#8ff6ff;padding:0 ${P(1)}}
 .gx-sc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${P(6)};opacity:0;transition:opacity .25s;background:radial-gradient(ellipse 60% 40% at 50% 44%,transparent,rgba(5,4,10,.55))}
 .gx-sc.in{opacity:1}
 .gx-sc.out{opacity:0}
