@@ -6,7 +6,7 @@
  */
 import { hash2 } from './lib';
 import { groundAt } from './ground';
-import { islandD2, CANAL, Z_WALL, Y_TERRACE, CX, STAIR, OBELISKS, LANTERNS, CLUSTERS, TREES, ARCH, RUBBLE, COLUMNS } from './scene';
+import { islandD2, CANAL, Z_WALL, Y_TERRACE, CX, STAIR, OBELISKS, LANTERNS, CLUSTERS, TREES, ARCH, RUBBLE, COLUMNS, MEADOW_TREES, RING_STONES, STONE_RING, FALLEN, BUSHES } from './scene';
 
 export function floraSpots(): number[][] {
   const out: number[][] = [];
@@ -28,6 +28,10 @@ export function floraSpots(): number[][] {
       if (CLUSTERS.some((c) => behind(c.x, c.z, 0.75 * c.s + 0.2, 1.9 * c.s + 0.4))) continue;
       if (TREES.some((t) => behind(t.x, t.z, 1.3, 4.2))) continue;
       if (COLUMNS.some((c) => behind(c.x, c.z, 0.5, c.h * 1.2 + 0.4))) continue;
+      if (MEADOW_TREES.some((t) => behind(t.x, t.z, 1.0, 3.0 * t.s + 0.6))) continue;
+      if (RING_STONES.some((r) => behind(r.x, r.z, 0.3, r.h * 1.3 + 0.2)) || Math.hypot(x - STONE_RING.x, (z - STONE_RING.z) / 0.8) < 0.45) continue;
+      if (Math.abs(x - (FALLEN.x - 0.7)) < 1.0 && z > FALLEN.z - 1.0 && z < FALLEN.z + 0.75) continue;
+      if (BUSHES.some((b) => Math.abs(x - b[0]) < b[2] * 1.5 && z > b[1] - b[2] * 2.6 && z < b[1] + b[2] * 1.1)) continue;
       if (RUBBLE.some((r) => Math.hypot(x - r[0], z - r[2]) < r[3] + 0.15)) continue;
       // keep the fighting area clean: no tufts inside the board footprint
       if (!terrace && Math.abs(x - CX) < 4.75 && z > -5.0 && z < 6.0) continue;
