@@ -72,7 +72,7 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   const stat = (aug: string, s: Parameters<Unit['stat']>[0]) => U(solo('vex', [aug]), 1).stat(s);
   near(stat('ironSkin', 'armor') - v0.stat('armor'), 30, 0.01, 'Iron Skin +30 armor');
   near(stat('spellward', 'mr') - v0.stat('mr'), 30, 0.01, 'Spellward +30 MR');
-  near(U(solo('vex', ['vigor']), 1).maxHp - v0.maxHp, 220, 0.01, 'Heart of Oak +220 HP');
+  near(U(solo('vex', ['vigor']), 1).maxHp - v0.maxHp, 160, 0.01, 'Heart of Oak +160 HP');
   near(U(solo('vex', ['vigor']), 1).hp, U(solo('vex', ['vigor']), 1).maxHp, 0.01, 'Heart of Oak starts at full HP');
   near(stat('whetstone', 'ad') / v0.stat('ad'), 1.18, 0.001, 'Whetstone +18% AD');
   near(stat('quickdraw', 'as') / v0.stat('as'), 1.18, 0.001, 'Quickdraw +18% AS');
@@ -162,9 +162,9 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   b = battle([{ hero: 'korrin', col: 3, row: 4, augments: ['arcaneSurge'] }, { hero: 'garrick', team: 1, col: 3, row: 3 }]);
   const ap0 = U(b, 1).stat('ap');
   castNow(b, U(b, 1));
-  near(U(b, 1).stat('ap') - ap0, 18, 0.01, 'Arcane Surge +18 AP after 1 cast');
+  near(U(b, 1).stat('ap') - ap0, 30, 0.01, 'Arcane Surge +30 AP after 1 cast');
   castNow(b, U(b, 1));
-  near(U(b, 1).stat('ap') - ap0, 36, 0.01, 'Arcane Surge +36 AP after 2 casts');
+  near(U(b, 1).stat('ap') - ap0, 60, 0.01, 'Arcane Surge +60 AP after 2 casts');
 
   // Hawk Sight
   b = solo('garrick', ['longbow']);
@@ -206,7 +206,7 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   // Storm Spark
   b = battle([{ hero: 'garrick', col: 3, row: 4, augments: ['stormSpark'] }, { hero: 'oakheart', team: 1, col: 3, row: 3 }, { hero: 'oakheart', team: 1, col: 4, row: 3 }]);
   for (let i = 0; i < 8; i++) b.basicHit(U(b, 1), U(b, 2));
-  ok(dmgEv(b, (e) => e.tag === 'spark' && e.u === 2).length === 2, 'Storm Spark every 4th attack');
+  ok(dmgEv(b, (e) => e.tag === 'spark' && e.u === 2).length === 2, 'Storm Spark every 3rd attack');
   ok(dmgEv(b, (e) => e.tag === 'spark' && e.u === 3).length === 2, 'Storm Spark arcs to another enemy');
 
   // Crimson Pact
@@ -222,20 +222,20 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   b = battle([{ hero: 'garrick', col: 3, row: 4, augments: ['echoBlade'] }, { hero: 'oakheart', team: 1, col: 3, row: 3, star: 3 }]);
   for (let i = 0; i < 200; i++) { b.basicHit(U(b, 1), U(b, 2)); U(b, 2).hp = U(b, 2).maxHp; }
   const echo = dmgEv(b, (e) => e.tag === 'echo').length;
-  ok(echo > 60 && echo < 100, `Echoing Blade ~40% (${echo}/200)`);
+  ok(echo > 90 && echo < 130, `Echoing Blade ~55% (${echo}/200)`);
 
   // Mana Overflow
   b = battle([{ hero: 'korrin', col: 3, row: 4, augments: ['overflow'] }, { hero: 'garrick', team: 1, col: 3, row: 3 }]);
   castNow(b, U(b, 1));
-  near(U(b, 1).mana, U(b, 1).stat('mana') * 0.55, 0.5, 'Mana Overflow refunds 55%');
+  near(U(b, 1).mana, U(b, 1).stat('mana') * 0.65, 0.5, 'Mana Overflow refunds 65%');
 
   // Titan's Resolve
   b = solo('vex', ['titan']);
   u = U(b, 1);
   const a0 = u.stat('armor');
   for (let i = 0; i < 30; i++) b.damage(null, u, 1, 'true');
-  near(u.stat('armor') - a0, 30, 0.01, "Titan's Resolve +2 armor x 15 max");
-  near(u.stat('amp') / U(solo('vex'), 1).stat('amp'), 1.3, 0.001, "Titan's Resolve +30% dmg at max");
+  near(u.stat('armor') - a0, 24, 0.01, "Titan's Resolve +2 armor x 12 max");
+  near(u.stat('amp') / U(solo('vex'), 1).stat('amp'), 1.24, 0.001, "Titan's Resolve +24% dmg at max");
 
   // Burning Soul
   near(U(solo('vex', ['headstart']), 1).special, 30, 0.01, 'Burning Soul special starts at 30');
@@ -246,8 +246,8 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   u.hp = 100;
   const as0 = u.stat('as');
   b.damage(u, U(b, 2), 99999, 'true');
-  near(u.stat('as') / as0, 1.5, 0.001, 'Bloodlust +50% AS on kill');
-  near(u.hp, 100 + u.maxHp * 0.2, 1, 'Bloodlust heals 20% on kill');
+  near(u.stat('as') / as0, 1.6, 0.001, 'Bloodlust +60% AS on kill');
+  near(u.hp, 100 + u.maxHp * 0.25, 1, 'Bloodlust heals 25% on kill');
 
   // Quaking Fists
   b = battle([{ hero: 'mirelle', col: 3, row: 4, augments: ['quakeFists'], star: 2 }, { hero: 'oakheart', team: 1, col: 3, row: 3 }]);
@@ -258,7 +258,7 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   // Aegis Field
   b = battle([{ hero: 'vex', col: 3, row: 5, augments: ['aegis'], star: 2 }, { hero: 'korrin', col: 3, row: 7 }, { hero: 'sol', col: 0, row: 7 }, FAR]);
   run(b, 3);
-  near(U(b, 2).shields.find((s) => s.key?.startsWith('a_aegis'))?.amt ?? 0, 480, 1, 'Aegis 240 x star to allies in 2 hexes');
+  near(U(b, 2).shields.find((s) => s.key?.startsWith('a_aegis'))?.amt ?? 0, 420, 1, 'Aegis 210 x star to allies in 2 hexes');
   ok(!U(b, 3).shields.some((s) => s.key?.startsWith('a_aegis')), 'Aegis not beyond 2 hexes');
 }
 
@@ -316,7 +316,7 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   b.damage(null, u, 99999, 'true');
   ok(u.alive, 'Undying unkillable during 3s');
   run(b, 31);
-  near(u.hp, 1 + u.maxHp * 0.3, 2, 'Undying heals 30% after');
+  near(u.hp, 1 + u.maxHp * 0.2, 2, 'Undying heals 20% after');
   b.damage(null, u, 99999, 'true');
   ok(!u.alive, 'Undying only once');
 
