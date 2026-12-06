@@ -9,9 +9,13 @@ import { Rng, hashString } from '../sim/rng';
 import { Battle, type UnitSpec } from '../sim/battle';
 import { COLS, BENCH, mirror } from '../sim/hex';
 import { classCounts } from '../sim/traits';
-import { botAugmentTarget, botPlan } from './bots';
+import { arrange, botAugmentTarget, botPlan } from './bots';
+import { ASCENSION, DRAFT_PICKS, botDraft, makeDraftOffer, teamSize, type DraftOffer, type DraftUnit } from './draft';
+import { CLASS_IDS, type ClassId } from '../data/classes';
 
 export type Mode = '5v5' | '10v10';
+/** classic = shop, gold and fusion; draft = 5 pre-game picks, no shop (experimental) */
+export type Variant = 'classic' | 'draft';
 export const PLAYER_ROWS = 4; // rows 4..7 are yours
 export const BOARD_CELLS = COLS * PLAYER_ROWS;
 
@@ -78,7 +82,11 @@ export class Game {
   round = 0;
   players: Player[] = [];
   pool: Record<HeroId, number>;
-  phase: 'plan' | 'battle' | 'result' | 'augment' | 'over' = 'plan';
+  phase: 'draft' | 'plan' | 'battle' | 'result' | 'augment' | 'over' = 'plan';
+  /** draft mode: the human's picks so far and the cards on the table */
+  drafted: DraftUnit[] = [];
+  draftOffer: DraftOffer | null = null;
+  private draftRng: Rng | null = null;
   offer: AugOffer | null = null;
   /** the battle the human watches this round */
   battle: Battle | null = null;
@@ -88,7 +96,7 @@ export class Game {
   listeners = new Set<() => void>();
   log: string[] = [];
 
-  constructor(public mode: Mode, public seed = (Math.random() * 1e9) | 0, public playerName = 'You') {
+  constructor(public mode: Mode, public seed = (Math.random() * 1e9) | 0, public playerName = 'You', public variant: Variant = 'classic') {
     this.rng = new Rng(seed);
     this.pool = Object.fromEntries(HERO_IDS.map((h) => [h, POOL_SIZE[HEROES[h].cost]])) as Record<HeroId, number>;
     const names = this.rng.shuffle([...BOT_NAMES]);
@@ -99,14 +107,19 @@ export class Game {
         alive: true, place: 0, lastOpp: -1, lastResult: null, lastDamage: 0,
       });
     }
-    this.startRound();
+    if (this.isDraft) this.startDraft();
+    else this.startRound();
+  }
+
+  get isDraft() {
+    return this.variant === 'draft';
   }
 
   get me() {
     return this.players[0];
   }
   get maxLevel() {
-    return MODES[this.mode].maxLevel;
+    return this.isDraft ? teamSize(this.mode) : MODES[this.mode].maxLevel;
   }
   changed() {
     for (const l of this.listeners) l();
@@ -281,11 +294,57 @@ export class Game {
     return true;
   }
 
+  // ------------------------------------------------------------ draft
+  private startDraft() {
+    this.phase = 'draft';
+    // bots draft first, on the main stream; the human's offers come from their own stream
+    for (const p of this.players) {
+      p.level = this.maxLevel;
+      if (!p.isBot) continue;
+      p.favs = this.rng.shuffle([...CLASS_IDS]).slice(0, 2);
+      this.seatTeam(p, botDraft(this.mode, p.favs as ClassId[], this.rng));
+    }
+    this.me.level = this.maxLevel;
+    this.draftRng = new Rng(hashString(`${this.seed}:draft`));
+    this.draftOffer = makeDraftOffer(this.mode, 0, this.drafted, this.draftRng);
+  }
+
+  /** take card `i` of the current offer; after the last pick the team takes the field and round 1 begins */
+  draftPick(i: number) {
+    const o = this.draftOffer;
+    if (this.phase !== 'draft' || !o || !o.cards[i]) return;
+    this.drafted.push(...o.cards[i].units.map((u) => ({ ...u })));
+    if (o.pick + 1 < DRAFT_PICKS) this.draftOffer = makeDraftOffer(this.mode, o.pick + 1, this.drafted, this.draftRng!);
+    else {
+      this.draftOffer = null;
+      this.seatTeam(this.me, this.drafted);
+      this.startRound();
+    }
+    this.changed();
+  }
+
+  get draftDone() {
+    return this.isDraft && this.phase !== 'draft';
+  }
+
+  private seatTeam(p: Player, team: DraftUnit[]) {
+    p.board.fill(null);
+    p.bench.fill(null);
+    team.forEach((d, i) => { p.board[i] = { uid: this.uidSeq++, hero: d.hero, star: d.star, augments: [] }; });
+    arrange(this, p); // melee to the front, ranged behind
+  }
+
   // ------------------------------------------------------------ rounds
   startRound() {
     this.round++;
     this.phase = 'plan';
     this.battle = null;
+    if (this.isDraft) {
+      // no economy: teams are fixed, bots just re-form their line
+      for (const p of this.players) if (p.isBot && p.alive) arrange(this, p);
+      this.changed();
+      return;
+    }
     for (const p of this.players) {
       if (!p.alive) continue;
       if (this.round === 1) p.gold = 4;
@@ -482,12 +541,24 @@ export class Game {
     return { tier: fixed?.tier ?? AUGS[cards[2].id].tier, cards, label: fixed?.label ?? 'Choose an Augment' };
   }
 
+  /** draft mode: every odd round's offer carries an Ascension card (+1 star) while someone can still rise */
+  ascensionRound(p: Player) {
+    return this.isDraft && this.round % 2 === 1 && this.units(p).some((u) => u.star < 3);
+  }
+
   beginAugment() {
     this.offer = this.makeOffer();
+    if (this.ascensionRound(this.me)) this.offer.cards[0] = { id: ASCENSION, rerolled: false };
     this.phase = 'augment';
     // bots pick now
     for (const p of this.players) {
       if (!p.isBot || !p.alive) continue;
+      if (this.ascensionRound(p) && this.rng.chance(0.55)) {
+        const favs = p.favs ?? [];
+        const up = this.units(p).filter((u) => u.star < 3)
+          .sort((a, b) => HEROES[b.hero].cost * (1 + HEROES[b.hero].classes.filter((c) => favs.includes(c)).length * 0.3) - HEROES[a.hero].cost * (1 + HEROES[a.hero].classes.filter((c) => favs.includes(c)).length * 0.3))[0];
+        if (up) { up.star++; continue; }
+      }
       const o = this.makeOffer();
       const pick = o.cards[2].id;
       const tgt = botAugmentTarget(this, p);
@@ -508,7 +579,13 @@ export class Game {
 
   applyAugment(cardIdx: number, unit: UnitInst) {
     if (!this.offer) return;
-    unit.augments.push(this.offer.cards[cardIdx].id);
+    const id = this.offer.cards[cardIdx].id;
+    if (id === ASCENSION) {
+      if (unit.star < 3) {
+        unit.star++;
+        this.fusions.push({ uid: unit.uid, star: unit.star, hero: unit.hero, t: performance.now?.() ?? 0 });
+      }
+    } else unit.augments.push(id);
     this.offer = null;
     this.startRound();
   }

@@ -8,9 +8,10 @@ import { heroCanvas } from './art';
 import type { Sheets } from './sheets';
 import { settings, saveSettings, buzz } from './settings';
 import { sfx } from '../audio/sfx';
-import type { Mode } from '../game/game';
+import type { Mode, Variant } from '../game/game';
 import { CLASSES, CLASS_IDS } from '../data/classes';
 import { TIER_INFO } from '../data/augments';
+import { installDraftStyle } from './draft';
 
 export function loadingScreen(parent: HTMLElement) {
   const bar = h('i');
@@ -27,20 +28,35 @@ export function loadingScreen(parent: HTMLElement) {
 
 export interface MenuHost {
   sheets: Sheets;
-  play(mode: Mode): void;
+  play(mode: Mode, variant: Variant): void;
   applySettings(): void;
 }
 
 let lastMode: Mode = '5v5';
+let lastVariant: Variant = 'classic';
 
 export function mainMenu(parent: HTMLElement, host: MenuHost) {
+  installDraftStyle();
   let mode: Mode = lastMode;
+  let variant: Variant = lastVariant;
+  const blurb = (m: Mode) => variant === 'draft' ? (m === '5v5' ? '5 picks · one hero each' : '5 picks · two heroes each') : '';
+  const syncBlurbs = () => el.querySelectorAll<HTMLElement>('.mode').forEach((x) => {
+    const d = x.querySelector('.mode-d') as HTMLElement;
+    d.textContent = blurb(x.dataset.mode as Mode);
+    d.style.display = d.textContent ? '' : 'none';
+  });
+  const variantBtn = (v: Variant, label: string, tag?: string) =>
+    h('button', { class: 'seg-b mvar' + (v === variant ? ' on' : ''), 'data-v': v, onclick: () => {
+      variant = v; lastVariant = v; sfx.unlock(); sfx.play('click', 1, v === 'draft' ? 1.2 : 1);
+      el.querySelectorAll<HTMLElement>('.mvar').forEach((x) => x.classList.toggle('on', x.dataset.v === v));
+      syncBlurbs();
+    } }, h('span', null, label), tag ? h('span', { class: 'mvar-tag mini' }, tag) : null);
   const modeCard = (m: Mode, name: string, sub: string, text: string, ic: string) =>
     h('button', { class: 'mode' + (m === mode ? ' sel' : ''), 'data-mode': m, onclick: () => { mode = m; lastMode = m; sfx.unlock(); sfx.play('click'); el.querySelectorAll('.mode').forEach((x) => x.classList.toggle('sel', (x as HTMLElement).dataset.mode === m)); } },
       h('span', { class: 'mode-ic' }, icon(ic, { scale: 2 })),
       h('span', { class: 'mode-t' },
         h('span', { class: 'mode-top' }, h('b', { class: 'mode-name' }, name), h('span', { class: 'mode-sub mono' }, sub)),
-        text ? h('span', { class: 'mode-d' }, text) : null),
+        h('span', { class: 'mode-d', style: text ? '' : 'display:none' }, text)),
       h('span', { class: 'mode-check' }));
   const el = h('div', { class: 'menu' },
     h('div', { class: 'menu-top' },
@@ -48,9 +64,10 @@ export function mainMenu(parent: HTMLElement, host: MenuHost) {
       h('div', { class: 'tagline mini' }, 'DRAFT · FUSE · ASCEND')),
     h('div', { class: 'menu-bottom' },
       h('div', { class: 'modes' },
-        modeCard('5v5', 'Skirmish', '5 v 5', '', 'swords'),
-        modeCard('10v10', 'Warfront', '10 v 10', '', 'crown')),
-      h('button', { class: 'btn gold big play', onclick: () => { sfx.unlock(); sfx.play('fight', 0.6); host.play(mode); } }, icon('play', { color: '#3a1e08' }), h('b', { class: 't2b' }, 'Play')),
+        modeCard('5v5', 'Skirmish', '5 v 5', blurb('5v5'), 'swords'),
+        modeCard('10v10', 'Warfront', '10 v 10', blurb('10v10'), 'crown')),
+      h('div', { class: 'seg mvars' }, variantBtn('classic', 'Classic'), variantBtn('draft', 'Draft', 'EXPERIMENTAL')),
+      h('button', { class: 'btn gold big play', onclick: () => { sfx.unlock(); sfx.play('fight', 0.6); host.play(mode, variant); } }, icon('play', { color: '#3a1e08' }), h('b', { class: 't2b' }, 'Play')),
       h('div', { class: 'menu-row' },
         h('button', { class: 'btn mbtn', onclick: () => { sfx.unlock(); sfx.play('click'); howToPlay(host.sheets); } }, icon('book'), h('span', null, 'How to play')),
         h('button', { class: 'btn mbtn', onclick: () => { sfx.unlock(); sfx.play('click'); settingsPanel(host.sheets, host.applySettings); } }, icon('gear'), h('span', null, 'Settings')),
@@ -110,6 +127,11 @@ export function howToPlay(sheets: Sheets) {
       h('p', null, 'After every round, pick one of three augments and give it to a hero. Each card can be rerolled once.'),
       h('div', { class: 'tier-strip' }, (Object.keys(TIER_INFO) as (keyof typeof TIER_INFO)[]).map((t) => h('span', { class: 'tier-chip', style: `--ac:${TIER_INFO[t].color}` }, TIER_INFO[t].name))),
       h('p', null, h('b', { class: 'leg' }, 'Legendary'), ' augments unleash a cinematic ultimate mid-battle. The gems on the round track mark special offerings: gold (4), legendary (8, 16), prismatic (12).'),
+    ] },
+    { t: 'Draft', ic: 'scroll', body: [
+      h('p', null, h('b', { class: 'leg' }, 'Draft'), ' (experimental) swaps the shop for five picks before the match. Each pick deals three cards: tap one, tap again to draft it.'),
+      h('p', null, 'Warfront cards are ', h('b', { class: 'hot' }, 'pacts'), ' of two heroes that share a class. Your whole warband fights every round: no gold, no rerolls.'),
+      h('p', null, 'Heroes grow through ', h('b', { class: 'hot' }, 'Ascension'), ': every other augment offer holds a card that lifts one hero a star.'),
     ] },
     { t: 'Battle', ic: 'fight', body: [
       h('p', null, 'When the timer ends — or you press ', h('b', { class: 'hot' }, 'Fight'), ' — your heroes battle another player’s army automatically.'),

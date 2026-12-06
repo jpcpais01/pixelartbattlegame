@@ -26,6 +26,8 @@ export interface RoundResult {
   hpAfter: number;
   income: { base: number; interest: number; streak: number; win: number };
   streak: number;
+  /** draft mode has no gold */
+  noGold?: boolean;
 }
 
 export function resultBanner(parent: HTMLElement, r: RoundResult, onDone: () => void, fast: boolean, words?: Callouts) {
@@ -39,7 +41,7 @@ export function resultBanner(parent: HTMLElement, r: RoundResult, onDone: () => 
     h('div', { class: 'res-glow' }),
     h('div', { class: 'res-facts' },
       h('span', { class: 'rf hp' + (hurt ? ' hurt' : '') }, icon('heart'), h('b', null, String(Math.max(0, r.hpAfter))), hurt ? h('span', { class: 'rf-d' }, `-${r.hpBefore - Math.max(0, r.hpAfter)}`) : null),
-      h('span', { class: 'rf gold' }, icon('coin'), h('b', null, `+${total}`)),
+      r.noGold ? null : h('span', { class: 'rf gold' }, icon('coin'), h('b', null, `+${total}`)),
       r.streak >= 2 || r.streak <= -2 ? h('span', { class: 'rf streak ' + (r.streak > 0 ? 'win' : 'loss') }, icon(r.streak > 0 ? 'flame' : 'frost'), h('b', null, String(Math.abs(r.streak)))) : null));
   parent.appendChild(el);
   const y = Math.round(innerHeight * 0.4);
@@ -100,7 +102,7 @@ export class AugmentUI {
     const c = this.offer.cards[i];
     const a = AUGS[c.id];
     const t = TIER_INFO[a.tier];
-    const el = h('div', { class: `acard t-${a.tier}` + (deal ? ' deal' : ''), style: `--ac:${t.color};--ac2:${t.color2};animation-delay:${deal ? 120 + i * 110 : 0}ms`, onclick: () => this.pick(i) },
+    const el = h('div', { class: `acard t-${a.tier}` + (deal ? ' deal' : '') + (c.id === 'ascension' ? ' asc' : ''), style: `--ac:${t.color};--ac2:${t.color2};animation-delay:${deal ? 120 + i * 110 : 0}ms`, onclick: () => this.pick(i) },
       h('div', { class: 'acard-foil' }),
       a.tier === 'legendary' ? h('div', { class: 'embers' }, Array.from({ length: 9 }, (_, k) => h('i', { style: `left:${8 + k * 11}%;animation-delay:${(k * 0.37) % 2}s;animation-duration:${1.8 + (k % 3) * 0.5}s` }))) : null,
       h('div', { class: 'acard-gem' }, icon(a.icon, { color: t.color, scale: 2 })),
@@ -163,7 +165,8 @@ export class AugmentUI {
     this.el.className = 'aug target t-' + a.tier;
     const board = g.me.board.filter((u): u is UnitInst => !!u);
     const bench = g.me.bench.filter((u): u is UnitInst => !!u);
-    const list = [...board, ...bench];
+    // Ascension (draft mode) can only lift heroes below 3 stars
+    const list = [...board, ...bench].filter((u) => c.id !== 'ascension' || u.star < 3);
     this.el.append(
       h('div', { class: 'aug-mini', style: `--ac:${t.color};--ac2:${t.color2}` },
         h('button', { class: 'btn icon-btn', 'aria-label': 'Back', onclick: () => { sfx.play('click'); this.renderPick(false); } }, icon('back')),
@@ -209,7 +212,7 @@ export class AugmentUI {
     const v = st.unitAt(e.clientX, e.clientY, [...st.planUnits, ...st.benchUnits]);
     if (!v) return;
     const u = this.host.game.units(this.host.game.me).find((x) => x.uid === v.key);
-    if (u) this.apply(u);
+    if (u && !(this.offer.cards[this.chosen]?.id === 'ascension' && u.star >= 3)) this.apply(u);
   }
 
   private apply(u: UnitInst) {
@@ -284,7 +287,7 @@ export function gameOverScreen(parent: HTMLElement, g: Game, stats: RunStats, on
     h('div', { class: 'go-place' }, h('b', null, ordinal(place)), h('span', null, ' place')),
     h('div', { class: 'go-sub' }, titles[place - 1]),
     h('div', { class: 'go-card panel' },
-      h('div', { class: 'go-stats' }, stat('ROUNDS', g.round), stat('WINS', stats.wins), stat('BEST STREAK', stats.bestStreak), stat('FUSIONS', stats.fusions)),
+      h('div', { class: 'go-stats' }, stat('ROUNDS', g.round), stat('WINS', stats.wins), stat('BEST STREAK', stats.bestStreak), stat(g.isDraft ? 'ASCENSIONS' : 'FUSIONS', stats.fusions)),
       units.length ? h('div', { class: 'sec-h mini' }, 'FINAL WARBAND') : null,
       units.length ? h('div', { class: 'go-team' }, units.map((u) => h('div', { class: 'go-u', style: `--hc:${HEROES[u.hero].color}` }, heroCanvas(u.hero, 28, 28), h('span', { class: 'ah-stars' }, '★'.repeat(u.star))))) : null),
     h('div', { class: 'go-actions' },
