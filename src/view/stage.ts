@@ -70,6 +70,13 @@ interface UState {
   faceT?: number;
 }
 
+/** sim fx names that are elemental reactions, with the word and colour shown over the target */
+const REACT_WORDS: Record<string, [string, C3]> = {
+  shatter: ['SHATTER', [0.72, 0.95, 1]],
+  melt: ['MELT', [1, 0.72, 0.45]],
+  blight: ['BLIGHT', [0.7, 1, 0.38]],
+};
+
 interface Num {
   x: number;
   z: number;
@@ -83,6 +90,8 @@ interface Num {
   heal?: number;
   dmg?: number;
   dt?: string;
+  /** a reaction word (letters get a pixel of spacing) */
+  word?: boolean;
   amt?: number;
 }
 
@@ -557,6 +566,8 @@ export class Stage {
         if (e.kind !== 'walk') commonFx.motion(c, e.u, e.kind);
         break;
       case 'fx': {
+        const word = REACT_WORDS[e.name];
+        if (word && e.target >= 0) this.word(e.target, word[0], word[1]);
         const src = e.u >= 0 ? b.byId.get(e.u) : undefined;
         const h = src ? HERO_FX[src.hero]?.fx?.[e.name] : undefined;
         if (h) { h(c, e); break; }
@@ -630,6 +641,14 @@ export class Stage {
     this.number(uid, String(amount) + (crit ? '!' : ''), col, crit || amount >= 350);
     const n = this.nums[this.nums.length - 1];
     if (n && !crit) { n.dmg = uid; n.dt = dtype; n.amt = amount; }
+  }
+
+  /** reaction word over a unit's head: centred, a touch higher than damage numbers */
+  private word(uid: number, text: string, col: C3) {
+    const p = this.posOf(uid);
+    if (!p) return;
+    const stacked = this.nums.filter((n) => n.word && n.t < 0.4 && Math.abs(n.x - p.x) < 1.2 && Math.abs(n.z - p.z) < 0.8).length;
+    this.nums.push({ x: p.x, z: p.z, y: p.y + 2.45 + stacked * 0.5, text, col, t: 0, life: 1.05, big: true, vx: 0, word: true });
   }
 
   private number(uid: number, text: string, col: C3, big: boolean) {
@@ -1058,7 +1077,8 @@ export class Stage {
 
   private drawNumbers(over: DrawItem[]) {
     const f = this.font;
-    for (const n of this.nums) {
+    // reaction words draw last so damage numbers never cover them
+    for (const n of [...this.nums.filter((m) => !m.word), ...this.nums.filter((m) => m.word)]) {
       const k = n.t / n.life;
       const rise = E.out(Math.min(1, k * 1.6)) * 0.9;
       const ix = this.cam.sx(n.x + n.vx * k), iy = this.cam.sy(n.z, n.y + rise);
@@ -1067,14 +1087,15 @@ export class Stage {
       // integer steps on low-density screens, free sizes where the renderer itself scales fractionally
       const raw = this.r.scale * this.zoomNow * PX * (n.big ? 1.35 : 1) * pop * 0.92;
       const s = Number.isInteger(this.r.scale) ? Math.max(1, Math.round(raw)) : Math.max(1, Math.round(raw * 2) / 2);
-      const w = f.width(n.text) * s;
+      const gap = n.word ? 1 : 0;
+      const w = (f.width(n.text) + gap * (n.text.length - 1)) * s;
       const [X, Y] = this.toScreen(ix, iy);
       const a = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1;
       let x = Math.round(X - w / 2);
       for (const ch of n.text) {
         const rc = f.rect(ch);
         if (rc) over.push({ tex: f.tex, i: { x, y: Math.round(Y), w: rc[2] * s, h: rc[3] * s, u: rc[0], v: rc[1], uw: rc[2], vh: rc[3], col: [n.col[0], n.col[1], n.col[2], a] } });
-        x += (rc ? rc[2] - 2 : 5) * s;
+        x += (rc ? rc[2] - 2 + gap : 5) * s;
       }
     }
   }

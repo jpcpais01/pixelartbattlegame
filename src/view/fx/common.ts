@@ -91,6 +91,46 @@ const arrowProj: ProjDraw = {
 // ------------------------------------------------------------------ named (trait + augment) fx
 
 const named: Record<string, (c: FxCtx, e: FxEv) => void> = {
+  // ---- elemental reactions between two heroes (sim: Battle.elemental / shatter in damage)
+  shatter(c, e) {
+    const t = chest(c, e.target), p = c.pos(e.target);
+    if (!t || !p) return;
+    c.vfx.shape({ kind: Kind.Glow, x: t.x, z: t.z + 0.04, y: t.y, w: E.lerp(16, 48, E.out), col: WHITE, col2: ICE2, alpha: E.fadeOut(0.15), life: 0.28, inten: 2.2 });
+    c.vfx.shape({ kind: Kind.Sparkle, x: t.x, z: t.z + 0.05, y: t.y, w: E.lerp(10, 40, E.outBack), rot: 0.4, col: WHITE, col2: ICE, alpha: E.fadeOut(0.3), life: 0.32, inten: 1.8 });
+    c.vfx.burst({ x: p.x, z: p.z, y: t.y, n: 26, speed: [1.6, 4.2], up: [0.5, 3.2], life: [0.35, 0.75], size: [2, 4], colors: [WHITE, ICE, ICE2], kind: 'shard', gravity: 9, drag: 1.5 });
+    sparkBurst(c, t, [WHITE, ICE], 10, 3.5, { kind: 'star', gravity: 0, life: [0.2, 0.4] });
+    ring(c, p.x, p.z, ICE, ICE2, 70, 0.35, { thick: 0.14 });
+    c.vfx.light({ x: p.x, z: p.z, y: 1, col: ICE, r: 2.4, i: 2, life: 0.2 });
+    c.dir.shake(1.6, 0.1);
+    c.sound('ice', 0.7, 1.35);
+    c.sound('crit', 0.4, 1.5);
+  },
+  melt(c, e) {
+    const t = chest(c, e.target), p = c.pos(e.target);
+    if (!t || !p) return;
+    const STEAM: C3 = [0.9, 0.93, 0.97];
+    c.vfx.shape({ kind: Kind.Glow, x: t.x, z: t.z + 0.04, y: t.y, w: E.lerp(14, 44, E.out), col: mixc(FIRE, WHITE, 0.4), col2: ICE2, alpha: E.fadeOut(0.2), life: 0.35, inten: 1.8 });
+    // steam: a soft column of white puffs boiling off the body
+    c.vfx.burst({ x: p.x, z: p.z, y: 0.5, n: 16, speed: [0.3, 1.1], up: [1.2, 2.6], life: [0.6, 1.1], size: [4, 8], colors: [STEAM, [0.75, 0.8, 0.88]], kind: 'smoke', drag: 2.5, additive: false, radius: 0.3, gravity: -0.5 });
+    sparkBurst(c, t, [WHITE, FIRE, ICE], 12, 3, { kind: 'ember', up: [0.5, 3] });
+    ring(c, p.x, p.z, FIRE, ICE2, 56, 0.32, { thick: 0.12 });
+    c.vfx.light({ x: p.x, z: p.z, y: 1, col: mixc(FIRE, ICE, 0.5), r: 2.2, i: 1.6, life: 0.25 });
+    c.sound('fire', 0.55, 1.3);
+    c.sound('ice', 0.35, 0.8);
+  },
+  blight(c, e) {
+    const p = c.pos(e.target), t = chest(c, e.target);
+    if (!p || !t) return;
+    const TOX: C3 = hexc('#b6ff5a'), TOX2: C3 = hexc('#3e8a1e');
+    c.vfx.shape({ kind: Kind.Glow, x: t.x, z: t.z + 0.04, y: t.y * 0.7, w: E.lerp(16, 50, E.out), col: mixc(TOX, FIRE, 0.35), col2: TOX2, alpha: E.fadeOut(0.2), life: 0.35, inten: 1.1 });
+    ring(c, p.x, p.z, TOX, TOX2, 110, 0.45, { thick: 0.12 });
+    ring(c, p.x, p.z, FIRE, FIRE2, 80, 0.35, { thick: 0.1, delay: 0.05 });
+    c.vfx.burst({ x: p.x, z: p.z, y: 0.6, n: 22, speed: [1.2, 3.4], up: [0.5, 2.5], life: [0.4, 0.8], size: [2, 4], colors: [TOX, mixc(TOX, FIRE, 0.5), TOX2], kind: 'square', gravity: 4, drag: 2 });
+    c.vfx.burst({ x: p.x, z: p.z, y: 0.2, n: 10, speed: [0.5, 1.4], up: [0.3, 1], life: [0.5, 0.9], size: [4, 7], colors: [[0.55, 0.7, 0.35], [0.3, 0.42, 0.2]], kind: 'smoke', drag: 3, additive: false, radius: 0.3 });
+    c.vfx.light({ x: p.x, z: p.z, y: 0.8, col: TOX, r: 2.6, i: 1.3, life: 0.3 });
+    c.dir.shake(2, 0.14);
+    c.sound('boom', 0.5, 1.4);
+  },
   rally(c, e) {
     const p = c.pos(e.u);
     if (!p) return;
