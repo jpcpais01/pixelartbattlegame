@@ -2,7 +2,7 @@
 import type { Battle, Unit, Team } from './battle';
 import { HEROES } from '../data/heroes';
 import { CLASS_IDS, tierFor, type ClassId } from '../data/classes';
-import { hexDist } from './hex';
+import { reachOf } from './hex';
 import { KITS } from './kits';
 
 export function classCounts(heroes: { hero: string }[]): Record<ClassId, number> {
@@ -112,7 +112,7 @@ export function applyTraits(b: Battle) {
       if (hu >= 2) u.onAttackHit.push((b, self, t) => { if (t.alive) b.status(t, 'mark', 3, 0.2, self.uid); });
       if (hu >= 3)
         u.onAttackHit.push((b, self, t) => {
-          const near = b.enemies(self).filter((e) => e !== t && hexDist(e.col, e.row, t.col, t.row) <= 2).slice(0, 2);
+          const near = b.enemies(self).filter((e) => e !== t && b.wd(e, t) <= reachOf(2)).slice(0, 2);
           for (const e of near) b.projectile(self, e, 'split', 12, (b, tt) => { if (tt) b.damage(self, tt, self.stat('ad') * 0.5, 'phys', { tag: 'split' }); }, { y: 1 });
         });
     }
@@ -126,7 +126,7 @@ export function applyTraits(b: Battle) {
         u.onTick.push((b, self) => {
           if (b.tick < self.mem.orShield) return;
           self.mem.orShield = b.tick + 120;
-          for (const a of b.alliesNear(self, self.col, self.row, 1)) if (a !== self) b.shieldUnit(a, 150, 4, self, 'or5');
+          for (const a of b.alliesNear(self, self, 1)) if (a !== self) b.shieldUnit(a, 150, 4, self, 'or5');
           b.fx('oracleWard', { u: self });
         });
       }

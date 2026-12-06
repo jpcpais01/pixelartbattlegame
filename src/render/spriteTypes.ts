@@ -5,6 +5,8 @@ export interface SpriteMeta {
   id: string;
   pitch: number;
   ppu: number;
+  /** run-cycle loops per world unit travelled (hand-drawn heroes) */
+  runCycle?: number;
   size: [number, number];
   anims: Record<string, { frames: number; loop: boolean; dirs: FrameRect[][]; pts: Record<string, [number, number]>[][] }>;
   portrait: FrameRect;

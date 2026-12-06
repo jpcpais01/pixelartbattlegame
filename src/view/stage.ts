@@ -4,7 +4,7 @@
  */
 import { Renderer, Kind, type DrawItem, type RGBA } from '../render/renderer';
 import { Cam, PPU, GROUND, HEIGHT } from '../render/proj';
-import { sheet, dirFor, frameOf, hasSheet } from '../render/sprites';
+import { sheet, dirFor, dirCount, frameOf, hasSheet } from '../render/sprites';
 import type { FrameRect } from '../render/spriteTypes';
 import { makePixFont, type PixFont } from '../render/pixfont';
 import { texFromImage, loadImage, type Tex } from '../render/gl';
@@ -58,6 +58,11 @@ interface UState {
   lastFlip: boolean;
   lastScale?: number;
   idlePh: number;
+  runPh?: number;
+  runAt?: number;
+  lastDir?: number;
+  face?: number;
+  faceT?: number;
 }
 
 interface Num {
@@ -85,6 +90,10 @@ interface Track {
 
 /** slowest the battle runs under a cinematic (slow motion instead of a hard pause) */
 const CINE_MIN_SPEED = 0.1;
+/** run-cycle loops per world unit travelled (one loop = two strides) */
+const RUN_CYCLE_PER_UNIT = 0.81;
+/** how fast a unit visibly turns (rad/s): turns sweep through the in-between facings */
+const TURN_RATE = 11;
 const TEAM_COL: [C3, C3] = [[0.35, 0.85, 1], [1, 0.38, 0.4]];
 /** contact shadow width (art px) per hero footprint */
 const SHADOW_W: Record<string, number> = { garrick: 22, valka: 22, vex: 20, mirelle: 20, korrin: 26, lirael: 22, seren: 26, oakheart: 34, sol: 24, astra: 22 };
@@ -250,7 +259,9 @@ export class Stage {
 
   private unitVisual(u: Unit) {
     const T = this.simT();
-    let x = u.x, z = u.z, y = 0;
+    // free movement: interpolate between the last two sim ticks
+    const al = Math.max(0, Math.min(1, this.acc / DT));
+    let x = u.px + (u.x - u.px) * al, z = u.pz + (u.z - u.pz) * al, y = 0;
     const m = u.motion;
     if (m && T < m.end) {
       const k = Math.max(0, Math.min(1, (T - m.start) / Math.max(1, m.end - m.start)));
@@ -675,9 +686,11 @@ export class Stage {
         const a = u.action;
         anim = a.slot === 'attack' ? 'attack' : a.slot === 'cast' ? 'cast' : 'special';
         animT = Math.max(0, Math.min(0.999, (T - a.start) / Math.max(1, a.end - a.start)));
-      } else if (u.motion && T < u.motion.end && u.motion.kind === 'walk') {
+      } else if ((u.motion && T < u.motion.end && u.motion.kind === 'walk') || (!u.motion && b.tick - u.lastMoved <= 2 && u.vx * u.vx + u.vz * u.vz > 0.2)) {
         anim = 'run';
-        animT = (this.time * 1.6 + st.idlePh) % 1;
+        // stride phase follows distance travelled so feet don't skate
+        st.runPh = (st.runPh ?? st.idlePh) + Math.sqrt(u.vx * u.vx + u.vz * u.vz) * Math.max(0, T - (st.runAt ?? T)) * DT * (sheet(u.hero)?.meta.runCycle ?? RUN_CYCLE_PER_UNIT) / (u.mem.giant ? 1.4 : 1);
+        animT = ((st.runPh % 1) + 1) % 1;
       } else if (u.has('knockup') || (this.time - st.hitT < 0.22 && !u.has('stun'))) {
         anim = 'hit';
         animT = u.has('knockup') ? 0.5 : Math.min(0.999, (this.time - st.hitT) / 0.22);
@@ -685,6 +698,7 @@ export class Stage {
         anim = 'victory';
         animT = (this.time * 0.9 + st.idlePh) % 1;
       }
+      st.runAt = T;
       if (frozen && st.lastFrame) anim = '__hold';
       const flash = Math.max(0, 1 - (this.time - st.hitT) / 0.09) * 0.75;
       let tint: [number, number, number] = [1, 1, 1];
@@ -792,7 +806,19 @@ export class Stage {
     if (!hasSheet(u.hero)) return;
     const sh = sheet(u.hero);
     const st = this.state(u.key);
-    const { d, flip } = dirFor(u.fx, u.fz);
+    // ease the visible facing toward the sim's so turns sweep instead of snapping
+    const want = Math.atan2(u.fx, u.fz);
+    if (st.face === undefined || u.dead) st.face = want;
+    else {
+      const dt = Math.max(0, this.time - (st.faceT ?? this.time));
+      let dd = want - st.face;
+      dd = Math.atan2(Math.sin(dd), Math.cos(dd));
+      const step = TURN_RATE * dt * (u.anim === 'attack' || u.anim === 'cast' || u.anim === 'special' ? 2 : 1);
+      st.face += Math.abs(dd) <= step ? dd : Math.sign(dd) * step;
+    }
+    st.faceT = this.time;
+    const { d, flip } = dirFor(Math.sin(st.face), Math.cos(st.face), dirCount(sh.meta), st.lastDir ?? -1);
+    st.lastDir = d;
     let fr: FrameRect;
     let pts: Record<string, [number, number]> | null = null;
     if (u.anim === '__hold' && st.lastFrame) {

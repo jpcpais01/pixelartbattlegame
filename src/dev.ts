@@ -50,7 +50,10 @@ export async function runLab(canvas: HTMLCanvasElement) {
     const specs: UnitSpec[] = [];
     let uid = 1;
     // front-to-back placement: melee front rows
-    const cellsA = [[3, 4], [2, 4], [4, 4], [1, 5], [5, 5], [3, 6], [2, 6], [4, 6], [0, 7], [6, 7]];
+    // &spread: game-like spacing (front line one row back, wider)
+    const cellsA = q.has('spread')
+      ? [[3, 5], [1, 5], [5, 5], [2, 7], [4, 7], [0, 6], [6, 6], [3, 6], [1, 7], [5, 7]]
+      : [[3, 4], [2, 4], [4, 4], [1, 5], [5, 5], [3, 6], [2, 6], [4, 6], [0, 7], [6, 7]];
     A.forEach((u, i) => {
       const [col, row] = cellsA[i % cellsA.length];
       const mine = augs.filter((a) => { const [, at] = a.split('@'); return Number(at ?? 0) === i; }).map((a) => a.split('@')[0]);

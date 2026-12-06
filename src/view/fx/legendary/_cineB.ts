@@ -11,7 +11,7 @@
  */
 import { Kind, type DrawItem } from '../../../render/renderer';
 import { PPU, GROUND, HEIGHT, type Cam } from '../../../render/proj';
-import { sheet, dirFor, frameOf, hasSheet } from '../../../render/sprites';
+import { sheet, dirFor, dirCount, frameOf, hasSheet } from '../../../render/sprites';
 import type { FrameRect } from '../../../render/spriteTypes';
 import type { Tex } from '../../../render/gl';
 import type { C3, FxOut } from '../../vfx';
@@ -184,7 +184,7 @@ export function unitFrame(c: FxCtx, uid: number): { tex: Tex; rect: FrameRect; f
   const p = c.pos(uid);
   if (!p) return null;
   const sh = sheet(u.hero);
-  const { d, flip } = dirFor(u.fx, u.fz);
+  const { d, flip } = dirFor(u.fx, u.fz, dirCount(sh.meta));
   const T = c.battle.tick;
   let anim = 'idle', animT = (c.time * 1.1) % 1;
   if (u.action) {

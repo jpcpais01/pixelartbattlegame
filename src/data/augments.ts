@@ -5,7 +5,8 @@
  * a unique ultimate with a live in-battle cinematic.
  */
 import type { Battle, Unit } from '../sim/battle';
-import { hexDist, hexX, hexZ, ROWS, COLS } from '../sim/hex';
+import { hd, reachOf, HEX_W, type P } from '../sim/hex';
+import { pullToward, pushAlong } from '../sim/kits/util';
 
 export type AugTier = 'bronze' | 'silver' | 'gold' | 'prismatic' | 'legendary';
 
@@ -76,7 +77,7 @@ const list: AugDef[] = [
   { id: 'giantSlayer', name: 'Giant Slayer', tier: 'silver', icon: 'axe', desc: 'Deals 25% more damage to enemies with more max Health than this hero.', apply: (b, u) => u.onDealt.push((b, s, t, amt) => { if (t.alive && t.maxHp > s.maxHp) b.damage(s, t, amt * 0.25, 'true', { tag: 'x:slay', noVamp: true }); }) },
   {
     id: 'warcry', name: 'Rallying Cry', tier: 'silver', icon: 'banner', desc: 'At combat start, this hero and adjacent allies gain +15% Attack Speed and +15 Ability Power.',
-    apply: (b, u, k) => { for (const a of b.alliesNear(u, u.col, u.row, 1)) { b.buff(a, { stat: 'as', mul: 1.15, dur: -1, key: 'a_cry' + u.uid + k }); b.buff(a, { stat: 'ap', add: 15, dur: -1, key: 'a_cry2' + u.uid + k }); } },
+    apply: (b, u, k) => { for (const a of b.alliesNear(u, u, 1)) { b.buff(a, { stat: 'as', mul: 1.15, dur: -1, key: 'a_cry' + u.uid + k }); b.buff(a, { stat: 'ap', add: 15, dur: -1, key: 'a_cry2' + u.uid + k }); } },
   },
 
   // ------------------------------------------------------------ GOLD
@@ -105,7 +106,7 @@ const list: AugDef[] = [
         if (n % 4 || !t.alive) return;
         b.fx('lightningStrike', { u: s, target: t });
         b.damage(s, t, s.stat('ad') * 1.5, 'magic', { tag: 'spark' });
-        const m = b.enemies(s).filter((e) => e !== t).sort((a, c) => hexDist(a.col, a.row, t.col, t.row) - hexDist(c.col, c.row, t.col, t.row) || a.uid - c.uid)[0];
+        const m = b.enemies(s).filter((e) => e !== t).sort((a, c) => hd(a, t) - hd(c, t) || a.uid - c.uid)[0];
         if (m) { b.fx('arc', { u: t, target: m }); b.damage(s, m, s.stat('ad') * 0.9, 'magic', { tag: 'spark' }); }
       });
     },
@@ -151,11 +152,11 @@ const list: AugDef[] = [
   },
   {
     id: 'quakeFists', name: 'Quaking Fists', tier: 'gold', icon: 'fist', desc: 'Casting knocks up adjacent enemies for 0.6s and deals 150 magic damage (scales with star level).',
-    apply: (b, u) => u.onCast.push((b, s) => { b.fx('quake', { u: s, x: s.x, z: s.z }); for (const e of b.enemiesNear(s, s.col, s.row, 1)) { b.damage(s, e, 150 * s.star, 'magic'); b.status(e, 'knockup', 0.6, 0, s.uid); } }),
+    apply: (b, u) => u.onCast.push((b, s) => { b.fx('quake', { u: s, x: s.x, z: s.z }); for (const e of b.enemiesNear(s, s, 1)) { b.damage(s, e, 150 * s.star, 'magic'); b.status(e, 'knockup', 0.6, 0, s.uid); } }),
   },
   {
     id: 'aegis', name: 'Aegis Field', tier: 'gold', icon: 'ward', desc: 'Combat start: allies within 2 hexes gain a 300 shield (scales with star level) for 8s.',
-    apply: (b, u, k) => b.schedule(2, () => { b.fx('aegis', { u, x: u.x, z: u.z }); for (const a of b.alliesNear(u, u.col, u.row, 2)) b.shieldUnit(a, 300 * u.star, 8, u, 'a_aegis' + u.uid + k); }),
+    apply: (b, u, k) => b.schedule(2, () => { b.fx('aegis', { u, x: u.x, z: u.z }); for (const a of b.alliesNear(u, u, 2)) b.shieldUnit(a, 300 * u.star, 8, u, 'a_aegis' + u.uid + k); }),
   },
 
   // ------------------------------------------------------------ PRISMATIC
@@ -192,7 +193,7 @@ const list: AugDef[] = [
       let prev = t;
       const hit = [t];
       for (let i = 0; i < 2; i++) {
-        const n = b.enemies(s).filter((e) => !hit.includes(e)).sort((a, c) => hexDist(a.col, a.row, prev.col, prev.row) - hexDist(c.col, c.row, prev.col, prev.row) || a.uid - c.uid)[0];
+        const n = b.enemies(s).filter((e) => !hit.includes(e)).sort((a, c) => hd(a, prev) - hd(c, prev) || a.uid - c.uid)[0];
         if (!n) break;
         hit.push(n);
         const from = prev;
@@ -219,7 +220,7 @@ const list: AugDef[] = [
   },
   {
     id: 'chainReaction', name: 'Chain Reaction', tier: 'prismatic', icon: 'burst', desc: 'Enemies this hero kills explode for 35% of their max Health as magic damage to nearby enemies.',
-    apply: (b, u) => u.onKill.push((b, s, v) => { b.fx('corpseBlast', { u: s, x: v.x, z: v.z }); for (const e of b.enemiesNear(s, v.col, v.row, 1)) b.damage(s, e, v.maxHp * 0.35, 'magic', { tag: 'chain' }); }),
+    apply: (b, u) => u.onKill.push((b, s, v) => { b.fx('corpseBlast', { u: s, x: v.x, z: v.z }); for (const e of b.enemiesNear(s, v, 1)) b.damage(s, e, v.maxHp * 0.35, 'magic', { tag: 'chain' }); }),
   },
   { id: 'timeWarp', name: 'Haste Sigil', tier: 'prismatic', icon: 'clock', desc: '+50% Attack Speed and +40% move speed. Mana costs are 25% lower.', apply: (b, u) => { perm(b, u, 'as', { mul: 1.5 }); perm(b, u, 'speed', { mul: 1.4 }); perm(b, u, 'mana', { mul: 0.75 }); } },
   {
@@ -250,11 +251,11 @@ const list: AugDef[] = [
         if (done || !s.alive || !b.legendaryReady() || s.has('timestop') || !b.enemies(s).length) return;
         done = true;
         const c = b.bestCluster(s, 3);
-        const x = hexX(c.col, c.row), z = hexZ(c.col, c.row);
+        const x = c.x, z = c.z;
         b.legendary(s, 'heavensVerdict', x, z);
         b.schedule(36, () => {
-          for (const e of b.enemiesNear(s, c.col, c.row, 3)) { b.damage(s, e, 700 * L(s), 'true', { tag: 'verdict' }); b.status(e, 'stun', 2, 0, s.uid); }
-          for (let i = 0; i < 10; i++) b.schedule(15 * i + 1, () => { for (const a of b.units.filter((o) => o.alive && o.team === s.team && hexDist(o.col, o.row, c.col, c.row) <= 3)) b.heal(a, a.maxHp * 0.02, s); });
+          for (const e of b.enemiesNear(s, c, 3)) { b.damage(s, e, 700 * L(s), 'true', { tag: 'verdict' }); b.status(e, 'stun', 2, 0, s.uid); }
+          for (let i = 0; i < 10; i++) b.schedule(15 * i + 1, () => { for (const a of b.units.filter((o) => o.alive && o.team === s.team && b.wd(o, c) <= reachOf(3))) b.heal(a, a.maxHp * 0.02, s); });
         });
       };
       u.onDamaged.push((b, s) => { if (!want && s.hp < s.maxHp * 0.6) { want = true; go(b, s); } });
@@ -291,9 +292,9 @@ const list: AugDef[] = [
         cx /= foes.length; cz /= foes.length;
         let best = foes[0], bd = 1e9;
         for (const e of foes) { const d = Math.hypot(e.x - cx, e.z - cz); if (d < bd) { bd = d; best = e; } }
-        const col = best.col, row = best.row;
-        b.legendary(s, 'blackSun', hexX(col, row), hexZ(col, row));
-        for (let i = 0; i < 4; i++) b.schedule(30 + i * 15, () => { for (const e of b.units.filter((o) => o.alive && o.team !== s.team)) pullLate(b, e, col, row); });
+        const at = { x: best.x, z: best.z };
+        b.legendary(s, 'blackSun', at.x, at.z);
+        for (let i = 0; i < 4; i++) b.schedule(30 + i * 15, () => { for (const e of b.units.filter((o) => o.alive && o.team !== s.team)) pullLate(b, e, at); });
         b.schedule(100, () => {
           for (const e of b.units.filter((o) => o.alive && o.team !== s.team)) {
             b.damage(s, e, 600 * L(s), 'magic', { tag: 'eclipse' });
@@ -343,9 +344,9 @@ const list: AugDef[] = [
             const foes = b.units.filter((o) => o.alive && o.team !== s.team);
             if (!foes.length) return;
             const t = foes[b.rng.int(foes.length)];
-            const x = t.x, z = t.z, col = t.col, row = t.row;
+            const x = t.x, z = t.z;
             b.fx('starfallStar', { u: s, x, z, data: { i } });
-            b.schedule(9, () => { for (const e of b.units.filter((o) => o.alive && o.team !== s.team && hexDist(o.col, o.row, col, row) <= 1)) { b.damage(s, e, 220 * L(s), 'magic', { tag: 'starfall' }); b.status(e, 'stun', 0.4, 0, s.uid); } });
+            b.schedule(9, () => { for (const e of b.units.filter((o) => o.alive && o.team !== s.team && b.wd(o, { x, z }) <= reachOf(1))) { b.damage(s, e, 220 * L(s), 'magic', { tag: 'starfall' }); b.status(e, 'stun', 0.4, 0, s.uid); } });
           });
       });
     },
@@ -368,13 +369,13 @@ const list: AugDef[] = [
           reborn = true;
           s.mem.phoenix = 1; // the view syncs the rebirth on this flag
           b.buff(s, { stat: 'as', mul: 1.5, dur: -1, key: 'L_ph' });
-          for (const e of b.enemiesNear(s, s.col, s.row, 2)) b.damage(s, e, 300 * L(s), 'magic', { tag: 'rebirth' });
+          for (const e of b.enemiesNear(s, s, 2)) b.damage(s, e, 300 * L(s), 'magic', { tag: 'rebirth' });
         });
         return true;
       });
       u.onTick.push((b, s) => {
         if (!reborn || b.tick % 15) return;
-        for (const e of b.enemiesNear(s, s.col, s.row, 2)) b.damage(s, e, e.maxHp * 0.02 * Math.min(2, L(s)), 'magic', { tag: 'phoenixAura', noVamp: true });
+        for (const e of b.enemiesNear(s, s, 2)) b.damage(s, e, e.maxHp * 0.02 * Math.min(2, L(s)), 'magic', { tag: 'phoenixAura', noVamp: true });
       });
     },
   },
@@ -422,8 +423,7 @@ const list: AugDef[] = [
           for (const e of b.units.filter((o) => o.alive && o.team !== s.team)) {
             b.damage(s, e, 400 * L(s), 'magic', { tag: 'wave' });
             if (!e.alive) continue;
-            const nr = e.row + dir;
-            if (nr >= 0 && nr < ROWS && b.cellFree(e.col, nr) && e.ccImmune <= 0) b.placeAt(e, e.col, nr, 'pull', 0.4);
+            pushAlong(b, e, 0, dir, HEX_W, 0.4);
             b.status(e, 'stun', 0.8, 0, s.uid);
           }
         });
@@ -436,17 +436,8 @@ const list: AugDef[] = [
 /** late-bound kits for Spell Echo (avoids an import cycle) */
 export const KITS_LATE: { k?: Record<string, import('../sim/battle').Kit> } = {};
 
-function pullLate(b: Battle, e: Unit, col: number, row: number) {
-  if (e.ccImmune > 0) return;
-  const d0 = hexDist(e.col, e.row, col, row);
-  if (d0 <= 1) return;
-  let best: { col: number; row: number } | null = null, bd = d0;
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-    if (hexDist(c, r, e.col, e.row) !== 1 || !b.cellFree(c, r)) continue;
-    const d = hexDist(c, r, col, row);
-    if (d < bd) { bd = d; best = { col: c, row: r }; }
-  }
-  if (best) b.placeAt(e, best.col, best.row, 'pull', 0.35);
+function pullLate(b: Battle, e: Unit, at: P) {
+  pullToward(b, e, at, 0.35, 1.1, 1.1);
 }
 
 export const AUGS: Record<string, AugDef> = Object.fromEntries(list.map((a) => [a.id, a]));
