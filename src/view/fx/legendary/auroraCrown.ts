@@ -15,6 +15,7 @@ import type { LegendaryFx, FxCtx, LegEv, Cinematic } from '../api';
 import { E, type C3 } from '../../vfx';
 import { CamRig, SimSync, Once, Mood, seg, sstep, hx, light, atlas, sprite, assetsOf, foesOf } from './_cineA';
 import { Kind, h1, ring } from '../heroes/_kitB';
+import { Epic, foeCentre } from './_epic';
 
 const AUR: C3[] = [hx('#4affa8'), hx('#3ae0d8'), hx('#6a9aff'), hx('#b46bff')];
 const ICE = hx('#c8f4ff');
@@ -33,6 +34,8 @@ function start(c: FxCtx, e: LegEv): Cinematic {
   const spires = new Map<number, { x: number; z: number; v: number }>();
   let end = -1;
   const mood = new Mood(c, { darken: 0.48, desat: 0.25, tint: [0.84, 0.95, 1.12], sky: [hx('#06101e'), hx('#10263a'), hx('#2a4a5a'), 0.8] }, 0.6);
+  const fc = foeCentre(c, e.u, e.x, e.z);
+  const epic = new Epic(c, e, { col: ICE, col2: ICE2, x: fc.x, z: fc.z, r: 3, rays: 4, storm: { kind: 'glow', colors: [WHITE, ICE, ICE2], rise: -0.6, rate: 36, size: [1, 1] } });
   c.dir.letterbox(true);
   sim.set(0);
   c.sound('legendary', 0.7, 1.25);
@@ -44,6 +47,7 @@ function start(c: FxCtx, e: LegEv): Cinematic {
     update(c, t, dt) {
       sim.update(dt);
       mood.update(t);
+      epic.update(dt);
       once.at('title', t > (late ? 0.1 : 0.35), () => c.dir.title('CROWN OF THE AURORA', 'the north sky kneels', '#9af6ff', 2.3));
       once.at('sigils', t > (late ? 0.1 : 0.6), () => {
         c.sound('ice', 0.4, 1.2);
@@ -55,6 +59,7 @@ function start(c: FxCtx, e: LegEv): Cinematic {
         c.sound('quake', 0.6, 1.2);
         c.dir.shake(4, 0.3);
         c.dir.flash(ICE, 0.25, 0.15);
+        epic.impact(fc.x, fc.z, 0.5, { debris: false });
         for (const f of foesOf(c, e.u)) {
           spires.set(f.uid, { x: f.x, z: f.z, v: f.uid % 3 });
           c.vfx.burst({ x: f.x, z: f.z, y: 0.2, n: 14, speed: [1, 3], up: [1, 3.5], life: [0.4, 0.8], size: [1, 3], colors: [WHITE, ICE, ICE2], kind: 'shard', gravity: 9 });
@@ -70,6 +75,7 @@ function start(c: FxCtx, e: LegEv): Cinematic {
         c.dir.shake(5, 0.3);
         c.dir.hitstop(0.08);
         c.dir.flash(WHITE, 0.3, 0.12);
+        epic.impact(fc.x, fc.z, 1, { col: WHITE, col2: ICE });
         for (const s of spires.values()) {
           c.vfx.burst({ x: s.x, z: s.z, y: 0.9, n: 26, speed: [1.5, 4.5], up: [0.5, 3.5], life: [0.4, 0.9], size: [2, 4], colors: [WHITE, ICE, ICE2], kind: 'shard', gravity: 9, drag: 1.2 });
           c.vfx.shape({ kind: Kind.Sparkle, x: s.x, z: s.z + 0.05, y: 1, w: E.lerp(20, 60, E.outBack), rot: 0.4, col: WHITE, col2: ICE, alpha: E.fadeOut(0.3), life: 0.35, inten: 1.6 });
@@ -77,7 +83,7 @@ function start(c: FxCtx, e: LegEv): Cinematic {
         }
         spires.clear();
       });
-      once.at('end', sim.ticks >= SHATTER + 24 || (c.battle.winner !== null && t > T_RESUME + 1.2), () => { end = t; mood.release(1.4); });
+      once.at('end', sim.ticks >= SHATTER + 24 || (c.battle.winner !== null && t > T_RESUME + 1.2), () => { end = t; mood.release(1.4); epic.finale(); });
       once.at('lb', end > 0 && t > end + 0.5, () => c.dir.letterbox(false));
       if (end > 0 && t > end + 1.4) cine.dur = Math.min(cine.dur, t + 0.05);
       // camera: look up into the aurora, come back down as the spires rise

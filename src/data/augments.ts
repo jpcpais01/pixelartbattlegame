@@ -13,7 +13,7 @@
  */
 import type { Battle, Unit } from '../sim/battle';
 import { hd, reachOf, type P } from '../sim/hex';
-import { enemiesOnSegment, pushAlong } from '../sim/kits/util';
+import { enemiesOnSegment, pushAlong, pullToward } from '../sim/kits/util';
 
 export type AugTier = 'bronze' | 'silver' | 'gold' | 'prismatic' | 'legendary';
 
@@ -493,11 +493,11 @@ const list: AugDef[] = [
   },
   {
     id: 'auroraCrown', name: 'Crown of the Aurora', tier: 'legendary', icon: 'snow',
-    desc: 'When this hero first falls below 50% Health (or at 9s), the aurora opens. Ice spires burst under every enemy: 130 magic damage and Frozen for 1.2s, while allies gain a shield of 20% of max Health. Then the spires shatter for 6% of max Health + 100 magic damage.',
+    desc: 'When this hero first falls below 50% Health (or at 9s), the aurora opens. Ice spires burst under every enemy: 130 magic damage and Frozen for 1.2s, while allies gain a shield of 16% of max Health. Then the spires shatter for 6% of max Health + 100 magic damage.',
     apply: (b, u) => legendaryAt(u, 270, (b, s) => {
       b.legendary(s, 'auroraCrown', 0, 0, { side: s.team });
       b.schedule(36, () => {
-        for (const a of b.allies(s)) b.shieldUnit(a, a.maxHp * 0.2, 5, s, 'a_aurora');
+        for (const a of b.allies(s)) b.shieldUnit(a, a.maxHp * 0.16, 5, s, 'a_aurora');
         for (const e of foesOf(b, s)) { b.damage(s, e, 130 * L(s), 'magic', { tag: 'aurora' }); b.status(e, 'freeze', 1.2, 0, s.uid); }
       });
       b.schedule(90, () => {
@@ -538,6 +538,115 @@ const list: AugDef[] = [
         }
         for (const a of b.allies(s)) a.mana = Math.min(a.stat('mana'), a.mana + 15);
       }));
+    }),
+  },
+
+  // ------------------------------------------------------------ returning legendaries (reforged for the new roster)
+  {
+    id: 'dragonCovenant', name: "Dragon's Covenant", tier: 'legendary', icon: 'dragon',
+    desc: 'At 6s, an ancient dragon answers this hero\'s call and sweeps over the enemy lines breathing fire: 380 magic damage to every enemy and a 5% max Health Burn per second for 5s.',
+    apply: (b, u) => legendaryAt(u, 180, (b, s) => {
+      const foes = foesOf(b, s).sort((a, c) => a.x - c.x || a.uid - c.uid);
+      b.legendary(s, 'dragonCovenant', 0, 0, { side: s.team });
+      foes.forEach((e, i) => b.schedule(54 + i * 4, () => { if (e.alive) { b.damage(s, e, 380 * L(s), 'magic', { tag: 'dragonfire' }); b.status(e, 'burn', 5, e.maxHp * 0.05, s.uid); } }));
+    }),
+  },
+  {
+    id: 'blackSun', name: 'Eclipse of the Black Sun', tier: 'legendary', icon: 'eclipse',
+    desc: 'At 8s, the sun goes dark. A black sun swallows the light above the enemy team, dragging every enemy toward it for 2s, then collapses: 480 magic damage, 3s Silence and -40 Armor and Magic Resist for 8s.',
+    apply: (b, u) => legendaryAt(u, 240, (b, s) => {
+      const foes = foesOf(b, s);
+      let cx = 0, cz = 0;
+      for (const e of foes) { cx += e.x; cz += e.z; }
+      cx /= foes.length; cz /= foes.length;
+      let best = foes[0], bd = 1e9;
+      for (const e of foes) { const d = Math.hypot(e.x - cx, e.z - cz); if (d < bd) { bd = d; best = e; } }
+      const at: P = { x: best.x, z: best.z };
+      b.legendary(s, 'blackSun', at.x, at.z);
+      for (let i = 0; i < 4; i++) b.schedule(30 + i * 15, () => { for (const e of foesOf(b, s)) pullToward(b, e, at, 0.35, 1.1, 1.1); });
+      b.schedule(100, () => {
+        for (const e of foesOf(b, s)) {
+          b.damage(s, e, 480 * L(s), 'magic', { tag: 'eclipse' });
+          b.status(e, 'silence', 3, 0, s.uid);
+          b.buff(e, { stat: 'armor', add: -40, dur: 8, key: 'eclipseA' });
+          b.buff(e, { stat: 'mr', add: -40, dur: 8, key: 'eclipseM' });
+        }
+      });
+    }),
+  },
+  {
+    id: 'heavensVerdict', name: "Heaven's Verdict", tier: 'legendary', icon: 'sword',
+    desc: 'When this hero first falls below 60% Health (or at 10s), the sky splits and a colossal sword of light falls on the enemy formation: 340 true damage within 3 hexes and a 1.2s stun, then hallowed ground heals allies 2% of max Health every half second for 5s.',
+    apply: (b, u) => legendaryAt(u, 300, (b, s) => {
+      const c = b.bestCluster(s, 3);
+      b.legendary(s, 'heavensVerdict', c.x, c.z);
+      b.schedule(36, () => {
+        for (const e of b.enemiesNear(s, c, 3)) { b.damage(s, e, 340 * L(s), 'true', { tag: 'verdict' }); b.status(e, 'stun', 1.2, 0, s.uid); }
+        for (let i = 0; i < 10; i++) b.schedule(15 * i + 1, () => { for (const a of b.alliesNear(s, c, 3.3)) b.heal(a, a.maxHp * 0.02, s); });
+      });
+    }, (b, s) => s.hp < s.maxHp * 0.6),
+  },
+  {
+    id: 'starfall', name: 'Requiem of Falling Stars', tier: 'legendary', icon: 'star',
+    desc: 'At 7s, this hero tears open the night: 14 stars rain on the enemy side over 3s, each dealing 135 magic damage within 1 hex and stunning for 0.4s.',
+    apply: (b, u) => legendaryAt(u, 210, (b, s) => {
+      b.legendary(s, 'starfall', 0, 0);
+      for (let i = 0; i < 14; i++)
+        b.schedule(40 + i * 6, () => {
+          const foes = foesOf(b, s);
+          if (!foes.length) return;
+          const t = foes[b.rng.int(foes.length)];
+          const x = t.x, z = t.z;
+          b.fx('starfallStar', { u: s, x, z, data: { i } });
+          b.schedule(9, () => { for (const e of b.enemiesNear(s, { x, z }, 1)) { b.damage(s, e, 135 * L(s), 'magic', { tag: 'starfall' }); b.status(e, 'stun', 0.4, 0, s.uid); } });
+        });
+    }),
+  },
+  {
+    id: 'phoenix', name: 'Phoenix Ascendant', tier: 'legendary', icon: 'phoenix',
+    desc: 'When this hero dies, it is reborn in phoenix fire at full Health with wings of flame: +50% Attack Speed, 360 magic damage to enemies within 2 hexes, and it scorches them for 2% of their max Health every half second.',
+    apply: (b, u) => {
+      let used = false, reborn = false;
+      u.beforeDeath.push((b, s) => {
+        if (used) return false;
+        used = true;
+        s.hp = 1;
+        b.legendary(s, 'phoenix', s.x, s.z);
+        b.status(s, 'untargetable', 2.2, 0, s.uid);
+        b.hold(s, 2.2, s.uid);
+        b.schedule(60, () => {
+          if (!s.alive) return;
+          b.heal(s, s.maxHp, s);
+          reborn = true;
+          s.mem.phoenix = 1; // the view syncs the rebirth on this flag
+          b.buff(s, { stat: 'as', mul: 1.5, dur: -1, key: 'L_ph' });
+          for (const e of b.enemiesNear(s, s, 2)) b.damage(s, e, 360 * L(s), 'magic', { tag: 'rebirth' });
+        });
+        return true;
+      });
+      u.onTick.push((b, s) => {
+        if (!reborn || b.tick % 15) return;
+        for (const e of b.enemiesNear(s, s, 2)) b.damage(s, e, e.maxHp * 0.02 * Math.min(2, L(s)), 'magic', { tag: 'phoenixAura', noVamp: true });
+      });
+    },
+  },
+  {
+    id: 'leviathan', name: "Leviathan's Wake", tier: 'legendary', icon: 'wave',
+    desc: 'At 8s, the sea rises over the arena: a tidal wave crashes across the enemy side for 400 magic damage, knocking enemies back and stunning them for 0.8s, then a Leviathan erupts beneath the strongest enemy for 30% of its max Health as true damage.',
+    apply: (b, u) => legendaryAt(u, 240, (b, s) => {
+      const foes = foesOf(b, s);
+      const big = foes.slice().sort((a, c) => c.maxHp - a.maxHp || a.uid - c.uid)[0];
+      b.legendary(s, 'leviathan', big.x, big.z, { side: s.team, target: big.uid });
+      const dir = s.team === 0 ? -1 : 1;
+      b.schedule(45, () => {
+        for (const e of foesOf(b, s)) {
+          b.damage(s, e, 400 * L(s), 'magic', { tag: 'wave' });
+          if (!e.alive) continue;
+          pushAlong(b, e, 0, dir, 1.1, 0.4);
+          b.status(e, 'stun', 0.8, 0, s.uid);
+        }
+      });
+      b.schedule(95, () => { if (big.alive) { b.damage(s, big, big.maxHp * 0.3 * Math.min(2, L(s)), 'true', { tag: 'leviathan' }); b.status(big, 'knockup', 1.5, 0, s.uid); } });
     }),
   },
 ];

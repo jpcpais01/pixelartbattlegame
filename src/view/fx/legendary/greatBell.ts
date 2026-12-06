@@ -15,6 +15,7 @@ import type { LegendaryFx, FxCtx, LegEv, Cinematic } from '../api';
 import { E } from '../../vfx';
 import { CamRig, SimSync, Once, Mood, seg, sstep, lerp, hx, light, atlas, sprite, assetsOf } from './_cineA';
 import { Kind, ring, puff } from '../heroes/_kitB';
+import { Epic } from './_epic';
 
 const GOLD = hx('#ffd890');
 const GOLD2 = hx('#b0702a');
@@ -31,6 +32,7 @@ function start(c: FxCtx, e: LegEv): Cinematic {
   const T_DESC = late ? 0.05 : 0.35, T_RESUME = late ? 0.3 : 1.3;
   const tm = c.team(e.u);
   const mood = new Mood(c, { darken: 0.3, desat: 0.2, tint: [1.1, 1.0, 0.86], sky: [hx('#2a1a38'), hx('#a8603a'), hx('#ffd0a0'), 0.4] }, 0.6);
+  const epic = new Epic(c, e, { col: GOLD, col2: GOLD2, x: X, z: Z, r: 2.8, rays: 3, storm: { kind: 'glow', colors: [GOLD, BRONZE, GOLD2], rise: 0.7, rate: 22 } });
   let end = -1, rise = -1;
   const tollAt: number[] = [];
   c.dir.letterbox(true);
@@ -43,13 +45,14 @@ function start(c: FxCtx, e: LegEv): Cinematic {
     update(c, t, dt) {
       sim.update(dt);
       mood.update(t);
+      epic.update(dt);
       once.at('title', t > (late ? 0.1 : 0.35), () => c.dir.title('TOLL OF THE GREAT BELL', 'ten thousand shrines answer', '#ffd890', 2.3));
       once.at('settle', t > T_DESC + 0.6, () => { c.sound('quake', 0.4, 1.3); c.dir.shake(1.5, 0.2); puff(c, X, Z, 14, [0.8, 0.72, 0.6], [4, 8], { speed: [1.5, 3], radius: 1 }); });
       once.at('resume', t > T_RESUME, () => sim.set(1));
       if (t < T_RESUME + 3 && Math.random() < 0.4) c.vfx.burst({ x: X + (Math.random() - 0.5) * 7, z: Z + (Math.random() - 0.5) * 4, y: 0.2, n: 1, speed: [0, 0.2], up: [0.3, 0.8], life: [1.5, 2.2], size: [1, 1], colors: [GOLD, GOLD2], kind: 'glow', inten: 1.3 });
-      TOLLS.forEach((tk, i) => once.at('toll' + i, sim.ticks >= tk, () => { tollAt[i] = t; toll(c, X, Z, tm, i); }));
+      TOLLS.forEach((tk, i) => once.at('toll' + i, sim.ticks >= tk, () => { tollAt[i] = t; toll(c, X, Z, tm, i); epic.impact(X, Z, i === 2 ? 1 : 0.45, { debris: i === 2 }); }));
       once.at('rise', sim.ticks >= TOLLS[2] + 24, () => { rise = t; c.sound('whoosh', 0.5, 0.6); });
-      once.at('end', sim.ticks >= TOLLS[2] + 34 || (c.battle.winner !== null && t > T_RESUME + 1.5), () => { end = t; mood.release(1.2); if (rise < 0) rise = t; });
+      once.at('end', sim.ticks >= TOLLS[2] + 34 || (c.battle.winner !== null && t > T_RESUME + 1.5), () => { end = t; mood.release(1.2); epic.finale(); if (rise < 0) rise = t; });
       once.at('lb', end > 0 && t > end + 0.5, () => c.dir.letterbox(false));
       if (end > 0 && t > end + 1.3) cine.dur = Math.min(cine.dur, t + 0.05);
       const lean = sstep(seg(t, 0.2, 1)) * (1 - sstep(seg(sim.ticks, TOLLS[2] + 6, TOLLS[2] + 30)));
