@@ -22,6 +22,8 @@ const SHIELD2: C3 = hexc('#4f8fe0');
 const BLOOD: C3 = hexc('#ff4a5a');
 const BLOOD2: C3 = hexc('#8a1430');
 const ICE: C3 = hexc('#c9f4ff');
+const STAR3: C3 = hexc('#9ef6ff');
+const STAR3B: C3 = hexc('#3a6cff');
 const ICE2: C3 = hexc('#5fb4ec');
 const FIRE: C3 = hexc('#ffb347');
 const FIRE2: C3 = hexc('#e2401c');
@@ -381,6 +383,29 @@ function put(out: FxOut, layer: 'add' | 'fx', kind: number, x: number, z: number
   (layer === 'add' ? out.add : out.fx).push(item);
 }
 
+/**
+ * star identity: 3-star heroes stand in a slow radiant pool with motes spiralling up, 2-stars shed an
+ * occasional gold glint. Kept faint so a full 10v10 board doesn't glitter.
+ */
+function starAura(c: FxCtx, out: FxOut, units: { key: number; star: number; x: number; z: number; y: number; alpha: number; dead: boolean }[]) {
+  const T = c.time;
+  for (const u of units) {
+    if (u.dead || u.alpha < 0.3 || u.star < 2) continue;
+    if (u.star >= 3) {
+      const pulse = 0.5 + 0.5 * Math.sin(T * 2.2 + u.key);
+      put(out, 'add', Kind.Glow, u.x, u.z + 0.01, u.y + 0.04, 40, 14, STAR3, STAR3B, { p1: 1.6, inten: 0.55 + pulse * 0.25, flat: true });
+      for (let i = 0; i < 3; i++) {
+        const k = (T * 0.45 + i / 3 + u.key * 0.13) % 1;
+        const a = (i / 3) * Math.PI * 2 + T * 1.4;
+        put(out, 'add', Kind.Sparkle, u.x + Math.cos(a) * 0.32 * (1 - k * 0.4), u.z + Math.sin(a) * 0.12 + 0.02, u.y + 0.1 + k * 1.6, 5, 5, i ? STAR3 : GOLD, STAR3B, { inten: 1.3 * (1 - k), bias: Math.sin(a) > 0 ? 6 : -6 });
+      }
+    } else {
+      const k = (T * 0.35 + u.key * 0.29) % 1;
+      if (k < 0.5) put(out, 'add', Kind.Sparkle, u.x + Math.sin(u.key * 7 + Math.floor(T * 0.35 + u.key * 0.29) * 2.3) * 0.25, u.z + 0.02, u.y + 0.3 + k * 2.2, 4, 4, GOLD, GOLD2, { inten: 1.1 * (1 - k * 2) });
+    }
+  }
+}
+
 function statusDraw(c: FxCtx, out: FxOut, battle: Battle, posFn: (uid: number) => P3 | null) {
   const T = c.time;
   for (const u of battle.units) {
@@ -639,4 +664,5 @@ export const commonFx = {
   } as Record<string, ProjDraw>,
 
   statusDraw,
+  starAura,
 };

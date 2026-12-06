@@ -1019,6 +1019,7 @@ export class Stage {
       for (const u of this.battle.units) if (u.alive) { HERO_FX[u.hero]?.idle?.(c, u.uid, rawDt, out); skinAura(c, u.uid, rawDt); }
       commonFx.statusDraw(c, out, this.battle, (uid) => this.posOf(uid));
     }
+    commonFx.starAura(this.ctx(), out, all);
     this.vfx.draw(out);
     if (this.cine?.c.draw) this.cine.c.draw(this.ctx(), this.cine.t, out);
     if (PX !== 1) { scaleItems(geo, g0); scaleItems(fx, f0); scaleItems(add, a0); }
