@@ -8,10 +8,12 @@
  *   6. overlay pass in screen pixels (bars, numbers)
  */
 import { type GL, Program, type Tex, type FBO, emptyTex, makeFBO } from './gl';
-import { QUAD_VS, GBUF_FS, FX_FS, FULL_VS, LIGHT_FS, BRIGHT_FS, GLOW_FS, BLUR_FS, COMPOSITE_FS, OVERLAY_FS } from './shaders';
+import { QUAD_VS, GBUF_FS, GBUF_SPRITE_FS, FX_FS, BLOOM_MIX_FS, FULL_VS, LIGHT_FS, BRIGHT_FS, GLOW_FS, BLUR_FS, COMPOSITE_FS, OVERLAY_FS } from './shaders';
 import { PX } from './proj';
 
 export const FLOATS = 28;
+/** light-culling tile size (internal px) */
+const TILE = 16;
 
 export const enum Kind {
   Sprite = 0,
@@ -48,14 +50,16 @@ export interface Inst {
   e0?: number; e1?: number; e2?: number; e3?: number;
 }
 
-/** Instanced quad batch; flushes when the texture changes or it fills up. */
+/**
+ * Instance stream: every list of a frame is packed into one array and uploaded with a single
+ * orphaning bufferData call, then drawn as ranges (attribute offsets re-pointed per range).
+ * Re-uploading one shared buffer between draws made mobile drivers stall or ghost the buffer.
+ */
 export class Batch {
   data: Float32Array;
   n = 0;
   vao: WebGLVertexArrayObject;
   buf: WebGLBuffer;
-  tex: Tex | null = null;
-  tex2: Tex | null = null;
   constructor(public gl: GL, quad: WebGLBuffer, public cap = 4096) {
     this.data = new Float32Array(cap * FLOATS);
     this.vao = gl.createVertexArray()!;
@@ -65,7 +69,7 @@ export class Batch {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     this.buf = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
-    gl.bufferData(gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, this.data.byteLength, gl.STREAM_DRAW);
     for (let i = 0; i < 7; i++) {
       gl.enableVertexAttribArray(1 + i);
       gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, FLOATS * 4, i * 16);
@@ -74,7 +78,7 @@ export class Batch {
     gl.bindVertexArray(null);
   }
   push(o: Inst) {
-    if (this.n >= this.cap) return;
+    if (this.n >= this.cap) this.grow();
     const d = this.data;
     let i = this.n * FLOATS;
     d[i++] = o.x; d[i++] = o.y; d[i++] = o.w; d[i++] = o.h;
@@ -87,7 +91,29 @@ export class Batch {
     d[i++] = o.e0 ?? 0; d[i++] = o.e1 ?? 0; d[i++] = o.e2 ?? 0; d[i++] = o.e3 ?? 0;
     this.n++;
   }
+  private grow() {
+    const d = new Float32Array(this.data.length * 2);
+    d.set(this.data);
+    this.data = d;
+    this.cap *= 2;
+  }
+  /** upload everything pushed this frame (orphans the old storage, so no draw in flight is waited on) */
+  upload() {
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.data, gl.STREAM_DRAW, 0, Math.max(1, this.n) * FLOATS);
+  }
+  /** point the instance attributes at instance `first` (the VAO must be bound) */
+  at(first: number) {
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    const base = first * FLOATS * 4;
+    for (let i = 0; i < 7; i++) gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, FLOATS * 4, base + i * 16);
+  }
 }
+
+/** one draw call: `n` instances from `first`, with these textures (and the lean sprite program when `lean`) */
+interface Seg { first: number; n: number; tex: Tex | null; ntex: Tex | null; lean: boolean }
 
 const WHITE: RGBA = [1, 1, 1, 1];
 const CLEAR: RGBA = [0, 0, 0, 0];
@@ -155,6 +181,9 @@ export class Renderer {
   sh = 0;
   quad: WebGLBuffer;
   gProg: Program;
+  /** G-buffer program for plain sprites and solid squares (no shape library: far fewer registers) */
+  gSprite: Program;
+  bloomMix: Program;
   fxProg: Program;
   lightProg: Program;
   brightProg: Program;
@@ -178,6 +207,12 @@ export class Renderer {
   camY = 0;
   private l0 = new Float32Array(48 * 4);
   private l1 = new Float32Array(48 * 4);
+  private shockU = new Float32Array(24);
+  /** per-tile light masks (bit i = light i reaches the tile), so the lighting loop only visits nearby lights */
+  private tileTex: WebGLTexture | null = null;
+  private tileW = 0;
+  private tileH = 0;
+  private tileMask = new Uint32Array(0);
 
   constructor(public canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, premultipliedAlpha: false, powerPreference: 'high-performance' });
@@ -193,6 +228,10 @@ export class Renderer {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
     this.gProg = new Program(gl, QUAD_VS, GBUF_FS, 'gbuf');
+    this.gSprite = new Program(gl, QUAD_VS, GBUF_SPRITE_FS, 'gbufSprite');
+    this.bloomMix = new Program(gl, FULL_VS, BLOOM_MIX_FS, 'bloomMix');
+    this.gProg.use().i1('uColor', 0).i1('uNrm', 1);
+    this.gSprite.use().i1('uColor', 0).i1('uNrm', 1);
     this.fxProg = new Program(gl, QUAD_VS, FX_FS, 'fx');
     this.lightProg = new Program(gl, FULL_VS, LIGHT_FS, 'light');
     this.brightProg = new Program(gl, FULL_VS, BRIGHT_FS, 'bright');
@@ -248,6 +287,15 @@ export class Renderer {
     this.b1 = mk(2); this.b1t = mk(2);
     this.b2 = mk(4); this.b2t = mk(4);
     this.b3 = mk(8); this.b3t = mk(8);
+    this.tileW = Math.ceil(iw / TILE);
+    this.tileH = Math.ceil(ih / TILE);
+    this.tileMask = new Uint32Array(this.tileW * this.tileH * 2);
+    if (this.tileTex) gl.deleteTexture(this.tileTex);
+    this.tileTex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG32UI, this.tileW, this.tileH);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   }
 
   // ------------------------------------------------------------------ passes
@@ -256,38 +304,78 @@ export class Renderer {
     p.f2('uView', w, h).f2('uTex', tex?.w ?? 1, tex?.h ?? 1).f1('uYFlip', yflip).f1('uTime', this.time);
   }
 
-  private draw(p: Program, list: DrawItem[], w: number, h: number, yflip: number, normalTex = false) {
-    const gl = this.gl;
+  /** pack a list into the instance stream as draw segments (split on texture, and on program for the G-buffer) */
+  private pack(list: DrawItem[], gbuf = false): Seg[] {
     const b = this.batch;
+    const segs: Seg[] = [];
     let cur: Tex | null = null;
     let curN: Tex | null = null;
-    b.n = 0;
-    const flush = () => {
-      if (!b.n) return;
+    let seg: Seg | null = null;
+    for (const it of list) {
+      const kind = it.i.kind ?? 0;
+      const lean = gbuf && (kind === 0 || kind === 11);
+      if (kind === 0 && (it.tex ?? null) !== cur) {
+        cur = it.tex ?? null;
+        curN = it.ntex ?? null;
+        seg = null;
+      }
+      if (!seg || seg.lean !== lean) {
+        seg = { first: b.n, n: 0, tex: cur, ntex: curN, lean };
+        segs.push(seg);
+      }
+      b.push(it.i);
+      seg.n++;
+    }
+    return segs;
+  }
+
+  private draw(p: Program, segs: Seg[], w: number, h: number, yflip: number, normalTex = false, lean: Program | null = null) {
+    const gl = this.gl;
+    const b = this.batch;
+    gl.bindVertexArray(b.vao);
+    let prog: Program | null = null;
+    for (const s of segs) {
+      if (!s.n) continue;
+      const pr = s.lean && lean ? lean : p;
+      if (pr !== prog) { pr.use(); prog = pr; }
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, (cur ?? this.white).tex);
+      gl.bindTexture(gl.TEXTURE_2D, (s.tex ?? this.white).tex);
       if (normalTex) {
         gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, (curN ?? cur ?? this.white).tex);
+        gl.bindTexture(gl.TEXTURE_2D, (s.ntex ?? s.tex ?? this.white).tex);
       }
-      this.setQuadUniforms(p, cur ?? this.white, w, h, yflip);
-      gl.bindVertexArray(b.vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, b.buf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, b.data, 0, b.n * FLOATS);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.n);
-      b.n = 0;
-    };
-    for (const it of list) {
-      const t = it.tex ?? null;
-      if (t !== cur && (it.i.kind ?? 0) === 0) {
-        flush();
-        cur = t;
-        curN = it.ntex ?? null;
-      }
-      if (b.n >= b.cap) flush();
-      b.push(it.i);
+      this.setQuadUniforms(pr, s.tex ?? this.white, w, h, yflip);
+      b.at(s.first);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, s.n);
     }
-    flush();
+  }
+
+  /** cull lights that reach no screen pixel, then bin the rest into TILE x TILE masks */
+  private binLights(): number {
+    const { iw, ih, tileW, tileH } = this;
+    const m = this.tileMask;
+    m.fill(0);
+    let nl = 0;
+    for (const l of this.lights) {
+      if (nl >= 48) break;
+      if (!(l.r > 0) || !(l.i !== 0)) continue;
+      // the shader reaches dist <= r with y foreshortened by 0.77 (an ellipse r wide, 0.77 r tall)
+      const x0 = l.x - l.r, x1 = l.x + l.r, y0 = l.y - l.r * 0.77, y1 = l.y + l.r * 0.77;
+      if (x1 < 0 || y1 < 0 || x0 > iw || y0 > ih) continue;
+      const i = nl++;
+      this.l0[i * 4] = l.x; this.l0[i * 4 + 1] = l.y; this.l0[i * 4 + 2] = l.z; this.l0[i * 4 + 3] = l.r;
+      this.l1[i * 4] = l.col[0]; this.l1[i * 4 + 1] = l.col[1]; this.l1[i * 4 + 2] = l.col[2]; this.l1[i * 4 + 3] = l.i;
+      const tx0 = Math.max(0, Math.floor(x0 / TILE)), tx1 = Math.min(tileW - 1, Math.floor(x1 / TILE));
+      const ty0 = Math.max(0, Math.floor(y0 / TILE)), ty1 = Math.min(tileH - 1, Math.floor(y1 / TILE));
+      const word = i >> 5, bit = (1 << (i & 31)) >>> 0;
+      for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) m[(ty * tileW + tx) * 2 + word] |= bit;
+    }
+    const gl = this.gl;
+    // unit 2 is the tile texture's own unit (binding it elsewhere would clobber the G-buffer samplers)
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, tileW, tileH, gl.RG_INTEGER, gl.UNSIGNED_INT, m);
+    return nl;
   }
 
   /** Render a frame. Lists are pre-sorted by the caller. */
@@ -298,6 +386,11 @@ export class Renderer {
     const P = this.post;
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
+    // every instance of the frame goes up in one upload
+    const b = this.batch;
+    b.n = 0;
+    const sGeo = this.pack(geo, true), sMul = this.pack(mul), sFx = this.pack(fx), sAdd = this.pack(fxAdd), sOver = this.pack(overlay);
+    b.upload();
 
     // 1. G-buffer
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.gbuf.fb);
@@ -309,8 +402,7 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(true);
-    this.gProg.use().i1('uColor', 0).i1('uNrm', 1);
-    this.draw(this.gProg, geo, iw, ih, -1, true);
+    this.draw(this.gProg, sGeo, iw, ih, -1, true, this.gSprite);
 
     // 2. lighting
     gl.disable(gl.DEPTH_TEST);
@@ -321,14 +413,9 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.gbuf.tex[0].tex);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.gbuf.tex[1].tex);
-    lp.i1('gC', 0).i1('gN', 1);
-    const nl = Math.min(48, this.lights.length);
-    for (let i = 0; i < nl; i++) {
-      const l = this.lights[i];
-      this.l0.set([l.x, l.y, l.z, l.r], i * 4);
-      this.l1.set([l.col[0], l.col[1], l.col[2], l.i], i * 4);
-    }
-    lp.f4v('uL0', this.l0).f4v('uL1', this.l1).i1('uNL', nl);
+    const nl = this.binLights();
+    lp.i1('gC', 0).i1('gN', 1).i1('uTiles', 2);
+    lp.f4v('uL0', this.l0).f4v('uL1', this.l1).i1('uNL', nl).f1('uTile', TILE);
     lp.f3('uAmb', P.amb[0], P.amb[1], P.amb[2]).f1('uEmis', P.emis).f1('uTime', this.time).f2('uView', iw, ih).f2('uCam', this.camX, this.camY);
     lp.f4('uSkyTop', P.skyTop[0], P.skyTop[1], P.skyTop[2], 1).f4('uSkyBot', P.skyBot[0], P.skyBot[1], P.skyBot[2], 1).f4('uCloud', P.cloud[0], P.cloud[1], P.cloud[2], 1).f1('uSkyDark', P.skyDark).f1('uCloudShadow', P.cloudShadow).f1('uSnow', P.snowCover);
     gl.bindVertexArray(this.fullVao);
@@ -343,7 +430,7 @@ export class Renderer {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.DST_COLOR, gl.ZERO);
       this.fxProg.i1('uMode', 1);
-      this.draw(this.fxProg, mul, iw, ih, -1);
+      this.draw(this.fxProg, sMul, iw, ih, -1);
       gl.disable(gl.BLEND);
     }
     if (fx.length) {
@@ -351,26 +438,33 @@ export class Renderer {
       gl.enable(gl.BLEND);
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
       this.fxProg.i1('uMode', 0);
-      this.draw(this.fxProg, fx, iw, ih, -1);
+      this.draw(this.fxProg, sFx, iw, ih, -1);
       gl.disable(gl.BLEND);
     }
     if (fxAdd.length) {
-      // additive glow accumulates in its own buffer (same depth), then lands through a soft knee
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.glow.fb);
-      gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE);
-      this.fxProg.i1('uMode', 2);
-      this.draw(this.fxProg, fxAdd, iw, ih, -1);
-      gl.disable(gl.DEPTH_TEST);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.fb);
-      const gp = this.glowProg.use();
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.glow.tex[0].tex);
-      gp.i1('uSrc', 0).f1('uKnee', P.glowKnee).f1('uMax', P.glowMax);
-      gl.bindVertexArray(this.fullVao);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      gl.disable(gl.BLEND);
+      // additive glow accumulates in its own buffer (same depth), then lands through a soft knee;
+      // both passes are scissored to the glow's bounds (the buffer is black everywhere else)
+      const bb = bounds(fxAdd, iw, ih);
+      if (bb) {
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(bb[0], bb[1], bb[2], bb[3]);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.glow.fb);
+        gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE);
+        this.fxProg.use().i1('uMode', 2);
+        this.draw(this.fxProg, sAdd, iw, ih, -1);
+        gl.disable(gl.DEPTH_TEST);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.fb);
+        const gp = this.glowProg.use();
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.glow.tex[0].tex);
+        gp.i1('uSrc', 0).f1('uKnee', P.glowKnee).f1('uMax', P.glowMax);
+        gl.bindVertexArray(this.fullVao);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.disable(gl.BLEND);
+        gl.disable(gl.SCISSOR_TEST);
+      }
     }
     gl.depthMask(true);
     gl.disable(gl.DEPTH_TEST);
@@ -401,6 +495,15 @@ export class Renderer {
     blur(this.b2, this.b2t);
     pass(this.blurProg, this.b2.tex[0], this.b3, (p) => p.f2('uDir', 0, 0));
     blur(this.b3, this.b3t);
+    // fold the three bloom levels into one half-res texture: the full-res composite then reads one tap, not three
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.b1t.fb);
+    gl.viewport(0, 0, this.b1t.w, this.b1t.h);
+    const bm = this.bloomMix.use();
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.b1.tex[0].tex);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.b2.tex[0].tex);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.b3.tex[0].tex);
+    bm.i1('uB1', 0).i1('uB2', 1).i1('uB3', 2);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
     // 5. composite
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -412,16 +515,15 @@ export class Renderer {
       cp.i1(name, u);
     };
     bind(0, this.scene.tex[0], 'uScene');
-    bind(1, this.b1.tex[0], 'uB1');
-    bind(2, this.b2.tex[0], 'uB2');
-    bind(3, this.b3.tex[0], 'uB3');
+    bind(1, this.b1t.tex[0], 'uBloomTex');
     // the internal buffer may be a bit larger than the screen (ceil): map screen uv onto the used part
     cp.f2('uView', iw, ih).f2('uScreen', this.sw, this.sh).f2('uFocus', P.focus[0], P.focus[1]).f1('uZoom', P.zoom)
       .f2('uShake', P.shake[0], P.shake[1]).f1('uBloom', P.bloom).f1('uCA', P.ca).f1('uSat', P.sat).f1('uContrast', P.contrast)
       .f1('uVignette', P.vignette).f1('uDanger', P.danger).f4('uFlash', P.flash[0], P.flash[1], P.flash[2], P.flash[3]).f1('uDesat', P.desat).f3('uKeep', P.keep[0], P.keep[1], P.keep[2])
       .f1('uLetter', P.letter).f3('uTint', P.tint[0], P.tint[1], P.tint[2]).f1('uTime', this.time)
       .f1('uSpeedLines', P.speedLines).f2('uSpeedCenter', P.speedCenter[0], P.speedCenter[1]);
-    const sh = new Float32Array(24);
+    const sh = this.shockU;
+    sh.fill(0);
     const ns = Math.min(6, P.shocks.length);
     for (let i = 0; i < ns; i++) sh.set([P.shocks[i].x, P.shocks[i].y, P.shocks[i].r, P.shocks[i].s], i * 4);
     cp.f4v('uShock', sh).i1('uNShock', ns);
@@ -433,10 +535,29 @@ export class Renderer {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       this.overProg.use().i1('uColor', 0);
-      this.draw(this.overProg, overlay, this.sw, this.sh, -1);
+      this.draw(this.overProg, sOver, this.sw, this.sh, -1);
       gl.disable(gl.BLEND);
     }
   }
+}
+
+/** scissor box [x, y, w, h] (GL, y up) around a list of quads in internal px (y down); null if all off-screen */
+function bounds(list: DrawItem[], iw: number, ih: number): [number, number, number, number] | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const { i } of list) {
+    const cx = i.x + i.w * 0.5, cy = i.y + i.h * 0.5;
+    // rotated quads: the half diagonal bounds every rotation
+    const hx = i.rot ? Math.hypot(i.w, i.h) * 0.5 : Math.abs(i.w) * 0.5;
+    const hy = i.rot ? hx : Math.abs(i.h) * 0.5;
+    if (cx - hx < x0) x0 = cx - hx;
+    if (cx + hx > x1) x1 = cx + hx;
+    if (cy - hy < y0) y0 = cy - hy;
+    if (cy + hy > y1) y1 = cy + hy;
+  }
+  const a = Math.max(0, Math.floor(x0) - 1), b = Math.min(iw, Math.ceil(x1) + 1);
+  const t = Math.max(0, Math.floor(y0) - 1), d = Math.min(ih, Math.ceil(y1) + 1);
+  if (!(b > a && d > t)) return null;
+  return [a, ih - d, b - a, d - t];
 }
 
 export interface DrawItem {

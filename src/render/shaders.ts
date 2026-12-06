@@ -43,6 +43,14 @@ void main(){
   vCol = iCol; vCol2 = iCol2; vP = iP; vQ = iQ; vE = iE;
 }`;
 
+const BAYER = /* glsl */ `
+float bayer4(vec2 p){
+  ivec2 i = ivec2(mod(p, 4.0));
+  int idx = i.x + i.y * 4;
+  int m[16] = int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
+  return (float(m[idx]) + 0.5) / 16.0;
+}`;
+
 /** Shared shape library. Returns rgb + coverage (a) + emissive (via out param). */
 const SHAPES = /* glsl */ `
 uniform float uTime;
@@ -320,6 +328,42 @@ void main(){
   oN = vec4(0.5, 0.82, vE.x, unlit > 0.5 ? 0.5 : 1.0);
 }`;
 
+/**
+ * G-buffer program for plain sprites (kind 0) and solid squares (kind 11): exactly GBUF_FS's
+ * output for those kinds, without the shape library, so the full-screen ground and every hero
+ * run a small shader (the uber-shader's register pressure slows every fragment on mobile GPUs).
+ */
+export const GBUF_SPRITE_FS = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUV; in vec2 vL; in vec2 vSize; in vec4 vCol; in vec4 vCol2;
+flat in vec4 vP; flat in vec4 vQ; flat in vec4 vE;
+uniform sampler2D uColor;
+uniform sampler2D uNrm;
+layout(location=0) out vec4 oC;
+layout(location=1) out vec4 oN;
+${BAYER}
+${SKIN_FILT}
+void main(){
+  float fade = vCol.a;
+  if (fade < 0.999 && bayer4(gl_FragCoord.xy) >= fade) discard;
+  float unlit = mod(floor(vQ.z / 2.0), 2.0);
+  if (vP.x > 0.5) { // solid square
+    oC = vec4(vCol.rgb, 1.0);
+    oN = vec4(0.5, 0.82, vE.x, unlit > 0.5 ? 0.5 : 1.0);
+    return;
+  }
+  vec4 c = texture(uColor, vUV);
+  if (c.a < 0.5) discard;
+  vec4 n = texture(uNrm, vUV);
+  vec3 col = skinFilt(c.rgb) * vCol.rgb;
+  col = mix(col, vCol2.rgb, vCol2.a);
+  float nx = n.r;
+  if (mod(vQ.z, 2.0) >= 1.0) nx = 1.0 - nx;
+  float gnd = mod(floor(vQ.z / 4.0), 2.0);
+  oC = vec4(col, 1.0);
+  oN = vec4(nx, n.g, max(n.b * (vE.w > 0.0 ? vE.w : 1.0), vE.x), unlit > 0.5 ? 0.5 : gnd > 0.5 ? 0.875 : 1.0);
+}`;
+
 /** Effect pass (HDR, blended over the lit scene). */
 export const FX_FS = /* glsl */ `#version 300 es
 precision highp float;
@@ -367,6 +411,8 @@ uniform sampler2D gN;
 uniform vec4 uL0[48];
 uniform vec4 uL1[48];
 uniform int uNL;
+uniform highp usampler2D uTiles;
+uniform float uTile;
 uniform vec3 uAmb;
 uniform float uEmis;
 uniform float uTime;
@@ -429,8 +475,14 @@ void main(){
     a = mix(a, vec3(0.86, 0.9, 0.98), cov);
   }
   vec3 acc = vec3(0.0);
-  for (int i = 0; i < 48; i++) {
-    if (i >= uNL) break;
+  // only the lights binned into this pixel's tile (same order and sum as looping over all of them)
+  uvec2 tm = uNL > 0 ? texelFetch(uTiles, ivec2(floor(px / uTile)), 0).rg : uvec2(0u);
+  for (int w = 0; w < 2; w++) {
+   uint bits = w == 0 ? tm.r : tm.g;
+   while (bits != 0u) {
+    // index of the lowest set bit (no findLSB in GLSL ES 3.0): exponent of the isolated bit as a float
+    int i = int((floatBitsToUint(float(bits & (~bits + 1u))) >> 23) - 127u) + w * 32;
+    bits &= bits - 1u;
     vec4 l0 = uL0[i];
     vec4 l1 = uL1[i];
     vec2 d = l0.xy - px;
@@ -442,6 +494,7 @@ void main(){
     float att = 1.0 - dist / l0.w;
     att *= att;
     acc += l1.rgb * l1.a * att * ndl;
+   }
   }
   // smooth dynamic light (the old ordered-dither bands read as a noisy mesh on phones)
   vec3 q = acc;
@@ -507,6 +560,16 @@ void main(){
   o = vec4(s, 1.0);
 }`;
 
+/** fold the bloom chain into one half-res texture for the composite */
+export const BLOOM_MIX_FS = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUV;
+uniform sampler2D uB1;
+uniform sampler2D uB2;
+uniform sampler2D uB3;
+out vec4 o;
+void main(){ o = vec4(texture(uB1, vUV).rgb * 0.5 + texture(uB2, vUV).rgb * 0.8 + texture(uB3, vUV).rgb * 1.1, 1.0); }`;
+
 export const COPY_FS = /* glsl */ `#version 300 es
 precision highp float;
 in vec2 vUV;
@@ -519,9 +582,7 @@ export const COMPOSITE_FS = /* glsl */ `#version 300 es
 precision highp float;
 in vec2 vUV;
 uniform sampler2D uScene;
-uniform sampler2D uB1;
-uniform sampler2D uB2;
-uniform sampler2D uB3;
+uniform sampler2D uBloomTex; // B1*0.5 + B2*0.8 + B3*1.1, pre-mixed at half res
 uniform vec2 uView;     // internal size
 uniform vec2 uScreen;   // screen px
 uniform vec2 uFocus;    // zoom focus (internal uv)
@@ -578,7 +639,7 @@ void main(){
     vec2 dir = (snapped - 0.5) * uCA / uView * 6.0;
     c = vec3(sampleScene(snapped + dir).r, sampleScene(snapped).g, sampleScene(snapped - dir).b);
   } else c = sampleScene(snapped);
-  vec3 bl = texture(uB1, iuv).rgb * 0.5 + texture(uB2, iuv).rgb * 0.8 + texture(uB3, iuv).rgb * 1.1;
+  vec3 bl = texture(uBloomTex, iuv).rgb;
   c += bl * uBloom;
   // soft shoulder so HDR highlights don't clip harshly; leaves 0..0.8 untouched
   c = mix(c, 0.8 + (1.0 - exp(-(c - 0.8) * 2.5)) * 0.35, step(0.8, c));
