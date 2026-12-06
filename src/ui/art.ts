@@ -136,7 +136,7 @@ export function frameCss(key: string, f: FrameSpec) {
  * Portrait pixels are drawn at an integer device scale close to half an art
  * pixel, so the detailed busts read well at card size.
  */
-export function heroCanvas(hero: HeroId, w: number, h: number, o: { splash?: boolean; focusY?: number; focusX?: number; bg?: boolean; scale?: number; gray?: boolean } = {}) {
+export function heroCanvas(hero: HeroId, w: number, h: number, o: { splash?: boolean; full?: boolean; focusY?: number; focusX?: number; bg?: boolean; scale?: number; gray?: boolean } = {}) {
   const k = U.k;
   const cv = document.createElement('canvas');
   cv.width = Math.max(1, w * k);
@@ -164,6 +164,23 @@ export function heroCanvas(hero: HeroId, w: number, h: number, o: { splash?: boo
   }
   if (!hasSheet(hero)) return cv;
   const sh = sheet(hero);
+  if (o.full) {
+    // whole body: idle, 3/4 facing (SE), bottom-anchored. One shared scale so heroes keep their
+    // relative sizes, clamped per hero so the big ones never overflow the frame.
+    const fr = (sh.meta.anims.idle ?? Object.values(sh.meta.anims)[0]).dirs[1][0];
+    const fw = fr[2], fh = fr[3];
+    const fit = Math.min((cv.width - 2 * k) / fw, (cv.height - k) / fh);
+    let sc = Math.min(fit, (cv.height * 0.97) / 50);
+    // integer device scale when it costs little size: crisp pixels
+    if (sc >= 1 && Math.floor(sc) / sc >= 0.78) sc = Math.floor(sc);
+    const dw = Math.round(fw * sc), dh = Math.round(fh * sc);
+    const ox = Math.round((cv.width - dw) / 2);
+    const oy = cv.height - dh - Math.round(k * 0.5);
+    if (o.gray) g.filter = 'grayscale(1) brightness(0.6)';
+    g.drawImage(sh.img, fr[0], fr[1], fw, fh, ox, oy, dw, dh);
+    g.filter = 'none';
+    return cv;
+  }
   const rc = o.splash ? sh.meta.splash : sh.meta.portrait;
   const ps = o.scale ?? Math.max(1, Math.round(k / 2));
   const dw = rc[2] * ps, dh = rc[3] * ps;

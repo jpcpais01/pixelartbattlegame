@@ -38,28 +38,30 @@ export interface SceneParams {
 // ------------------------------------------------------------------ layout (shared with ground.ts and the runtime via map.json)
 
 /** plaza / board centre x */
-export const CX = 0.275;
+export const CX = 0;
 export const Y_TERRACE = 0.9;
 /** quay wall face (terrace front) */
-export const Z_WALL = -6.15;
+export const Z_WALL = -6.4;
 /** canal between the wall and the plaza's near bank */
-export const CANAL = { z0: Z_WALL, z1: -4.98, y: -0.24, bottom: -0.55 };
-export const ARCH = { x: CX, z: -7.55, base: Y_TERRACE, px: 1.22, ph: 1.55, R: 1.22 };
-export const ARCH_CRYSTAL = { x: CX, y: Y_TERRACE + 1.55, z: -7.55 };
+export const CANAL = { z0: Z_WALL, z1: -5.23, y: -0.24, bottom: -0.55 };
+/** |x| of the canal mouths (where the water spills off the island) */
+export const CANAL_END = 9.3;
+export const ARCH = { x: CX, z: -7.8, base: Y_TERRACE, px: 1.22, ph: 1.55, R: 1.22 };
+export const ARCH_CRYSTAL = { x: CX, y: Y_TERRACE + 1.55, z: -7.8 };
 export const SPOUTS = [CX - 2.45, CX + 2.45];
-export const STAIR = { hw: 0.78, z0: -4.74 };
+export const STAIR = { hw: 0.78, z0: -4.99 };
 /** rune obelisks at the ends of the halfway line */
-export const OBELISKS = [{ x: CX - 4.58, z: -0.02 }, { x: CX + 4.6, z: -0.02 }];
+export const OBELISKS = [{ x: CX - 4.42, z: 0 }, { x: CX + 4.42, z: 0 }];
 export const OBELISK_H = 1.5;
-export const LANTERNS = [{ x: -4.78, z: 5.0 }, { x: 4.95, z: 5.0 }];
+export const LANTERNS = [{ x: CX - 4.58, z: 4.8 }, { x: CX + 4.58, z: 4.8 }];
 export const LANTERN_Y = 0.98;
 export const TREES = [
-  { x: CX - 5.35, z: -7.7, seed: 1, s: 1.05 },
-  { x: CX + 5.45, z: -7.95, seed: 2, s: 1.0 },
+  { x: CX - 5.35, z: -7.95, seed: 1, s: 1.05 },
+  { x: CX + 5.45, z: -8.2, seed: 2, s: 1.0 },
 ];
 export const CLUSTERS: { x: number; z: number; y: number; s: number; seed: number }[] = [
-  { x: CX - 3.65, z: -7.0, y: Y_TERRACE, s: 0.95, seed: 1 },
-  { x: CX + 3.75, z: -6.95, y: Y_TERRACE, s: 0.85, seed: 2 },
+  { x: CX - 3.65, z: -7.25, y: Y_TERRACE, s: 0.95, seed: 1 },
+  { x: CX + 3.75, z: -7.2, y: Y_TERRACE, s: 0.85, seed: 2 },
   { x: CX - 5.55, z: 2.55, y: 0, s: 0.75, seed: 3 },
   { x: CX + 5.65, z: -2.75, y: 0, s: 0.7, seed: 4 },
 ];
@@ -149,10 +151,10 @@ function extrude(d2: number, y: number, y0: number, y1: number, r = 0) {
   return Math.min(Math.max(dx, dy), 0) + Math.sqrt(mx * mx + my * my) - r;
 }
 
-const ICX = CX, ICZ = -1.6;
+const ICX = CX, ICZ = -1.7;
 /** island outline: signed 2D distance (negative inside) */
 export function islandD2(x: number, z: number) {
-  const rx = 9.3, rz = z > ICZ ? 8.0 : 8.35;
+  const rx = 9.3, rz = z > ICZ ? 8.3 : 8.5;
   const dx = Math.abs(x - ICX) / rx, dz = Math.abs(z - ICZ) / rz;
   const n = 2.5;
   const r = Math.pow(Math.pow(dx, n) + Math.pow(dz, n), 1 / n);
@@ -161,9 +163,17 @@ export function islandD2(x: number, z: number) {
   d += (fbm2(x * 0.24 + 11, z * 0.24 + 5, 3) - 0.5) * 4.2;
   d += (fbm2(x * 0.5 + 3, z * 0.5, 3) - 0.5) * 1.4;
   // the plaza, the bench strip and the terrace court stay solid (rounded keep)
-  const kx = Math.abs(x - CX) - 5.6, kz = Math.max(z - 5.75, -8.9 - z);
+  const kx = Math.abs(x - CX) - 5.5, kz = Math.max(z - 6.3, -9.15 - z);
   const keep = Math.hypot(Math.max(kx, 0), Math.max(kz, 0)) + Math.min(Math.max(kx, kz), 0) - 0.0;
-  return Math.min(d, keep + 0.4 * 0);
+  d = Math.min(d, keep);
+  // the canal leaves the island through a clean, squared-off mouth on both sides
+  const wm = clamp((1.35 - Math.abs(z - (CANAL.z0 + CANAL.z1) / 2)) / 0.5, 0, 1);
+  if (wm > 0) d = d * (1 - wm) + (Math.abs(x - CX) - CANAL_END) * wm;
+  // ...and the rim recedes on both sides of it, so the mouths stand out like spillway headlands
+  // (nothing near a spill sticks out past it, so the falls hang free in the sky)
+  const dzm = Math.abs(z - (CANAL.z0 + CANAL.z1) / 2);
+  if (dzm < 4.2) d = Math.max(d, Math.abs(x - CX) - (CANAL_END - 0.6 * Math.max(0, dzm - 0.62) + Math.max(0, dzm - 2.7) * 1.6));
+  return d;
 }
 
 /** outermost island x along a row z, on side s (-1 left, +1 right) */
@@ -173,7 +183,9 @@ export function rimX(z: number, s: number) {
   return x;
 }
 const ZC = (CANAL.z0 + CANAL.z1) / 2;
-export const CANAL_ENDS = [rimX(ZC, -1), rimX(ZC, 1)];
+export const CANAL_ENDS = [CX - CANAL_END, CX + CANAL_END];
+/** stone piers flanking each canal mouth on the near bank */
+export const PIERS = CANAL_ENDS.map((x) => ({ x: x - Math.sign(x - CX) * 0.27, z: CANAL.z1 + 0.25 }));
 
 // ------------------------------------------------------------------ the island body (ground, cliffs)
 
@@ -450,9 +462,9 @@ function veilMat(x: number, y: number) {
 // ------------------------------------------------------------------ broken columns + rubble
 
 export const COLUMNS = [
-  { x: CX - 2.45, z: -7.1, h: 1.5, cut: 0.35 },
-  { x: CX + 2.55, z: -7.2, h: 0.8, cut: -0.3 },
-  { x: CX - 7.0, z: -6.9, h: 0.55, cut: 0.4 },
+  { x: CX - 2.45, z: -7.35, h: 1.5, cut: 0.35 },
+  { x: CX + 2.55, z: -7.45, h: 0.8, cut: -0.3 },
+  { x: CX - 7.0, z: -7.15, h: 0.55, cut: 0.4 },
 ];
 function columnsD(x: number, y: number, z: number) {
   let d = 1e9;
@@ -470,7 +482,7 @@ function columnsD(x: number, y: number, z: number) {
   }
   {
     // fallen drum on the terrace
-    const lx = x - (CX + 3.1), lz = z - -6.6, ly = y - (Y_TERRACE + 0.22);
+    const lx = x - (CX + 3.1), lz = z - -6.85, ly = y - (Y_TERRACE + 0.22);
     const c = Math.cos(0.5), sn = Math.sin(0.5);
     const rx = c * lx - sn * lz, rz = sn * lx + c * lz;
     d = Math.min(d, Math.max(Math.hypot(ly, rz) - 0.22, Math.abs(rx) - 0.28));
@@ -482,9 +494,9 @@ function columnsD(x: number, y: number, z: number) {
   return d;
 }
 export const RUBBLE: number[][] = [
-  [CX - 2.0, Y_TERRACE + 0.08, -6.75, 0.1], [CX - 2.9, Y_TERRACE + 0.07, -6.55, 0.08], [CX + 2.1, Y_TERRACE + 0.08, -6.8, 0.09],
+  [CX - 2.0, Y_TERRACE + 0.08, -7.0, 0.1], [CX - 2.9, Y_TERRACE + 0.07, -6.8, 0.08], [CX + 2.1, Y_TERRACE + 0.08, -7.05, 0.09],
   [CX - 5.35, 0.07, 3.6, 0.1], [CX + 5.5, 0.08, 1.9, 0.11], [CX - 5.6, 0.06, -3.2, 0.09], [CX + 5.2, 0.06, -4.3, 0.08],
-  [CX - 6.4, 0.08, 0.9, 0.14], [CX + 6.6, 0.07, -0.8, 0.12], [CX - 3.2, 0.06, 6.0, 0.08], [CX + 3.6, 0.07, 5.95, 0.1],
+  [CX - 6.4, 0.08, 0.9, 0.14], [CX + 6.6, 0.07, -0.8, 0.12], [CX - 4.6, 0.06, 6.15, 0.08], [CX + 4.9, 0.07, 6.1, 0.1],
 ];
 function columnsMat(x: number, y: number, z: number, _nx: number, ny: number) {
   if (ny > 0.6 && vnoise3(x * 7, y * 7, z * 7) > 0.5) return M.moss;
@@ -699,6 +711,28 @@ function lanternMat(x: number, y: number, z: number, nx: number, ny: number) {
   return M.stone;
 }
 
+// ------------------------------------------------------------------ canal-mouth piers
+
+function pierD(x: number, y: number, z: number) {
+  let d = 1e9;
+  for (const p of PIERS) {
+    const lx = x - p.x, lz = z - p.z;
+    if (Math.abs(lx) > 0.6 || Math.abs(lz) > 0.6) { d = Math.min(d, Math.hypot(lx, lz) - 0.4); continue; }
+    let s = sdBox(lx, y - 0.05, lz, 0.22, 0.05, 0.22, 0.015);
+    s = Math.min(s, sdBox(lx, y - 0.3, lz, 0.15, 0.22, 0.15, 0.015));
+    s = Math.min(s, sdBox(lx, y - 0.55, lz, 0.19, 0.04, 0.19, 0.01));
+    s = Math.min(s, Math.max(sdHex2(lx, lz, 0.07 * clamp((0.86 - y) / 0.12, 0, 1) + 0.001) * 0.8, 0.58 - y, y - 0.86));
+    d = Math.min(d, s);
+  }
+  return d;
+}
+function pierMat(x: number, y: number, z: number, _nx: number, ny: number) {
+  if (y > 0.6) return M.crystal;
+  if (y > 0.5) return M.gold;
+  if (ny > 0.6 && vnoise3(x * 8, y * 8, z * 8) > 0.55) return M.moss;
+  return y < 0.1 ? M.stoneDark : M.stone;
+}
+
 // ------------------------------------------------------------------ sprites: floating crystal, banners, flora, islets
 
 function archCrystalD(x: number, y: number, z: number) {
@@ -833,15 +867,16 @@ export function buildScene(p: SceneParams): Obj[] {
   const out: Obj[] = [];
   const t = p.t ?? 0;
   const g = p.mode === 'ground' || p.mode === 'reflect' ? 'ground' : 'bg';
-  out.push(obj('island', g, [CX - 10.5, -10.5, -10.2, CX + 10.5, Y_TERRACE + 0.1, 7.2], islandBody, islandMat));
+  out.push(obj('island', g, [CX - 10.5, -10.5, -10.5, CX + 10.5, Y_TERRACE + 0.1, 7.5], islandBody, islandMat));
   out.push(obj('stairs', g, [CX - 1.05, CANAL.bottom - 0.02, Z_WALL - 0.25, CX + 1.05, Y_TERRACE + 0.2, STAIR.z0 + 0.2], stairsD, stairsMat));
   out.push(obj('spouts', g, [SPOUTS[0] - 0.4, 0.05, Z_WALL - 0.05, SPOUTS[1] + 0.4, 0.75, Z_WALL + 0.3], spoutD, spoutMat));
   out.push(obj('water', 'water', [CX - 11, CANAL.y - 0.06, CANAL.z0 - 0.01, CX + 11, CANAL.y + 0.01, CANAL.z1 + 0.01], waterD, M.water, { cast: false, occ: false }));
   out.push(obj('arch', g, [ARCH.x - 1.8, Y_TERRACE - 0.02, ARCH.z - 0.7, ARCH.x + 1.8, Y_TERRACE + 0.3 + ARCH.ph + 0.13 + ARCH.R + 0.45, ARCH.z + 0.7], archD, archMat));
   out.push(obj('veil', g, [ARCH.x - 1.1, Y_TERRACE + 0.1, ARCH.z - 0.05, ARCH.x + 1.1, Y_TERRACE + 0.3 + ARCH.ph + 0.13 + ARCH.R, ARCH.z + 0.05], veilD, (x, y) => veilMat(x, y), { cast: false }));
-  out.push(obj('columns', g, [CX - 7.6, -0.05, -7.8, CX + 7.0, Y_TERRACE + 1.9, 6.2], columnsD, columnsMat));
+  out.push(obj('columns', g, [CX - 7.6, -0.05, -8.1, CX + 7.0, Y_TERRACE + 1.9, 6.6], columnsD, columnsMat));
   out.push(obj('obelisks', g, [OBELISKS[0].x - 0.4, -0.02, -0.4, OBELISKS[1].x + 0.4, 0.2 + OBELISK_H + 0.2, 0.4], obeliskD, obeliskMat));
-  out.push(obj('lanterns', g, [LANTERNS[0].x - 0.25, -0.02, 4.7, LANTERNS[1].x + 0.25, 1.3, 5.3], lanternD, lanternMat));
+  out.push(obj('piers', g, [CX - CANAL_END - 0.1, -0.02, CANAL.z1 - 0.1, CX + CANAL_END + 0.1, 0.95, CANAL.z1 + 0.6], pierD, pierMat));
+  out.push(obj('lanterns', g, [LANTERNS[0].x - 0.25, -0.02, LANTERNS[0].z - 0.3, LANTERNS[1].x + 0.25, 1.3, LANTERNS[0].z + 0.3], lanternD, lanternMat));
   CLUSTER_CRY.forEach((list, i) => {
     const c = CLUSTERS[i];
     const R = 1.6 * c.s;
@@ -856,7 +891,7 @@ export function buildScene(p: SceneParams): Obj[] {
     const b = TREES[i];
     out.push(obj('tree' + i, g, [b.x - 1.7, Y_TERRACE - 0.2, b.z - 1.4, b.x + 1.7, Y_TERRACE + 3.5, b.z + 1.4], (x, y, z) => treeD(tp, x, y, z), treeMat(tp)));
   });
-  out.push(obj('roots', g, [CX - 10.5, -5, -10.2, CX + 10.5, -0.25, 7.4], rootsD, (x, y, z) => (vnoise3(x * 4, y * 4, z * 4) > 0.74 ? M.rootMoss : M.root)));
+  out.push(obj('roots', g, [CX - 10.5, -5, -10.5, CX + 10.5, -0.25, 7.7], rootsD, (x, y, z) => (vnoise3(x * 4, y * 4, z * 4) > 0.74 ? M.rootMoss : M.root)));
   // animated props: in the ground bake they only cast shadows
   const pl = (name: string) => (p.mode === name ? 'sprite' : 'shadow');
   out.push(obj('archCrystal', pl('archCrystal'), [ARCH_CRYSTAL.x - 0.4, ARCH_CRYSTAL.y - 0.6, ARCH_CRYSTAL.z - 0.4, ARCH_CRYSTAL.x + 0.4, ARCH_CRYSTAL.y + 0.6, ARCH_CRYSTAL.z + 0.4], archCrystalD, M.crystal, { cast: false }));
@@ -880,4 +915,5 @@ export function buildScene(p: SceneParams): Obj[] {
 
 // ------------------------------------------------------------------ placements exported to the runtime
 
-export const SIDE_FALLS = CANAL_ENDS.map((x, i) => ({ x: x + (i ? -0.12 : 0.12), z: ZC, y: CANAL.y }));
+/** side spills: anchored at each canal mouth's lip, far-bank end (the sprite's lip spans the canal width) */
+export const SIDE_FALLS = CANAL_ENDS.map((x) => ({ x, z: CANAL.z0, y: CANAL.y }));

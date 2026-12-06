@@ -43,7 +43,14 @@ export interface Status {
   until: number;
   value: number;
   src: number;
+  /** damage-over-time statuses: tick of the next 0.5s pulse */
+  next?: number;
 }
+
+/** damage-over-time statuses (value = damage per second, pulses every 0.5s) */
+export const DOT_KINDS = new Set(['burn', 'bleed', 'poison']);
+/** minimum spacing between two legendary cinematics in one battle */
+export const LEG_GAP = sec(3);
 
 export interface Action {
   slot: Slot;
@@ -126,7 +133,7 @@ export class Unit {
     this.hp = this.base.hp;
     this.mana = this.base.manaStart;
     this.x = hexX(col, row);
-    this.z = hexZ(row);
+    this.z = hexZ(col, row);
     this.fz = team === 0 ? -1 : 1;
   }
 
@@ -337,11 +344,11 @@ export class Battle {
     this.occ[u.row * COLS + u.col] = -1;
     this.occ[row * COLS + col] = u.uid;
     const fx = u.motion && this.tick < u.motion.end ? u.x : hexX(u.col, u.row);
-    const fz = u.motion && this.tick < u.motion.end ? u.z : hexZ(u.row);
+    const fz = u.motion && this.tick < u.motion.end ? u.z : hexZ(u.col, u.row);
     u.col = col;
     u.row = row;
     u.x = hexX(col, row);
-    u.z = hexZ(row);
+    u.z = hexZ(col, row);
     const end = this.tick + Math.max(1, sec(dur));
     u.motion = { fx, fz, tx: u.x, tz: u.z, start: this.tick, end, arc, kind };
     u.lastMoved = this.tick;
@@ -370,12 +377,25 @@ export class Battle {
     const until = this.tick + sec(dur);
     const cur = u.statuses.get(kind);
     if (cur && cur.until >= until && cur.value >= value) return;
-    u.statuses.set(kind, { kind, until: Math.max(until, cur?.until ?? 0), value: Math.max(value, cur?.value ?? 0), src });
+    const st: Status = { kind, until: Math.max(until, cur?.until ?? 0), value: Math.max(value, cur?.value ?? 0), src };
+    // keep the pulse rhythm of a running damage-over-time effect when it is refreshed
+    if (DOT_KINDS.has(kind)) st.next = cur?.next ?? this.tick + 15;
+    u.statuses.set(kind, st);
     if (kind === 'stun' || kind === 'freeze' || kind === 'knockup') {
       if (u.action && !u.action.locked) u.action = null;
     }
     if (kind === 'taunt' && src >= 0) u.target = src;
     this.emit({ type: 'status', t: this.tick, u: u.uid, kind, end: until, src });
+  }
+
+  /** incapacitate a unit regardless of crowd-control immunity (halos, rebirths, time stop) */
+  hold(u: Unit, dur: number, src = -1) {
+    if (!u.alive) return;
+    const until = this.tick + sec(dur);
+    const cur = u.statuses.get('stun');
+    u.statuses.set('stun', { kind: 'stun', until: Math.max(until, cur?.until ?? 0), value: 0, src });
+    if (u.action && !u.action.locked) u.action = null;
+    this.emit({ type: 'status', t: this.tick, u: u.uid, kind: 'stun', end: until, src });
   }
 
   shieldUnit(u: Unit, amt: number, dur: number, src?: Unit, key?: string) {
@@ -403,12 +423,16 @@ export class Battle {
     if (t.has('untargetable') && o.tag !== 'pierce') return 0;
     let amt = raw;
     let crit = !!o.crit;
-    if (src && (o.attack || o.canCrit) && !crit && this.rng.chance(src.stat('crit'))) crit = true;
-    if (crit && src) amt *= src.stat('critDmg');
-    if (src) amt *= src.stat('amp');
-    if (this.tick > OVERTIME) amt *= 1 + (this.tick - OVERTIME) / sec(8);
-    if (t.has('mark')) amt *= 1 + t.statuses.get('mark')!.value;
-    amt *= Math.max(0.1, 1 - t.stat('dr'));
+    // bonus damage ('x:...' = a % of a hit that was already amplified) and reflected damage are dealt as-is
+    const flat = o.tag === 'reflect' || !!o.tag?.startsWith('x:');
+    if (!flat) {
+      if (src && (o.attack || o.canCrit) && !crit && this.rng.chance(src.stat('crit'))) crit = true;
+      if (crit && src) amt *= src.stat('critDmg');
+      if (src) amt *= src.stat('amp');
+      if (this.tick > OVERTIME) amt *= 1 + (this.tick - OVERTIME) / sec(8);
+      if (t.has('mark')) amt *= 1 + t.statuses.get('mark')!.value;
+      amt *= Math.max(0.1, 1 - t.stat('dr'));
+    }
     if (dtype === 'phys') amt *= 100 / (100 + Math.max(0, t.stat('armor') - (t.has('sunder') ? 30 : 0)));
     else if (dtype === 'magic') amt *= 100 / (100 + Math.max(0, t.stat('mr') - (t.has('shred') ? 30 : 0)));
     amt = Math.max(1, Math.round(amt));
@@ -466,7 +490,7 @@ export class Battle {
     u.col = c.col;
     u.row = c.row;
     u.x = hexX(c.col, c.row);
-    u.z = hexZ(c.row);
+    u.z = hexZ(c.col, c.row);
     this.occ[c.row * COLS + c.col] = u.uid;
     u.hp = u.maxHp * hpFrac;
     u.statuses.clear();
@@ -485,7 +509,12 @@ export class Battle {
     return p;
   }
 
+  /** true when a new legendary cinematic may start now (they are spaced LEG_GAP apart so they never pile up) */
+  legendaryReady() {
+    return this.tick >= (this.flags.legNext ?? 0);
+  }
   legendary(u: Unit, aug: string, x: number, z: number, data: Record<string, number> = {}) {
+    this.flags.legNext = Math.max(this.flags.legNext ?? 0, this.tick) + LEG_GAP;
     this.emit({ type: 'legendary', t: this.tick, u: u.uid, aug, x, z, data });
   }
 
@@ -530,12 +559,14 @@ export class Battle {
     const T = this.tick;
     // expire statuses / buffs / shields
     for (const [k, s] of u.statuses) {
-      if (s.until <= T) u.statuses.delete(k);
-      else if ((k === 'burn' || k === 'bleed' || k === 'poison') && (T - s.until) % 15 === 0) {
+      // damage over time pulses every 0.5s for value/2, including the pulse on the final tick
+      if (s.next !== undefined && T >= s.next && s.next <= s.until) {
+        s.next += 15;
         const src = this.byId.get(s.src) ?? null;
         this.damage(src, u, s.value * 0.5, k === 'bleed' ? 'true' : 'magic', { tag: k, noVamp: k !== 'bleed' });
         if (!u.alive) return;
       }
+      if (s.until <= T) u.statuses.delete(k);
     }
     if (u.buffs.length) u.buffs = u.buffs.filter((b) => b.until > T);
     if (u.shields.length) u.shields = u.shields.filter((s) => s.until > T && s.amt > 0);
@@ -696,7 +727,7 @@ export class Battle {
     }
     if (next < 0) return;
     const nc = next % COLS, nr = (next / COLS) | 0;
-    this.face(u, hexX(nc, nr), hexZ(nr));
+    this.face(u, hexX(nc, nr), hexZ(nc, nr));
     const spd = Math.max(0.5, u.stat('speed') * (u.has('slow') ? 0.6 : 1));
     this.placeAt(u, nc, nr, 'walk', 1 / spd);
   }

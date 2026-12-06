@@ -49,6 +49,13 @@ const CLOUD_TINT: RGBA = [1, 1, 1, 1];
 /** cloud-bank base tone (paint2d CLOUD_TONES[1]) */
 const BANK_BASE: C3 = [0xc9 / 255, 0xb2 / 255, 0xcd / 255];
 
+const SPRAY: RGBA = [0.8, 0.93, 0.98, 1];
+/** horizontal throw of the side spills (px), same curve as falls.ts sideFall */
+const sideArc = (d: number) => 18 * (1 - Math.exp(-Math.sqrt(Math.max(0, d)) / 5.2));
+
+/** mist puff opacity over its life: quick fade in, solid, short dithered fade out (keeps the mist crisp) */
+const puffA = (p: number) => (p < 0.1 ? p / 0.1 : p > 0.72 ? Math.max(0, (1 - p) / 0.28) : 1);
+
 const hh = (n: number) => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
@@ -60,7 +67,7 @@ const ISLETS = [
   { x: CX + 3.2, y: 1.1, z: -12.8, v: 1, d: 1, ph: 2, fall: false },
   { x: CX - 7.6, y: 2.6, z: -12.0, v: 2, d: 1, ph: 4, fall: false },
   { x: CX - 10.6, y: 0.4, z: -6.0, v: 1, d: 1, ph: 1, fall: false },
-  { x: CX + 10.2, y: -2.6, z: 1.5, v: 0, d: 0, ph: 3, fall: true },
+  { x: CX + 11.6, y: -3.6, z: 2.6, v: 0, d: 0, ph: 3, fall: true },
   { x: CX - 3.5, y: -7.2, z: 5.0, v: 1, d: 0, ph: 5, fall: false },
   { x: CX + 4.0, y: -6.9, z: 6.0, v: 2, d: 0, ph: 2.5, fall: false },
 ];
@@ -87,12 +94,14 @@ function buildGridArt(r: Renderer): GridArt {
   const RC = HEX_W / Math.sqrt(3);
   const KX = PPU, KZ = PPU * GROUND;
   // world-pixel bounds of the player half (rows 4..7)
-  const bx0 = Math.floor(hexX(0, 4) * KX - HEX_W * KX / 2) - 2, bx1 = Math.ceil(hexX(COLS - 1, 5) * KX + HEX_W * KX / 2) + 2;
-  const by0 = Math.floor(hexZ(4) * KZ - RC * KZ) - 2, by1 = Math.ceil(hexZ(ROWS - 1) * KZ + RC * KZ) + 2;
+  // flat-top cells: circumradius RC (corners at +-x), half height HEX_W/2 (flat edges at +-z)
+  const HZ = HEX_W / 2;
+  const bx0 = Math.floor(hexX(0, 4) * KX - RC * KX) - 2, bx1 = Math.ceil(hexX(COLS - 1, 4) * KX + RC * KX) + 2;
+  const by0 = Math.floor(hexZ(0, 4) * KZ - HZ * KZ) - 2, by1 = Math.ceil(hexZ(1, ROWS - 1) * KZ + HZ * KZ) + 2;
   const RW = bx1 - bx0 + 1, RH = by1 - by0 + 1;
   const padRX = 0.47 * KX, padRY = 0.47 * KZ;
   const PW = Math.ceil(padRX * 2) + 3, PH = Math.ceil(padRY * 2) + 3;
-  const W = RW, H = RH * 5 + PH + 6;
+  const W = RW, H = RH * 9 + PH + 6;
   const px = new Uint8ClampedArray(W * H * 4);
   const set = (x: number, y: number, v: number) => {
     if (x < 0 || y < 0 || x >= W || y >= H) return;
@@ -102,9 +111,9 @@ function buildGridArt(r: Renderer): GridArt {
     px[i + 3] = 255;
   };
   const verts = (c: number, rr: number) => {
-    const cx = hexX(c, rr) * KX, cz = hexZ(rr) * KZ;
-    const hw = (HEX_W / 2) * KX, t = RC * KZ, s = (RC / 2) * KZ;
-    return [[cx, cz - t], [cx + hw, cz - s], [cx + hw, cz + s], [cx, cz + t], [cx - hw, cz + s], [cx - hw, cz - s]];
+    const cx = hexX(c, rr) * KX, cz = hexZ(c, rr) * KZ;
+    const r = RC * KX, h = (RC / 2) * KX, t = HZ * KZ;
+    return [[cx - r, cz], [cx - h, cz - t], [cx + h, cz - t], [cx + r, cz], [cx + h, cz + t], [cx - h, cz + t]];
   };
   // one pixel per column (shallow) or row (steep), endpoints ordered so shared edges rasterise identically
   const line = (oy: number, a: number[], b: number[], v: number) => {
@@ -116,9 +125,11 @@ function buildGridArt(r: Renderer): GridArt {
         set(x - bx0, Math.round(a[1] + t * dy) - by0 + oy, v);
       }
     } else {
+      // steep: walk rows top to bottom (the x-ordering above may leave dy < 0)
+      if (a[1] > b[1]) [a, b] = [b, a];
       for (let y = Math.round(a[1]); y <= Math.round(b[1]); y++) {
-        const t = Math.max(0, Math.min(1, (y - a[1]) / (dy || 1)));
-        set(Math.round(a[0] + t * dx) - bx0, y - by0 + oy, v);
+        const t = Math.max(0, Math.min(1, (y - a[1]) / (b[1] - a[1] || 1)));
+        set(Math.round(a[0] + t * (b[0] - a[0])) - bx0, y - by0 + oy, v);
       }
     }
   };
@@ -134,21 +145,21 @@ function buildGridArt(r: Renderer): GridArt {
     for (let k = 0; k < 6; k++) line(0, V[k], V[(k + 1) % 6], count.get(edgeKey(V[k], V[(k + 1) % 6]))! > 1 ? 0.8 : 1);
   }
   for (let rr = 4; rr < ROWS; rr++) for (let c = 0; c < COLS; c++) for (const p of verts(c, rr)) set(Math.round(p[0]) - bx0, Math.round(p[1]) - by0, 1);
-  // regions 1-4: per-cell fills (inset) and edges, split by row parity so a cell's rect holds only its own art
+  // regions 1-8: per-cell fills (inset) and edges, split by (column, row) parity so a cell's rect holds only its own art
   for (let rr = 4; rr < ROWS; rr++) for (let c = 0; c < COLS; c++) {
-    const par = rr & 1;
-    const oyF = RH * (1 + par), oyE = RH * (3 + par);
-    const cx = hexX(c, rr), cz = hexZ(rr);
+    const par = (c & 1) + 2 * (rr & 1);
+    const oyF = RH * (1 + par), oyE = RH * (5 + par);
+    const cx = hexX(c, rr), cz = hexZ(c, rr);
     for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) {
       const wx = Math.abs((x + 0.5) / KX - cx), wz = Math.abs((y + 0.5) / KZ - cz);
-      const hw = HEX_W / 2 - 1.6 / KX, R = RC - 1.6 / KZ;
-      if (wx <= hw && wz <= R - (wx * R) / (HEX_W / 2)) set(x - bx0, y - by0 + oyF, 1);
+      const hz = HZ - 1.6 / KZ, R = RC - 1.6 / KX;
+      if (wz <= hz && wx <= R - wz / Math.sqrt(3)) set(x - bx0, y - by0 + oyF, 1);
     }
     const V = verts(c, rr);
     for (let k = 0; k < 6; k++) line(oyE, V[k], V[(k + 1) % 6], 1);
   }
   // region 5: bench pad ring (1px ellipse outline)
-  const pcx = Math.floor(PW / 2), pcy = Math.floor(PH / 2), poy = RH * 5 + 3;
+  const pcx = Math.floor(PW / 2), pcy = Math.floor(PH / 2), poy = RH * 9 + 3;
   const inside = (x: number, y: number) => ((x - pcx) / padRX) ** 2 + ((y - pcy) / padRY) ** 2 <= 1;
   for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
     if (inside(x, y) && (!inside(x + 1, y) || !inside(x - 1, y) || !inside(x, y + 1) || !inside(x, y - 1))) {
@@ -161,8 +172,8 @@ function buildGridArt(r: Renderer): GridArt {
   return {
     tex,
     lines: reg(0),
-    fill: [reg(1), reg(2)],
-    edge: [reg(3), reg(4)],
+    fill: [reg(1), reg(2), reg(3), reg(4)],
+    edge: [reg(5), reg(6), reg(7), reg(8)],
     pad: { u: 0, v: poy, w: PW, h: PH, x0: -pcx, y0: -pcy },
   };
 }
@@ -193,7 +204,7 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
 
   const map: MapLayer = {
     palette: { skyTop: [0.27, 0.42, 0.75], skyBot: [1.0, 0.8, 0.66], cloud: [0.97, 0.9, 0.9], amb: [1, 0.97, 0.94] },
-    frame: { zTop: hexZ(0) - 1.75, zBottom: BENCH_Z + 0.75 },
+    frame: { zTop: hexZ(0, 0) - 1.75, zBottom: BENCH_Z + 0.75 },
     draw(out, time, dt) {
       const cam = out.cam;
       const t = time;
@@ -213,7 +224,7 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
         const sx = X(s.x), sy = Y(s.z, s.y) + bob;
         if (!onScreen(sx, sy, 90)) continue;
         spr(out.geo, 'islet' + s.v, s.d, sx, sy, 0.997 + s.d * 0.001);
-        if (s.fall) spr(out.geo, 'isletFall', Math.floor(t * 10 + s.ph * 3), sx + Math.round((s.v === 0 ? 12 : 8) * (s.d ? 0.6 : 1)) * (s.x > CX ? -1 : 1), sy + 2, 0.997 + s.d * 0.001);
+        if (s.fall) spr(out.geo, 'isletFall', Math.floor(t * 12 + s.ph * 3), sx + Math.round((s.v === 0 ? 12 : 8) * (s.d ? 0.6 : 1)) * (s.x > CX ? -1 : 1), sy + 2, 0.997 + s.d * 0.001);
       }
 
       // ---- sea of clouds below the island: two banks drifting at different speeds (parallax)
@@ -253,11 +264,64 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
       // ---- ground
       out.geo.push({ tex: ground.color, ntex: ground.nrm, i: { x: ox - G.ax, y: oy - G.ay, w: G.w, h: G.h, u: 0, v: 0, uw: G.w, vh: G.h, depth: 0.99 } });
 
-      // ---- waterfalls: spouts into the canal, canal ends off the sides, front spouts into the sky
-      const wf = Math.floor(t * 16);
-      META.cascades.forEach((c, i) => spr(out.geo, 'cascade', wf + i * 5, X(c.x), Y(c.z, c.y), cam.depth(c.z + 0.2)));
-      META.sideFalls.forEach((c, i) => spr(out.geo, 'sideFall', wf + i * 7, X(c.x), Y(c.z, c.y), 0.988, undefined, i === 1));
-      META.frontFalls.forEach((c, i) => spr(out.geo, 'frontFall', wf + i * 3, X(c.x), Y(c.z, c.y), 0.988));
+      // ---- waterfalls: spouts into the canal, spills off both canal mouths, front spouts into the sky.
+      // The sheets are baked loops (tools/bake/map/falls.ts); here they get drifting mist puffs and
+      // flung droplets (stateless: every particle is a pure function of time).
+      const wf = Math.floor(t * 15);
+      META.cascades.forEach((c, i) => {
+        const sx = X(c.x), sy = Y(c.z, c.y);
+        spr(out.geo, 'cascade', wf + i * 5, sx, sy, cam.depth(c.z + 0.2));
+        // a little spray mist rising off the churn
+        for (let k = 0; k < 2; k++) {
+          const p = (t * 0.45 + k * 0.5 + i * 0.27) % 1;
+          const a = puffA(p);
+          spr(out.geo, 'puff', 0, sx + Math.round((k ? 3 : -3) + Math.sin(t * 1.3 + k * 2 + i) * 1.5), sy + c.land - Math.round(p * 7), cam.depth(c.z + 0.3), [1, 1, 1, a], false, true);
+        }
+      });
+      META.sideFalls.forEach((c, i) => {
+        const dir = c.x < CX ? -1 : 1;
+        const sx = X(c.x), sy = Y(c.z, c.y);
+        if (!onScreen(sx, sy + 130, 160)) return;
+        spr(out.geo, dir < 0 ? 'sideFallL' : 'sideFallR', wf + i * 7, sx, sy, 0.988);
+        for (let k = 0; k < 5; k++) {
+          const p = (t * 0.19 + k / 5 + i * 0.13) % 1;
+          const d = 150 + hh(k * 3 + i) * 50 + p * 50;
+          const cx = dir * (sideArc(d) + Math.min(7, d * 0.075) + sideArc(Math.max(0, d - 27)) - Math.min(5, d * 0.065)) / 2;
+          const x = sx + Math.round(cx + dir * p * 10 + (hh(k + 7 + i) - 0.5) * 16 + Math.sin(t * 0.7 + k) * 2);
+          const a = puffA(p);
+          spr(out.geo, 'puff', Math.min(3, Math.floor(p * 3 + hh(k + i * 5) * 1.4)), x, sy + Math.round(d), 0.9879, [1, 1, 1, a], false, true);
+        }
+        // droplets flung off the brink
+        for (let k = 0; k < 6; k++) {
+          const p = (t * 0.9 + k / 6 + i * 0.31) % 1;
+          if (p > 0.85) continue;
+          const v = 7 + hh(k * 5 + i) * 9;
+          const x = sx + Math.round(dir * (2 + p * v * 1.6));
+          const y = sy + 1 + Math.round(hh(k * 7 + i * 3) * 24 + p * p * 46);
+          out.geo.push({ i: { x, y, w: 1, h: 1, kind: Kind.Square, col: SPRAY, depth: 0.9879, unlit: true } });
+        }
+      });
+      META.frontFalls.forEach((c, i) => {
+        const sx = X(c.x), sy = Y(c.z, c.y);
+        if (!onScreen(sx, sy + 90, 120)) return;
+        spr(out.geo, 'frontFall', wf + i * 3, sx, sy, 0.988);
+        // mist billowing where the column sinks into the sea of clouds
+        for (let k = 0; k < 6; k++) {
+          const p = (t * 0.17 + k / 6 + i * 0.4) % 1;
+          const d = 128 + hh(k * 3 + i * 11) * 40 + p * 30;
+          const x = sx + Math.round((hh(k + 3 + i) - 0.5) * 16 + (k & 1 ? 1 : -1) * p * 9);
+          const a = puffA(p);
+          spr(out.geo, 'puff', Math.min(3, 1 + Math.floor(p * 2.6 + hh(k + 9) * 0.8)), x, sy + Math.round(d), 0.9879, [1, 1, 1, a], false, true);
+        }
+        for (let k = 0; k < 4; k++) {
+          const p = (t * 1.1 + k / 4 + i * 0.5) % 1;
+          if (p > 0.8) continue;
+          const side = k & 1 ? 1 : -1;
+          const x = sx + Math.round(side * (3 + p * (5 + hh(k + i * 7) * 6)));
+          const y = sy + Math.round(2 + p * 10 + p * p * 30);
+          out.geo.push({ i: { x, y, w: 1, h: 1, kind: Kind.Square, col: SPRAY, depth: 0.9879, unlit: true } });
+        }
+      });
 
       // ---- gate crystal: hovers, glows, lights the terrace
       const ac = META.archCrystal;
@@ -426,10 +490,10 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
       const a = alpha > 0.97 ? 1 : alpha;
       quad(out.fx, L, ox + L.x0, oy + L.y0, L.w, L.h, 0, 0, [1, 0.93, 0.72, a], 1);
       if (hl && hl.row >= 4) {
-        const par = hl.row & 1;
+        const par = (hl.col & 1) + 2 * (hl.row & 1);
         const KX = PPU, KZ = PPU * GROUND, RC = HEX_W / Math.sqrt(3);
-        const x0 = Math.floor(hexX(hl.col, hl.row) * KX - (HEX_W / 2) * KX) - 1, x1 = Math.ceil(hexX(hl.col, hl.row) * KX + (HEX_W / 2) * KX) + 1;
-        const y0 = Math.floor(hexZ(hl.row) * KZ - RC * KZ) - 1, y1 = Math.ceil(hexZ(hl.row) * KZ + RC * KZ) + 1;
+        const x0 = Math.floor(hexX(hl.col, hl.row) * KX - RC * KX) - 1, x1 = Math.ceil(hexX(hl.col, hl.row) * KX + RC * KX) + 1;
+        const y0 = Math.floor(hexZ(hl.col, hl.row) * KZ - (HEX_W / 2) * KZ) - 1, y1 = Math.ceil(hexZ(hl.col, hl.row) * KZ + (HEX_W / 2) * KZ) + 1;
         const col: RGBA = hl.ok ? [0.4, 1, 0.55, a] : [1, 0.35, 0.3, a];
         const pulse = 0.85 + 0.15 * Math.sin(performance.now() / 160);
         quad(out.add, grid.fill[par], ox + x0, oy + y0, x1 - x0 + 1, y1 - y0 + 1, x0 - L.x0, y0 - L.y0, [col[0], col[1], col[2], 1], 0.26 * alpha * pulse, 0.974);

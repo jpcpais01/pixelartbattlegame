@@ -30,7 +30,7 @@ export function floraSpots(): number[][] {
       if (COLUMNS.some((c) => behind(c.x, c.z, 0.5, c.h * 1.2 + 0.4))) continue;
       if (RUBBLE.some((r) => Math.hypot(x - r[0], z - r[2]) < r[3] + 0.15)) continue;
       // keep the fighting area clean: no tufts inside the board footprint
-      if (!terrace && Math.abs(x - CX) < 4.3 && z > -4.1 && z < 5.2) continue;
+      if (!terrace && Math.abs(x - CX) < 4.75 && z > -5.0 && z < 6.0) continue;
       const g = groundAt(x, z, terrace);
       let p = 0;
       if (g.kind === 'grass') p = -isl < 0.6 ? 0.32 : g.decay > 0.5 ? 0.2 : 0.07;

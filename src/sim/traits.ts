@@ -83,13 +83,18 @@ export function applyTraits(b: Battle) {
         u.onCast.push((b, self) => {
           if (self.mem.echoing) return;
           b.schedule(12, () => {
-            if (!self.alive) return;
+            if (!self.alive || !b.enemies(self).length) return;
             self.mem.echoing = 1;
             self.mem.power = 0.4;
             b.fx('echo', { u: self });
             const kit = KITS[self.hero];
-            if (kit && self.action) kit.cast(b, self, self.action);
-            else if (kit) kit.cast(b, self, { slot: 'cast', start: b.tick, impact: b.tick, end: b.tick, target: self.target, fired: true, tx: self.x, tz: self.z, variant: 0, locked: false });
+            if (kit && self.action?.slot === 'cast') kit.cast(b, self, self.action);
+            else if (kit) {
+              // the original cast already ended: re-pick its target the way the ability would
+              const target = kit.castTarget ? kit.castTarget(b, self) : self.target;
+              const t = b.byId.get(target);
+              kit.cast(b, self, { slot: 'cast', start: b.tick, impact: b.tick, end: b.tick, target, fired: true, tx: t?.x ?? self.x, tz: t?.z ?? self.z, variant: 0, locked: false });
+            }
             self.mem.power = 1;
             self.mem.echoing = 0;
           });
@@ -115,7 +120,7 @@ export function applyTraits(b: Battle) {
     const or = tier('oracle');
     const oracles = units.filter((u) => has(u, 'oracle'));
     for (const u of oracles) {
-      if (or >= 0) u.onTick.push((b, self) => { if (self.hp < self.maxHp) b.heal(self, (self.maxHp * 0.02) / 30, self); });
+      if (or >= 0) u.onTick.push((b, self) => { if (b.tick % 15 === 0 && self.hp < self.maxHp) b.heal(self, self.maxHp * 0.01, self); });
       if (or >= 2) {
         u.mem.orShield = 120;
         u.onTick.push((b, self) => {
@@ -128,17 +133,19 @@ export function applyTraits(b: Battle) {
     }
     if (or >= 2) for (const u of units) b.buff(u, { stat: 'healAmp', mul: 1.25, dur: -1, key: 'or5h' });
     if (or >= 1 && oracles.length) {
-      const host = oracles[0];
-      host.mem.orHeal = 150;
-      host.onTick.push((b, self) => {
-        if (b.tick < self.mem.orHeal) return;
-        self.mem.orHeal = b.tick + 150;
-        const a = b.lowestAlly(self);
-        if (a) {
-          b.heal(a, a.maxHp * 0.15, self);
-          b.fx('oracleHeal', { u: self, target: a });
-        }
-      });
+      // team-wide pulse every 5s, cast by the first Oracle still standing (keeps going if one dies)
+      const key = `orHeal${team}`;
+      b.flags[key] = 150;
+      for (const o of oracles)
+        o.onTick.push((b, self) => {
+          if (b.tick < b.flags[key] || oracles.find((x) => x.alive) !== self) return;
+          b.flags[key] = b.tick + 150;
+          const a = b.lowestAlly(self);
+          if (a && a.hp < a.maxHp) {
+            b.heal(a, a.maxHp * 0.15, self);
+            b.fx('oracleHeal', { u: self, target: a });
+          }
+        });
     }
     if (or >= 3) {
       const key = `fate${team}`;

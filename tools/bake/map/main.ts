@@ -20,7 +20,8 @@ import {
 } from './scene';
 import { paintGround } from './ground';
 import { bakeWater } from './water';
-import { paintFall, paintBirds, paintCloud, paintCloudBank, hazeImg } from './paint2d';
+import { paintBirds, paintCloud, paintCloudBank, hazeImg } from './paint2d';
+import { sideFall, frontFall, cascade, isletFall, paintPuffs, FALL_FRAMES } from './falls';
 import { floraSpots } from './flora';
 import { hex } from '../color';
 
@@ -28,7 +29,7 @@ const args = new Set(process.argv.slice(2));
 const OUT = process.env.MAP_OUT ?? 'public/art/map';
 const JSON_OUT = process.env.MAP_JSON ?? 'src/gen/map/map.json';
 
-const GROUND_VIEW: View = { w: 690, h: 700, ax: 337, ay: 350 };
+const GROUND_VIEW: View = { w: 700, h: 710, ax: 350, ay: 356 };
 const SY = (y: number, z: number) => z * PPU * GROUND - y * PPU * HEIGHT;
 const SX = (x: number) => x * PPU;
 const HAZE = { col: hex('#b9a6c9'), y0: -1.2, y1: -6.5, max: 0.62 };
@@ -70,7 +71,7 @@ async function bakeSprite(pool: Pool, params: SceneParams, name: string): Promis
 }
 
 /** pack frames into one atlas; returns frame table [x, y, w, h, ox, oy] */
-function pack(anims: Record<string, Frame[]>, name: string, maxW = 512) {
+function pack(anims: Record<string, Frame[]>, name: string, maxW = 1024) {
   const items: { k: string; f: number; fr: Frame }[] = [];
   for (const k of Object.keys(anims)) anims[k].forEach((fr, f) => items.push({ k, f, fr }));
   const order = items.map((_, i) => i).sort((a, b) => items[b].fr.img.h - items[a].fr.img.h || items[b].fr.img.w - items[a].fr.img.w);
@@ -98,7 +99,7 @@ function pack(anims: Record<string, Frame[]>, name: string, maxW = 512) {
   });
   writePng(`${OUT}/${name}.png`, W, H, ac);
   writePng(`${OUT}/${name}_n.png`, W, H, an);
-  if (args.has('--preview')) preview(`/tmp/map2/${name}_preview.png`, { w: W, h: H, color: ac, nrm: an }, 2);
+  if (args.has('--preview')) preview(`/tmp/map3/${name}_preview.png`, { w: W, h: H, color: ac, nrm: an }, 2);
   return { frames, size: [W, H] };
 }
 
@@ -107,7 +108,7 @@ async function main() {
   const pool = new Pool(Number(process.env.MAP_THREADS ?? 4));
   fs.mkdirSync(OUT, { recursive: true });
   fs.mkdirSync(JSON_OUT.replace(/\/[^/]+$/, ''), { recursive: true });
-  fs.mkdirSync('/tmp/map2', { recursive: true });
+  fs.mkdirSync('/tmp/map3', { recursive: true });
   const mats = materials();
 
   // ---------------- ground (raymarch -> toon shade -> paint the flat tops -> cut the water out)
@@ -117,7 +118,7 @@ async function main() {
   const gr = trim(shaded, GROUND_VIEW.ax, GROUND_VIEW.ay);
   writePng(`${OUT}/ground.png`, gr.img.w, gr.img.h, gr.img.color);
   writePng(`${OUT}/ground_n.png`, gr.img.w, gr.img.h, gr.img.nrm);
-  if (args.has('--preview')) preview('/tmp/map2/ground_preview.png', gr.img, 2);
+  if (args.has('--preview')) preview('/tmp/map3/ground_preview.png', gr.img, 2);
   console.log('ground', gr.img.w, 'x', gr.img.h, Date.now() - t0, 'ms');
   if (args.has('--ground-only')) { pool.close(); return; }
 
@@ -146,15 +147,17 @@ async function main() {
   }
   console.log('sprites', Date.now() - t0, 'ms');
 
-  // ---------------- painted: waterfalls, clouds, birds
-  const FR = 12;
-  const fall = (imgs: Img[], ox: number, oy: number) => imgs.map((im) => ({ img: im, ox, oy }));
+  // ---------------- painted: waterfalls (falls.ts), mist puffs, clouds, birds
+  const FR = FALL_FRAMES;
+  const fall = (r: { imgs: Img[]; ox: number; oy: number }) => r.imgs.map((im) => ({ img: im, ox: r.ox, oy: r.oy }));
   const spoutY = 0.27, spoutZ = Z_WALL + 0.24;
-  const casH = Math.round(SY(CANAL.y, Z_WALL + 0.32) - SY(spoutY, spoutZ)) + 3;
-  anims.cascade = fall(paintFall({ w: 14, h: casH, frames: FR, period: 12, cx: 6.5, half: (y) => 2.4 + y * 0.12, fade0: 999, fade1: 1000, seed: 3, lip: true, foam: true }), -7, 0);
-  anims.sideFall = fall(paintFall({ w: 26, h: 230, frames: FR, period: 18, cx: 12.5, half: (y) => 5 + Math.min(5, y * 0.05), fade0: 120, fade1: 226, seed: 5, lip: true }), -13, -1);
-  anims.frontFall = fall(paintFall({ w: 20, h: 190, frames: FR, period: 16, cx: 9.5, half: (y) => 2.6 + Math.min(5.5, y * 0.055), fade0: 95, fade1: 186, seed: 7, lip: true }), -10, 0);
-  anims.isletFall = fall(paintFall({ w: 6, h: 60, frames: FR, period: 10, cx: 2.5, half: () => 1.3, fade0: 25, fade1: 58, seed: 9, lip: false, haze: 0.45 }), -3, 0);
+  const casH = Math.round(SY(CANAL.y, Z_WALL + 0.32) - SY(spoutY, spoutZ)) + 5;
+  anims.cascade = fall(cascade(FR, casH));
+  anims.sideFallL = fall(sideFall(-1, FR));
+  anims.sideFallR = fall(sideFall(1, FR));
+  anims.frontFall = fall(frontFall(FR));
+  anims.isletFall = fall(isletFall(FR));
+  anims.puff = paintPuffs().map((im) => ({ img: im, ox: -Math.floor(im.w / 2), oy: -Math.floor(im.h / 2) }));
   anims.bird = paintBirds().map((im) => ({ img: im, ox: -3, oy: -2 }));
   anims.cloud = [paintCloud(72, 22, 1), paintCloud(52, 18, 2), paintCloud(96, 28, 3), paintCloud(150, 40, 4)].map((im) => ({ img: im, ox: -Math.round(im.w / 2), oy: -im.h }));
   anims.bank = [paintCloudBank(256, 40, 11, 0), paintCloudBank(256, 30, 12, 1), paintCloudBank(192, 26, 13, 1)].map((im) => ({ img: im, ox: 0, oy: -im.h }));
@@ -174,7 +177,8 @@ async function main() {
     obelisks: OBELISKS.map((o) => ({ x: o.x, z: o.z, y: 0.2 + OBELISK_H })),
     lanterns: LANTERNS.map((l) => ({ x: l.x, y: LANTERN_Y, z: l.z })),
     trees: TREES.map((t) => ({ x: t.x, y: Y_TERRACE + 2.1 * t.s, z: t.z })),
-    cascades: SPOUTS.map((sx) => ({ x: sx, y: spoutY, z: spoutZ })),
+    cascades: SPOUTS.map((sx) => ({ x: sx, y: spoutY, z: spoutZ, land: casH - 4 })),
+    fallFrames: FR,
     sideFalls: SIDE_FALLS,
     frontFalls: FRONT_SPOUTS.map((f) => ({ x: f.x, y: f.y - 0.06, z: f.z + 0.2 })),
     canal: { z0: CANAL.z0, z1: CANAL.z1, y: CANAL.y },

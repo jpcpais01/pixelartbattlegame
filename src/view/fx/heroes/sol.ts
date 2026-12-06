@@ -128,7 +128,7 @@ const fx: HeroFx = {
     // special: sigil at the target cluster, infernal sky
     const u = c.battle.byId.get(e.u);
     const mc = u?.mem.mc, mr = u?.mem.mr;
-    const tx = mc !== undefined && mr !== undefined ? hexX(mc, mr) : p.x, tz = mr !== undefined ? hexZ(mr) : p.z;
+    const tx = mc !== undefined && mr !== undefined ? hexX(mc, mr) : p.x, tz = mc !== undefined && mr !== undefined ? hexZ(mc, mr) : p.z;
     const R = hexR(2) * 60;
     c.dir.sky(hexc('#2a0a06'), hexc('#c2401a'), hexc('#6a2a1a'), 0.3, wind * 0.7, wind + 1.4, 1.2);
     c.vfx.shape({ kind: Kind.Runes, flat: true, x: tx, z: tz, y: 0.03, w: E.lerp(R * 0.4, R, E.outBack), p1: 1.2, p2: 4, col: F3, col2: F1, alpha: E.fadeInOut(0.2, 0.97), life: wind + 0.85, inten: 1.0 });

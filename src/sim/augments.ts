@@ -4,5 +4,5 @@ import { KITS } from './kits';
 
 export function applyAugments(b: Battle) {
   KITS_LATE.k = KITS;
-  for (const u of b.units) for (const id of u.augments) AUGS[id]?.apply(b, u);
+  for (const u of b.units) u.augments.forEach((id, i) => AUGS[id]?.apply(b, u, `#${i}`));
 }

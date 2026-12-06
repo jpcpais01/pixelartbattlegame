@@ -11,7 +11,7 @@
  */
 import { type RGB, hex, mix } from '../color';
 import { shade, type Img } from './shade';
-import { materials, CANAL, SPOUTS, Z_WALL } from './scene';
+import { materials, CANAL, SPOUTS, Z_WALL, CX, CANAL_END } from './scene';
 import { PPU, GROUND, HEIGHT, type GBuf, type View } from './render';
 import { hash2i, vnoise2 } from './lib';
 import type { Pool } from './pool';
@@ -75,6 +75,24 @@ export async function bakeWater(pool: Pool, g: GBuf, view: View, waterMat: numbe
       else if (up === 1 && hash2i(x * 5 + f * 3, y + 9) > 0.62) c = W[4];
       // dark lip under the near bank
       if (dn === 0) c = W[0];
+      // toward the mouths the canal speeds up: brighter, smoother, with rapids streaking outward
+      const ux = Math.abs((x - sub.ax) / PPU - CX);
+      const dm = CANAL_END - ux;
+      const kz = Math.max(0, Math.min(1, 1 - dm / 1.5));
+      if (kz > 0 && up > 0 && dn > 0) {
+        c = mix(c, W[3], 0.35 * kz);
+        const u = ux * PPU;
+        const lane = hash2i(y * 5 + 3, 17);
+        if (lane > 0.35 - kz * 0.25) {
+          const st = hash2i(y * 9 + 1, 5) * 32;
+          const len = 3 + kz * 9 + hash2i(y, 23) * 4;
+          // pattern moves outward 4 px a frame (8 frames = one 32 px period)
+          if ((((u - 4 * f - st) % 32) + 32) % 32 < len) c = kz > 0.6 && lane > 0.75 ? W[5] : W[4];
+        }
+        // the last few px before the lip: glassy, then a bright roll where it tips
+        if (dm < 0.2) c = mix(c, W[2], 0.5);
+        if (dm < 0.07) c = hash2i(y * 3 + f * 7, x + f) > 0.4 ? W[5] : W[4];
+      }
       // spout landing: churning foam ellipse with expanding rings
       for (const l of land) {
         const dx = (x - l.x) / 1.0, dy = (y - l.y) / 0.62;
@@ -108,10 +126,10 @@ export async function bakeWater(pool: Pool, g: GBuf, view: View, waterMat: numbe
   }
   writePng(`${out}/water.png`, WW, H, color);
   writePng(`${out}/water_n.png`, WW, H, nrm);
-  if (pv) preview('/tmp/map2/water_preview.png', { w: WW, h: H, color, nrm } as Img, 2);
+  if (pv) preview('/tmp/map3/water_preview.png', { w: WW, h: H, color, nrm } as Img, 2);
   return {
     // water rect relative to the world origin's screen point (same anchor as the ground)
     x: -sub.ax, y: -sub.ay, w, h, frames: F, tileW: TILE_W, tileY: F * h + 1, size: [WW, H],
-    split: Math.round(0.275 * PPU), // flow splits at the plaza centre (x = CX)
+    split: Math.round(CX * PPU), // flow splits at the plaza centre (x = CX)
   };
 }

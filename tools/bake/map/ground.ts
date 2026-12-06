@@ -85,7 +85,7 @@ function bondIndex(b: number[], u: number) {
 
 // plaza field
 const FIELD_RH = 0.62;
-const FIELD_V0 = -5.0;
+const FIELD_V0 = -5.25;
 const FIELD = bondRows(11, 22, -9, 9, 0.72, 1.4);
 // terrace court
 const COURT_RH = 0.5;
@@ -100,8 +100,14 @@ const RING_J = RING_N.map((n, k) => Array.from({ length: n }, (_, j) => (j + (ha
 
 /** plaza outline value (<1 inside), with an organic edge */
 function plazaE(u: number, v: number, x: number, z: number) {
-  const a = Math.abs(u) / 5.5, b = Math.abs(v - 0.55) / 5.45;
-  return Math.pow(a ** 3 + b ** 3, 1 / 3) + (fbm2(x * 1.05 + 3, z * 1.05 + 9, 3) - 0.5) * 0.2;
+  const a = Math.abs(u) / 5.15, b = Math.abs(v - 0.45) / 5.8;
+  return Math.pow(a ** 4 + b ** 4, 1 / 4) + (fbm2(x * 0.7 + 3, z * 0.7 + 9, 3) - 0.5) * 0.34 + (fbm2(x * 2.1 + 7, z * 2.1, 2) - 0.5) * 0.1;
+}
+/** 0 on the board + bench footprint (kept pristine under the units), rising to 1 a little outside it */
+function keepClean(u: number, v: number) {
+  const board = Math.max(Math.abs(u) - 3.62, Math.abs(v) - 4.8);
+  const bench = Math.max(Math.abs(u) - 4.5, Math.abs(v - 5.375) - 0.6);
+  return sstep(0, 0.7, Math.min(board, bench));
 }
 
 interface Px {
@@ -140,8 +146,9 @@ function classify(x: number, z: number, terrace: boolean, out: Px) {
         return;
       }
     }
-    const e = plazaE(u, v, x, z);
-    const decay = sstep(0.8, 1.0, e);
+    const kc = keepClean(u, v);
+    const e = Math.min(plazaE(u, v, x, z), 0.78 + kc * 0.5);
+    const decay = sstep(0.8, 1.0, e) * kc;
     out.decay = decay;
     if (e > 1.0) return meadow(x, z, out);
     // halfway inlay

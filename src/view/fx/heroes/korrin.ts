@@ -106,7 +106,7 @@ const korrin: HeroFx = {
     // Mountain's Wrath: brand the landing zone while he is airborne
     const u = c.battle.byId.get(e.u);
     const lc = u?.mem.lc, lr = u?.mem.lr;
-    const zx = lc !== undefined && lr !== undefined ? hexX(lc, lr) : p.x, zz = lr !== undefined ? hexZ(lr) : p.z;
+    const zx = lc !== undefined && lr !== undefined ? hexX(lc, lr) : p.x, zz = lc !== undefined && lr !== undefined ? hexZ(lc, lr) : p.z;
     zone.set(e.u, { x: zx, z: zz });
     const R = 2.4 * HEX_W;
     shape(c, { kind: Kind.Runes, layer: 'add', flat: true, x: zx, z: zz, y: 0.03, w: E.lerp(40, R * 2 * PPU, E.out), p1: -0.8, p2: 5, col: RUNE, col2: RUNE2, alpha: E.fadeInOut(0.15, 0.92), life: wind + 0.1, inten: E.lerp(0.4, 1.1, E.in) });

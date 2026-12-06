@@ -265,7 +265,8 @@ export class Renderer {
   }
 
   /** Render a frame. Lists are pre-sorted by the caller. */
-  render(geo: DrawItem[], fx: DrawItem[], fxAdd: DrawItem[], overlay: DrawItem[]) {
+  /** `mul`: multiplicative ground decals (shadows) applied to the lit ground only, crisp and dither-free */
+  render(geo: DrawItem[], fx: DrawItem[], fxAdd: DrawItem[], overlay: DrawItem[], mul: DrawItem[] = []) {
     const gl = this.gl;
     const { iw, ih } = this;
     const P = this.post;
@@ -311,6 +312,13 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(false);
     this.fxProg.use().i1('uColor', 0);
+    if (mul.length) {
+      // multiply onto whatever is farther than the decal (the ground), never onto units standing over it
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+      this.draw(this.fxProg, mul, iw, ih, -1);
+      gl.disable(gl.BLEND);
+    }
     if (fx.length) this.draw(this.fxProg, fx, iw, ih, -1);
     if (fxAdd.length) {
       gl.enable(gl.BLEND);
