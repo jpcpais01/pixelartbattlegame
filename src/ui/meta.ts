@@ -45,7 +45,7 @@ export const CUR_ICON: Record<Currency | 'ticket', { ic: string; color?: string;
   gold: { ic: 'coin', name: 'Gold' },
   shards: { ic: 'crystal', color: '#b48aff', name: 'Starshards' },
   dust: { ic: 'prism', color: '#8ff6ff', name: 'Stardust' },
-  ticket: { ic: 'scroll', color: '#ffd45a', name: 'Summon Ticket' },
+  ticket: { ic: 'ticket', name: 'Summon Ticket' },
 };
 
 export const curIcon = (c: Currency | 'ticket', scale = 1) => icon(CUR_ICON[c].ic, { color: CUR_ICON[c].color, scale });
@@ -97,19 +97,34 @@ function pxCanvas(w: number, h: number) {
   return { cv, g, k };
 }
 
-/** rarity glow background (dithered radial light) */
+/** rarity glow background (dithered radial light); built once per size/colours at 1x via ImageData, then scaled up */
+const glowCache = new Map<string, HTMLCanvasElement>();
 function glowBg(g: CanvasRenderingContext2D, w: number, h: number, k: number, c1: string, c2: string, cy = 0.62) {
-  const a = hex(c1), b = hex(c2);
-  const base = [18, 14, 34];
-  const B = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const dx = (x - w / 2) / (w * 0.62), dy = (y - h * cy) / (h * 0.72);
-    let t = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy));
-    t = Math.floor(t * 5 + B[y & 3][x & 3] / 16) / 5;
-    const col = [0, 1, 2].map((i) => Math.round(base[i] + (b[i] * 0.55 + a[i] * 0.25 - base[i]) * t));
-    g.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
-    g.fillRect(x * k, y * k, k, k);
+  const key = `${w}x${h}|${c1}|${c2}|${cy}`;
+  let src = glowCache.get(key);
+  if (!src) {
+    const a = hex(c1), b = hex(c2);
+    const base = [18, 14, 34];
+    const B = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+    src = document.createElement('canvas');
+    src.width = w; src.height = h;
+    const sg = src.getContext('2d')!;
+    const id = sg.createImageData(w, h);
+    const d = id.data;
+    const tgt = [0, 1, 2].map((i) => b[i] * 0.55 + a[i] * 0.25 - base[i]);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const dx = (x - w / 2) / (w * 0.62), dy = (y - h * cy) / (h * 0.72);
+      let t = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy));
+      t = Math.floor(t * 5 + B[y & 3][x & 3] / 16) / 5;
+      const o = (y * w + x) * 4;
+      d[o] = Math.round(base[0] + tgt[0] * t); d[o + 1] = Math.round(base[1] + tgt[1] * t); d[o + 2] = Math.round(base[2] + tgt[2] * t); d[o + 3] = 255;
+    }
+    sg.putImageData(id, 0, 0);
+    if (glowCache.size > 200) glowCache.clear();
+    glowCache.set(key, src);
   }
+  g.imageSmoothingEnabled = false;
+  g.drawImage(src, 0, 0, w * k, h * k);
 }
 function hex(c: string) { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 
@@ -182,20 +197,40 @@ export const AUG_ICON: Record<string, string> = {
   heavensVerdict: 'sword', dragonCovenant: 'dragon', blackSun: 'eclipse', myriadEdge: 'swords', starfall: 'star', phoenix: 'phoenix', chrono: 'clock', leviathan: 'wave', worldTree: 'wings', stormKing: 'bolt', abyssalRift: 'eclipse',
 };
 
+const animImgs = new Map<string, Promise<HTMLImageElement>>();
+/** battle atlases for previews, decoded once and kept for the session (a handful at most) */
+function animImage(url: string) {
+  let p = animImgs.get(url);
+  if (!p) {
+    if (animImgs.size > 12) animImgs.delete(animImgs.keys().next().value!);
+    p = loadImage(url);
+    animImgs.set(url, p);
+  }
+  return p;
+}
+
 /** a hero (or skin) animating in place from its battle atlas: idle, attack, special, victory */
-export function heroAnim(key: string, w: number, hh: number, o: { scale?: number; dir?: number; seq?: string[]; bg?: [string, string]; fitH?: boolean } = {}) {
+export function heroAnim(key: string, w: number, hh: number, o: { scale?: number; dir?: number; seq?: string[]; bg?: [string, string]; fitH?: boolean; fitBox?: boolean } = {}) {
   const { cv, g, k } = pxCanvas(w, hh);
   let meta: SpriteMeta | null = null, img: HTMLImageElement | null = null;
   const hero = key.split('@')[0];
   const ready = (key.includes('@') ? loadSkin(key) : Promise.resolve(true)).then(async (ok) => {
     const kk = ok ? key : hero;
     meta = hasSheet(kk) ? sheet(kk).meta : SPRITES[hero];
-    img = await loadImage(`/art/heroes/${kk}.webp`);
+    img = await animImage(`/art/heroes/${kk}.webp`);
     // fit the tallest/widest frame of the sequence inside the canvas
     let mh = 1, mw = 1;
     for (const an of seq) for (const d of meta.anims[an]?.dirs ?? []) for (const f of d) { mh = Math.max(mh, f[3]); mw = Math.max(mw, f[2]); }
     fitScale = Math.max(1, Math.min(o.scale ?? 2, Math.floor((hh - 10) / mh), o.fitH ? 99 : Math.floor(w / mw)));
+    if (o.fitBox) {
+      // every frame of every facing fits: whole device pixels, centred on the box, feet near the floor
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (const an of seq) for (const d of meta.anims[an]?.dirs ?? []) for (const f of d) { x0 = Math.min(x0, f[4]); x1 = Math.max(x1, f[4] + f[2]); y0 = Math.min(y0, f[5]); y1 = Math.max(y1, f[5] + f[3]); }
+      const dev = Math.max(1, Math.floor(Math.min((cv.height - 4 * k) / (y1 - y0), (cv.width - 4 * k) / (x1 - x0))));
+      box = { s: dev, ax: Math.round(cv.width / 2 - ((x0 + x1) / 2) * dev), ay: Math.round(cv.height - 3 * k - y1 * dev) };
+    }
   });
+  let box: { s: number; ax: number; ay: number } | null = null;
   let fitScale = o.scale ?? 2;
   const seq = o.seq ?? ['idle', 'idle', 'attack', 'idle', 'special', 'victory'];
   let i = 0, t = 0, last = performance.now(), dir = o.dir ?? 1, raf = 0;
@@ -213,9 +248,9 @@ export function heroAnim(key: string, w: number, hh: number, o: { scale?: number
       const f = Math.min(a.frames - 1, Math.floor(t * a.frames));
       const fr = a.dirs[dir % a.dirs.length][f];
       g.clearRect(0, 0, cv.width, cv.height);
-      const s = fitScale * k;
+      const s = box ? box.s : fitScale * k;
       // feet anchored at the bottom centre
-      const ax = cv.width / 2, ay = cv.height - 8 * k;
+      const ax = box ? box.ax : cv.width / 2, ay = box ? box.ay : cv.height - 8 * k;
       g.drawImage(img, fr[0], fr[1], fr[2], fr[3], Math.round(ax + fr[4] * s), Math.round(ay + fr[5] * s), fr[2] * s, fr[3] * s);
     }
     raf = requestAnimationFrame(tick);
@@ -278,8 +313,9 @@ export function installMetaStyle() {
 .mt-screen::before{content:'';position:absolute;inset:0;background:url(${dither});background-size:${P(2)} ${P(2)};image-rendering:pixelated;opacity:.35;pointer-events:none}
 .mt-stars{position:absolute;inset:0;pointer-events:none;opacity:.9}
 .mt-head{position:relative;width:100%;max-width:${P(420)};padding:calc(var(--sat) + ${P(4)}) ${P(5)} ${P(3)};display:flex;align-items:center;gap:${P(4)}}
-.mt-title{font-weight:700;font-size:${P(20)};line-height:${P(20)};text-shadow:0 ${P(1)} 0 var(--ink),0 0 ${P(6)} rgba(180,138,255,.5);flex:1}
-.mt-wallet{display:flex;gap:${P(2)};justify-content:flex-end;flex-wrap:wrap}
+.mt-title{font-weight:700;font-size:${P(20)};line-height:${P(20)};white-space:nowrap;overflow:hidden;min-width:0;text-shadow:0 ${P(1)} 0 var(--ink),0 0 ${P(6)} rgba(180,138,255,.5);flex:1}
+.mt-wallet{display:flex;gap:${P(2)};justify-content:flex-end;flex-wrap:nowrap;flex:none}
+@media (max-width:520px){.mt-head .mt-title{font-size:${P(10)};line-height:${P(10)};color:var(--gold);letter-spacing:${P(1)};text-transform:uppercase}}
 .mt-chip{${frame('chip', chip)}display:flex;align-items:center;gap:${P(2)};height:${P(16)};padding:0 ${P(2)} 0 ${P(1)};position:relative}
 .mt-chip b{font-weight:700;min-width:${P(14)};text-align:right}
 .mt-chip.bump{animation:mt-bump .45s steps(5)}
@@ -287,7 +323,7 @@ export function installMetaStyle() {
 @keyframes mt-bump{40%{transform:scale(1.15);filter:brightness(1.6)}}
 @keyframes mt-spend{40%{transform:translateY(${P(1)});filter:brightness(.7)}}
 .mt-plus{pointer-events:auto;width:${P(11)};height:${P(11)};display:grid;place-items:center;background:#5fe08a;color:var(--ink);font-weight:700;box-shadow:inset 0 0 0 ${P(1)} var(--ink);margin-left:${P(1)};line-height:1}
-.mt-body{position:relative;flex:1;width:100%;max-width:${P(420)};overflow-y:auto;overflow-x:hidden;padding:${P(2)} ${P(5)} ${P(8)};-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.mt-body{position:relative;flex:1;width:100%;max-width:${P(420)};overflow-y:auto;overflow-x:hidden;padding:${P(2)} ${P(5)} ${P(16)};-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .mt-body::-webkit-scrollbar{display:none}
 .mt-nav{position:relative;width:100%;max-width:${P(420)};display:flex;gap:${P(2)};padding:${P(3)} ${P(5)} calc(var(--sab) + ${P(5)});background:linear-gradient(180deg,rgba(7,6,13,0),rgba(7,6,13,.9) 40%)}
 .mt-tab{${frame('tab', tab)}flex:1;pointer-events:auto;display:flex;flex-direction:column;align-items:center;gap:${P(1)};padding:${P(2)} 0;color:var(--tx2);position:relative}
@@ -307,13 +343,14 @@ export function installMetaStyle() {
 .mt-card .art canvas{display:block;width:100%!important;height:auto!important}
 .mt-card .art::after{content:'';position:absolute;left:0;right:0;bottom:0;height:${P(1)};background:var(--ink)}
 .mt-card.r-legendary .art::before{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(105deg,transparent 0 40%,rgba(255,240,180,.28) 40% 46%,transparent 46% 50%,rgba(255,255,255,.18) 50% 52%,transparent 52%);background-size:300% 100%;animation:shine 3s steps(24) infinite}
-.mt-card .nm{font-weight:700;padding:${P(3)} ${P(1)} 0;white-space:nowrap;overflow:hidden;text-overflow:clip;text-align:center}
-.mt-card .sub{color:var(--tx3);text-align:center;white-space:nowrap;padding:${P(1)} 0 ${P(2)}}
+.mt-card .nm{font-weight:700;padding:${P(3)} ${P(2)} 0;overflow-wrap:anywhere;text-wrap:balance;text-align:center}
+.mt-card .sub{color:var(--tx3);text-align:center;padding:${P(1)} ${P(2)} ${P(2)};text-wrap:balance}
+.mt-card .ft{margin-top:auto}
 .mt-card .ft{display:flex;justify-content:center;align-items:center;gap:${P(2)};padding:${P(1)} 0 ${P(1)}}
 .mt-card .badge{position:absolute;z-index:2;top:${P(2)};left:${P(2)}}
 .mt-card .own{position:absolute;z-index:2;top:${P(2)};right:${P(2)};color:#5fe08a;background:rgba(7,6,13,.8);padding:${P(1)} ${P(2)};box-shadow:inset 0 0 0 ${P(1)} #2a7a4a}
-.mt-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:${P(4)}}
-.mt-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:${P(3)}}
+.mt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:${P(4)}}
+.mt-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:${P(3)}}
 .btn.summon{${frame('summon', summon)}color:#1e0a3a;text-shadow:0 ${P(1)} 0 rgba(255,255,255,.4)}
 .btn.summon::before{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 0 40%,rgba(255,255,255,.6) 40% 46%,transparent 46% 52%);background-size:300% 100%;animation:shine 2.6s steps(24) infinite;mix-blend-mode:soft-light}
 .mt-burst{position:fixed;transform:translate(-50%,0);font-family:'Aether',monospace;font-weight:700;font-size:${P(20)};line-height:${P(20)};text-shadow:0 ${P(1)} 0 var(--ink),${P(1)} 0 0 var(--ink),${P(-1)} 0 0 var(--ink);pointer-events:none;z-index:40;animation:mt-up 1.2s cubic-bezier(.2,1,.4,1) forwards}

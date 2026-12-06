@@ -617,7 +617,7 @@ function installGachaStyle() {
 .gb-pips i{flex:1;height:${P(6)};background:#0d0a18;box-shadow:inset 0 0 0 ${P(1)} #3b3170}
 .gb-pips i.on{background:linear-gradient(180deg,#e0a8ff,#a04aff);box-shadow:inset 0 0 0 ${P(1)} var(--ink)}
 .gb-pips i.goal{box-shadow:inset 0 0 0 ${P(1)} #c46bff,0 0 ${P(4)} #c46bff}
-.gb-feats{display:grid;grid-template-columns:repeat(3,1fr);gap:${P(4)}}
+.gb-feats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:${P(4)}}
 .gb-fc{position:relative;display:flex;flex-direction:column;align-items:center;gap:${P(1)};padding-bottom:${P(4)};cursor:pointer}
 .gb-fc .art canvas{display:block}
 .gb-fc .nm{color:#fff0c0;text-align:center;line-height:1.2;padding:0 ${P(2)}}

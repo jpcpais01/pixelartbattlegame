@@ -2,7 +2,7 @@
  * Collection: every hero and its looks (animated preview, equip), and the
  * legendary cutscene skins.
  */
-import { h, clear } from './core';
+import { h, clear, U } from './core';
 import { icon } from './icons';
 import { heroCanvas } from './art';
 import { sfx } from '../audio/sfx';
@@ -21,22 +21,48 @@ function heroDetail(body: HTMLElement, hub: Hub, hero: HeroId) {
   let sel: HeroSkin | null = equippedSkin(hero);
   const stage = h('div', { class: 'cl-stage' });
   const info = h('div', { class: 'cl-info' });
-  let anim = heroAnim(sel?.id ?? hero, 200, 196, { scale: 3, dir: 1 });
+  const idx = HERO_IDS.indexOf(hero);
+  const goHero = (d: number) => { sfx.play('click', 0.6, d > 0 ? 1.2 : 1.05); focus = HERO_IDS[(idx + d + HERO_IDS.length) % HERO_IDS.length]; hub.go('collection'); };
+  let anim: ReturnType<typeof heroAnim> | null = null;
+  let facing = 1;
+  const nav = h('div', { class: 'cl-herobar' },
+    h('button', { class: 'btn icon-btn cl-rot', 'aria-label': 'Previous hero', onclick: () => goHero(-1) }, icon('prev')),
+    h('span', { class: 'mini dim' }, `${idx + 1} / ${HERO_IDS.length}`),
+    h('button', { class: 'btn icon-btn cl-rot', 'aria-label': 'Next hero', onclick: () => goHero(1) }, icon('next')));
+  const hint = h('div', { class: 'cl-hint mini' }, '‹ SWIPE TO TURN ›');
+  const drawAnim = () => {
+    // size the hero to whatever room the stage has, in whole art px
+    const r = stage.getBoundingClientRect();
+    if (!r.height) { requestAnimationFrame(drawAnim); return; }
+    const w = Math.max(80, Math.floor(r.width / U.px)), hh = Math.max(80, Math.floor(r.height / U.px));
+    anim = heroAnim(sel?.id ?? hero, w, hh, { scale: 8, dir: facing, fitBox: true });
+    stage.querySelector('canvas')?.remove();
+    stage.prepend(anim.el);
+  };
+  // drag across the hero to turn it (one facing per ~22 art px)
+  let dragX: number | null = null, acc = 0;
+  stage.addEventListener('pointerdown', (e) => { dragX = e.clientX; acc = 0; stage.setPointerCapture(e.pointerId); hint.classList.add('off'); });
+  stage.addEventListener('pointermove', (e) => {
+    if (dragX === null || !anim) return;
+    acc += e.clientX - dragX; dragX = e.clientX;
+    const step = 22 * U.px;
+    while (Math.abs(acc) >= step) { const d = acc > 0 ? -1 : 1; anim.turn(d); facing = (facing + d + 8) % 8; acc -= Math.sign(acc) * step; sfx.play('click', 0.25, 1.5); }
+  });
+  const up = () => { dragX = null; };
+  stage.addEventListener('pointerup', up);
+  stage.addEventListener('pointercancel', up);
   const draw = () => {
     clear(stage);
-    anim = heroAnim(sel?.id ?? hero, 200, 196, { scale: 3, dir: 1 });
-    stage.append(
-      h('button', { class: 'btn icon-btn cl-rot l', onclick: () => { sfx.play('click', 0.5, 1.3); anim.turn(1); } }, '‹'),
-      anim.el,
-      h('button', { class: 'btn icon-btn cl-rot r', onclick: () => { sfx.play('click', 0.5, 1.3); anim.turn(-1); } }, '›'));
+    stage.append(hint);
+    requestAnimationFrame(drawAnim);
     stage.style.setProperty('--lc', sel ? sel.color : d.color);
     clear(info);
     const eq = equippedSkin(hero);
     const isEq = (sel?.id ?? null) === (eq?.id ?? null);
     const can = !sel || owns(sel.id);
     info.append(
-      h('div', { class: 'cl-name' }, sel ? rarityTag(sel.rarity) : h('span', { class: 'mt-rt r-rare' }, 'DEFAULT'), h('b', null, sel ? sel.name : `${d.name} ${d.title}`)),
-      h('div', { class: 'dim cl-line' }, sel ? sel.line : d.role),
+      h('div', { class: 'cl-name' }, sel ? rarityTag(sel.rarity) : h('span', { class: 'mt-rt r-rare' }, 'DEFAULT'), h('b', null, sel ? sel.name : d.name)),
+      h('div', { class: 'dim cl-line' }, sel ? sel.line : `${d.title[0].toUpperCase() + d.title.slice(1)} · ${d.role}`),
       ...(sel ? [previewBtn(sel)] : []),
       can
         ? h('button', { class: 'btn ' + (isEq ? 'off' : 'gold') + ' big wide', onclick: () => {
@@ -55,7 +81,7 @@ function heroDetail(body: HTMLElement, hub: Hub, hero: HeroId) {
       const own = !s || owns(s.id);
       const r = s ? s.rarity : 'rare';
       lookRow.appendChild(h('button', { class: `mt-card r-${r} cl-look` + ((sel?.id ?? null) === (s?.id ?? null) ? ' sel' : '') + (own ? '' : ' locked'), onclick: () => { sfx.play('click', 0.7, 1.2); sel = s; draw(); drawLooks(); } },
-        h('div', { class: 'art' }, cosArt(s ?? { kind: 'default', hero }, 78, 66)),
+        h('div', { class: 'art' }, cosArt(s ?? { kind: 'default', hero }, 78, 52)),
         (eq?.id ?? null) === (s?.id ?? null) ? h('div', { class: 'own mini' }, 'ON') : null,
         own ? null : h('div', { class: 'cl-lock' }, icon('lock')),
         h('div', { class: 'nm mini' }, s ? s.name.toUpperCase() : 'DEFAULT')));
@@ -63,9 +89,9 @@ function heroDetail(body: HTMLElement, hub: Hub, hero: HeroId) {
   };
   drawLooks();
   draw();
-  body.append(
-    h('div', { class: 'cl-top' }, h('button', { class: 'btn', onclick: () => { sfx.play('click', 0.7, 0.85); focus = null; hub.go('collection'); } }, icon('back'), h('span', null, 'All heroes'))),
-    stage, info, h('div', { class: 'mt-sec mini' }, h('b', null, 'LOOKS')), lookRow);
+  body.append(h('div', { class: 'cl-detail' },
+    h('div', { class: 'cl-top' }, h('button', { class: 'btn', onclick: () => { sfx.play('click', 0.7, 0.85); focus = null; hub.go('collection'); } }, icon('back'), h('span', null, 'All heroes')), nav),
+    stage, info, h('div', { class: 'mt-sec mini cl-sec' }, h('b', null, 'LOOKS')), lookRow));
 }
 
 function augRow(s: AugSkin) {
@@ -86,7 +112,7 @@ function augRow(s: AugSkin) {
 }
 
 export const collectionTab: HubTabImpl = {
-  title: 'Collection', ic: 'crown',
+  title: 'Heroes', ic: 'crown',
   render(body, hub) {
     installCollStyle();
     if (focus) { heroDetail(body, hub, focus); return; }
@@ -124,16 +150,23 @@ function installCollStyle() {
 .cl-dots{display:flex;gap:${P(2)};height:${P(4)}}
 .cl-dots i{width:${P(4)};height:${P(4)};background:#1e1838;box-shadow:inset 0 0 0 ${P(1)} #3b3170}
 .cl-dots i.on{box-shadow:inset 0 0 0 ${P(1)} var(--ink)}
-.cl-top{display:flex;margin:${P(2)} 0 ${P(2)}}
-.cl-stage{position:relative;display:flex;justify-content:center;align-items:flex-end;height:${P(198)};background:radial-gradient(ellipse 50% 18% at 50% 92%,color-mix(in srgb,var(--lc) 45%,transparent),transparent 70%),radial-gradient(ellipse 60% 60% at 50% 60%,color-mix(in srgb,var(--lc) 22%,transparent),transparent 70%)}
-.cl-rot{position:absolute;top:50%;transform:translateY(-50%);font-weight:700;font-size:${P(20)}}
-.cl-rot.l{left:0}.cl-rot.r{right:0}
+.cl-detail{display:flex;flex-direction:column;height:100%;min-height:${P(300)}}
+.mt-body:has(.cl-detail){overflow:hidden;padding-bottom:${P(14)}}
+.cl-top{display:flex;align-items:center;justify-content:space-between;margin:${P(1)} 0 ${P(2)};flex:none}
+.cl-herobar{display:flex;align-items:center;gap:${P(4)}}
+.cl-stage{position:relative;flex:1 1 0;min-height:${P(90)};display:flex;justify-content:center;align-items:flex-end;touch-action:none;cursor:grab;pointer-events:auto;background:radial-gradient(ellipse 50% 18% at 50% 92%,color-mix(in srgb,var(--lc) 45%,transparent),transparent 70%),radial-gradient(ellipse 60% 60% at 50% 60%,color-mix(in srgb,var(--lc) 22%,transparent),transparent 70%)}
+.cl-rot{font-weight:700;font-size:${P(20)}}
+.cl-stage canvas{position:absolute;left:50%;bottom:0;transform:translateX(-50%)}
+.cl-hint{position:absolute;bottom:${P(2)};left:50%;transform:translateX(-50%);color:var(--tx3);letter-spacing:${P(1)};white-space:nowrap;z-index:1;transition:opacity .4s;animation:mt-blink 2s steps(2) infinite}
+.cl-hint.off{opacity:0;animation:none}
+.cl-sec{margin:${P(5)} 0 ${P(3)};flex:none}
+.cl-detail .cl-info,.cl-detail .cl-looks{flex:none}
 .cl-info{display:flex;flex-direction:column;align-items:center;gap:${P(3)};text-align:center;margin-top:${P(2)}}
-.cl-name{display:flex;align-items:center;gap:${P(3)}}
-.cl-name b{font-weight:700;font-size:${P(20)};line-height:${P(20)}}
+.cl-name{display:flex;flex-direction:column;align-items:center;gap:${P(3)}}
+.cl-name b{font-weight:700;font-size:${P(20)};line-height:${P(20)};text-wrap:balance}
 .cl-line{max-width:${P(260)}}
 .cl-get{display:flex;gap:${P(3)};width:100%}
-.cl-looks{display:grid;grid-template-columns:repeat(3,1fr);gap:${P(3)}}
+.cl-looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:${P(3)}}
 .cl-look.sel{outline:${P(1)} solid #fff0b0;outline-offset:${P(1)}}
 .cl-look.locked .art canvas{filter:grayscale(.75) brightness(.55)}
 .cl-lock{position:absolute;z-index:2;top:${P(26)};left:50%;transform:translateX(-50%)}

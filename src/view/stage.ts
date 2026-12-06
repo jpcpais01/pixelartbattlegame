@@ -691,6 +691,7 @@ export class Stage {
           else if (armored && k < 2) sfx.play('clang', 0.32, 0.92 + k * 0.08);
           else sfx.play('hit', src.melee ? 0.4 : 0.26, 0.88 + k * 0.06);
         }
+        if (!this.showNumbers) break;
         if (e.tag === 'burn' || e.tag === 'bleed' || e.tag === 'poison') this.dotNumber(e.u, e.amount, e.tag, u.maxHp);
         else if (!e.crit && b.units.length > 12 && e.amount < u.maxHp * 0.025) this.dotNumber(e.u, e.amount, e.dtype, u.maxHp);
         else this.dmgNumber(e.u, e.amount, e.dtype, !!e.crit);
@@ -698,7 +699,7 @@ export class Stage {
       }
       case 'heal':
         // in a 10v10 brawl, trickle heals gather until they reach ~5% of max health (green digits buried the fight)
-        this.healNumber(e.u, e.amount, b.units.length > 12 ? Math.max(25, (b.byId.get(e.u)?.maxHp ?? 0) * 0.05) : 25);
+        if (this.showNumbers) this.healNumber(e.u, e.amount, b.units.length > 12 ? Math.max(25, (b.byId.get(e.u)?.maxHp ?? 0) * 0.05) : 25);
         commonFx.heal(c, e.u, e.amount);
         break;
       case 'shield':
@@ -830,6 +831,8 @@ export class Stage {
     if (n) { n.heal = uid; n.amt = pend; }
   }
   private healAcc = new Map<number, number>();
+  /** damage and heal numbers over units (João 2026-12-06: off; the fight reads from bars, hits and words) */
+  showNumbers = false;
   /** recent kills per hero (multi-kill words) and teams already given a LAST STAND word this battle */
   private multiKill = new Map<number, { n: number; t: number }>();
   private lastStand = new Set<number>();

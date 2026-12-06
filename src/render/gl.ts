@@ -104,8 +104,9 @@ export function makeFBO(gl: GL, texs: Tex[], depth?: WebGLRenderbuffer): FBO {
 export function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((res, rej) => {
     const im = new Image();
-    im.onload = () => res(im);
     im.onerror = () => rej(new Error('failed to load ' + url));
     im.src = url;
+    // decode off the main thread so the first draw doesn't stall a frame
+    im.decode().then(() => res(im), () => { if (im.complete && im.naturalWidth) res(im); else im.onload = () => res(im); });
   });
 }

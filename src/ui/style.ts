@@ -407,7 +407,7 @@ ${cards}
 .costpill{display:flex;align-items:center;gap:${P(1)};color:var(--gold)}
 .role{color:var(--tx3)}
 .owned{color:var(--gold)}
-.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:${P(2)}}
+.stats-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:${P(2)}}
 .stat{${frame('inset', F.inset)}display:flex;flex-direction:column;align-items:center;gap:${P(3)};padding:${P(1)} 0}
 .kit{display:flex;flex-direction:column;gap:${P(4)}}
 .kit-h{display:flex;align-items:center;gap:${P(4)}}
@@ -609,7 +609,7 @@ ${augs}
 .go-place span{font-size:${P(20)};line-height:${P(20)};color:var(--tx2)}
 .go-sub{color:var(--tx2);letter-spacing:${P(1)};animation:rise .5s .25s both}
 .go-card{width:100%;max-width:${P(300)};display:flex;flex-direction:column;gap:${P(6)};animation:rise .5s .35s both}
-.go-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:${P(3)}}
+.go-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:${P(3)}}
 .go-stat{${frame('inset', F.inset)}display:flex;flex-direction:column;align-items:center;gap:${P(4)};padding:${P(2)} 0}
 .go-stat b{color:#fff}
 .go-team{display:flex;flex-wrap:wrap;gap:${P(3)};justify-content:center}
