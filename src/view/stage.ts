@@ -15,7 +15,7 @@ import { createMap, mapEnv, type MapLayer } from './map';
 import type { Battle, SimEvent, Unit } from '../sim/battle';
 import { DT } from '../sim/battle';
 import { HEROES, type HeroId } from '../data/heroes';
-import { hexX, hexZ, benchX, BENCH_Z, BENCH, nearestCell, HEX_W, ROWS } from '../sim/hex';
+import { hexX, hexZ, benchX, BENCH_Z, BENCH, nearestCell, HEX_W } from '../sim/hex';
 import type { Director, FxCtx, ProjState, ActEv, HeroFx, Cinematic } from './fx/api';
 import { HERO_FX, LEGENDARY_FX } from './fx/registry';
 import { commonFx } from './fx/common';
@@ -162,12 +162,11 @@ export class Stage {
   reserve = { top: 80, bottom: 200, left: 0, right: 0 };
   highlight: { col: number; row: number; ok: boolean } | null = null;
   benchHighlight = -1;
-  /** draft games have no bench: no pads on the map, and the camera frames the board alone */
+  /** draft games have no bench: plain paving over the pads, no pad rings, no bench picking */
   noBench = false;
-  /** the strip of ground the camera frames: board + bench, or the board alone */
+  /** the strip of ground the camera frames (board + bench; kept in draft so both look alike) */
   get frame() {
-    const f = this.map?.frame ?? { zTop: -5, zBottom: 5.5 };
-    return this.noBench ? { zTop: f.zTop, zBottom: Math.min(f.zBottom, hexZ(1, ROWS - 1) + 0.95) } : f;
+    return this.map?.frame ?? { zTop: -5, zBottom: 5.5 };
   }
   showGrid = false;
   battleDone = false;

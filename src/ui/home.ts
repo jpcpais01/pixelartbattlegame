@@ -11,7 +11,7 @@
  * Classic / Draft). `.menu-top` and `.menu-bottom` mark the bands the app
  * keeps clear of the arena.
  */
-import { h, clear, p, U, fit } from './core';
+import { h, clear, p, U, fit, refit } from './core';
 import { icon } from './icons';
 import { faceCanvas, heroScale, frameCss, INK, lighten, darken, hex2rgb, rgb2hex, type FrameSpec } from './art';
 import { F } from './style';
@@ -125,6 +125,7 @@ function lobby(el: HTMLElement, parent: HTMLElement, host: MenuHost, fromTitle: 
         fit(h('b', { class: 'hm-mode-n' }, m.name)),
         h('span', { class: 'hm-mode-s mini' }, `${m.vs} · ${VARIANTS[pick.variant].name.toUpperCase()}`)),
       h('i', { class: 'hm-mode-car' }));
+    host.variant?.(pick.variant);
   };
   drawMode();
   const play = h('button', { class: 'btn gold hm-play', onclick: () => { sfx.unlock(); sfx.play('fight', 0.6); host.play(pick.mode, pick.variant); } },
@@ -151,13 +152,14 @@ function railBtn(ic: string, label: string, fn: () => void) {
 
 function commanderPlate(onTap: () => void) {
   const av = h('span', { class: 'hm-av' });
-  const name = h('b', { class: 'hm-name' });
+  const name = fit(h('b', { class: 'hm-name' }));
   const lv = h('b', { class: 'hm-lv' });
   const fill = h('i');
   const draw = () => {
     clear(av);
     av.appendChild(faceCanvas(profile.avatar in HEROES ? profile.avatar : 'halvard', 22, 22));
     name.textContent = profile.name || 'Commander';
+    refit(name);
     const L = levelOf();
     lv.textContent = String(L.lv);
     fill.style.width = `${Math.round((L.into / L.need) * 100)}%`;
@@ -236,7 +238,7 @@ function toast(screen: HTMLElement, title: string, items: [string, string | unde
 function featuredCard(onTap: () => void) {
   const f = featured()[0];
   const el = h('button', { class: 'hm-feat', 'aria-label': 'Featured summon', onclick: () => { sfx.unlock(); sfx.play('click'); onTap(); } },
-    h('span', { class: 'hm-feat-art', style: frameCss('hm-feat-' + f.rarity, rarityFrame(f.rarity)) }, cosArt(f, 38, 48)),
+    h('span', { class: 'hm-feat-art', style: frameCss('hm-feat-' + f.rarity, rarityFrame(f.rarity)) }, cosArt(f, 38, 48, { fill: true })),
     h('span', { class: 'hm-feat-rib mini' }, 'FEATURED'),
     h('span', { class: 'hm-feat-n mini', style: `color:${RARITY[f.rarity].color}` }, f.name.toUpperCase()));
   return el;
@@ -249,7 +251,7 @@ function profileSheet(host: MenuHost) {
   input.addEventListener('change', () => { profile.name = input.value.trim().slice(0, 14) || 'Commander'; input.value = profile.name; saveProfile(); });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
   const big = h('div', { class: 'pf-big' });
-  const drawBig = () => { clear(big); big.appendChild(heroAnim(profile.avatar, 64, 64, { scale: 2, seq: ['idle'], bg: [HEROES[profile.avatar].color, HEROES[profile.avatar].color2] }).el); };
+  const drawBig = () => { clear(big); big.appendChild(heroAnim(profile.avatar, 64, 64, { scale: 2, seq: ['idle'], fitBox: true, solo: true, bg: [HEROES[profile.avatar].color, HEROES[profile.avatar].color2] }).el); };
   drawBig();
   const grid = h('div', { class: 'pf-grid' });
   const drawGrid = () => {
@@ -427,7 +429,7 @@ function installHomeStyle() {
 
 /* top bar */
 .home .hm-top{flex-direction:row;animation:none;max-width:none;position:absolute;left:0;right:0;top:0;display:flex;align-items:flex-start;justify-content:space-between;gap:${P(4)};padding:calc(var(--sat) + ${P(3)}) calc(var(--sar) + ${P(3)}) 0 calc(var(--sal) + ${P(3)});pointer-events:none}
-.hm-top .mt-wallet{flex-wrap:nowrap;pointer-events:auto}
+.hm-top .mt-wallet{flex-wrap:nowrap;pointer-events:auto;flex-direction:column;align-items:flex-end;gap:${P(2)}}
 .hm-plate{${frameCss('hm-plate', plate)}pointer-events:auto;display:flex;align-items:center;gap:${P(3)};padding:0 ${P(4)} 0 0;height:${P(26)};min-width:0;flex:0 1 auto}
 .hm-av{${frameCss('hm-av', avF)}display:block;margin:${P(-3)} 0 ${P(-3)} ${P(-3)};flex:none}
 .hm-av .pxc{display:block}
@@ -459,7 +461,7 @@ function installHomeStyle() {
 .hm-feat-art{display:block;line-height:0}
 .hm-feat-art .pxc{display:block;margin:${P(-1)}}
 .hm-feat-rib{position:absolute;top:${P(-4)};left:50%;transform:translateX(-50%);background:#ff4f6a;color:#fff;padding:${P(2)} ${P(2)} ${P(1)};box-shadow:inset 0 0 0 ${P(1)} var(--ink),inset 0 ${P(-2)} 0 #b8203a;white-space:nowrap}
-.hm-feat-n{margin-top:${P(2)};text-align:center;max-width:${P(52)};text-shadow:0 ${P(1)} 0 var(--ink)}
+.hm-feat-n{margin-top:${P(2)};text-align:center;max-width:${P(52)};padding:${P(2)} ${P(3)} ${P(1)};background:rgba(7,6,13,.82);box-shadow:inset 0 0 0 ${P(1)} var(--ink),0 ${P(1)} 0 var(--ink)}
 @keyframes hm-wiggle{0%,80%,100%{transform:none}84%{transform:rotate(-8deg)}88%{transform:rotate(8deg)}92%{transform:rotate(-5deg)}96%{transform:rotate(4deg)}}
 @keyframes hm-pulse{0%,100%{opacity:.5;transform:scale(.9)}50%{opacity:1;transform:scale(1.08)}}
 @keyframes hm-pop{0%{transform:none}40%{transform:translateY(${P(-4)}) scale(1.2)}100%{transform:none}}

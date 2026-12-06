@@ -70,6 +70,8 @@ class App {
   hud: Hud | null = null;
   aug: AugmentUI | null = null;
   draft: DraftUI | null = null;
+  /** the variant picked on the home screen (its demo arena matches it) */
+  private menuVariant = 'classic';
   game!: Game;
   speed = 1;
   fast: boolean;
@@ -226,7 +228,7 @@ class App {
     this.overEl?.remove();
     this.overEl = null;
     this.stage.endBattle();
-    this.menuEl = mainMenu(this.layer, { sheets: this.sheets, play: (m, v) => this.play(m, v), applySettings: () => this.applySettings() });
+    this.menuEl = mainMenu(this.layer, { sheets: this.sheets, play: (m, v) => this.play(m, v), variant: (v) => { this.menuVariant = v; this.stage.noBench = v === 'draft'; }, applySettings: () => this.applySettings() });
     requestAnimationFrame(() => this.updateReserve());
     this.startDemo();
   }
@@ -248,7 +250,7 @@ class App {
     this.demo = new Battle(specs, this.demoSeed, { traits: [tA, tB] });
     this.stage.planUnits = [];
     this.stage.benchUnits = [];
-    this.stage.noBench = false;
+    this.stage.noBench = this.menuVariant === 'draft';
     this.stage.startBattle(this.demo);
     // the title screen's demo fights drift through the island's moods: day, golden hour, dusk, night, storm, snow
     this.stage.setTimeOfDay([1, 3, 4, 5, 9, 12][this.demoN++ % 6]);
