@@ -19,6 +19,7 @@ import { hexX, hexZ, benchX, BENCH_Z, BENCH, nearestCell, HEX_W } from '../sim/h
 import type { Director, FxCtx, ProjState, ActEv, HeroFx, Cinematic } from './fx/api';
 import { HERO_FX, LEGENDARY_FX } from './fx/registry';
 import { commonFx } from './fx/common';
+import MAP_META from '../gen/map/map.json';
 import { sfx, music } from '../audio/sfx';
 
 export interface VUnit {
@@ -494,6 +495,13 @@ export class Stage {
             const who = best.uid;
             setTimeout(() => { if (this.battle === b) this.word(who, 'MVP', [1, 0.85, 0.4]); }, 350);
           }
+        }
+        // survivors hurl comets at the losers' camp: mine into the enemy gate, theirs down onto my dock
+        if (b.winner === 0 || b.winner === 1) {
+          const from = b.units.filter((u) => u.alive && u.team === b.winner).map((u) => ({ uid: u.uid, star: u.star }));
+          const ac = MAP_META.archCrystal;
+          const to = b.winner === 0 ? { x: ac.x, z: ac.z + 0.05, y: ac.y } : { x: 0, z: (this.map?.frame.zBottom ?? 6) + 0.4, y: 0.2 };
+          if (from.length) commonFx.survivorStrike(this.ctx(), from, to, b.winner);
         }
         this.onBattleEnd();
       }
