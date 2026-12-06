@@ -61,8 +61,8 @@ float vn(vec2 p){
   return mix(mix(ih21(i), ih21(i + vec2(1,0)), f.x), mix(ih21(i + vec2(0,1)), ih21(i + vec2(1,1)), f.x), f.y);
 }
 float fbm2(vec2 p){ float s = 0.0, a = 0.5; for(int i=0;i<4;i++){ s += a * vn(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
-// quantize v (0..1) to n bands with ordered dither at band edges
-float band(float v, float n){ return clamp(floor(v * n + bayer4(gl_FragCoord.xy) * 0.9) / n, 0.0, 1.0); }
+// quantize v (0..1) to n clean bands (no dither: João wants smooth, not screen-door)
+float band(float v, float n){ return clamp(floor(v * n + 0.5) / n, 0.0, 1.0); }
 // 4-tone ramp: edge colour -> core colour -> white-hot
 vec3 fxRamp(float v, vec3 core, vec3 edge){
   if (v > 0.86) return mix(core, vec3(1.0), 0.75);
@@ -89,9 +89,7 @@ vec4 shape(int kind, vec2 L, vec2 size, vec4 col, vec4 col2, vec4 P, vec4 E){
     if (r > 1.0 || r < 1.0 - t) return vec4(0);
     float k = (r - (1.0 - t)) / t;
     vec3 c = k > 0.5 ? col.rgb : col2.rgb;
-    float a = 1.0 - P.z;
-    if (bayer4(gl_FragCoord.xy) > a) return vec4(0);
-    return vec4(c, 1.0);
+    return vec4(c, 1.0 - P.z);
   }
   if (kind == 3) { // glow: banded radial falloff
     float v = clamp(1.0 - r, 0.0, 1.0);
@@ -147,7 +145,7 @@ vec4 shape(int kind, vec2 L, vec2 size, vec4 col, vec4 col2, vec4 P, vec4 E){
     float w = max(P.y, 1.0);
     if (d < w * 0.5) return vec4(mix(col.rgb, vec3(1.0), 0.7), 1.0);
     if (d < w * 0.5 + 1.5) return vec4(col.rgb, 1.0);
-    if (d < w * 0.5 + 3.0 && bayer4(gl_FragCoord.xy) < 0.5) return vec4(col2.rgb, 0.7);
+    if (d < w * 0.5 + 3.0) return vec4(col2.rgb, 0.45 * (1.0 - (d - w * 0.5 - 1.5) / 1.5));
     return vec4(0);
   }
   if (kind == 8) { // rune circle, P.y rotation speed, P.z thickness px
@@ -216,12 +214,12 @@ vec4 shape(int kind, vec2 L, vec2 size, vec4 col, vec4 col2, vec4 P, vec4 E){
     if (b <= 0.0) return vec4(0);
     return vec4(fxRamp(b, col.rgb, col2.rgb), b);
   }
-  if (kind == 14) { // smoke puff (alpha dithered)
+  if (kind == 14) { // smoke puff (soft alpha)
     float n = fbm2(L * 2.0 + E.w + vec2(0.0, uTime * 0.6));
     float v = (1.0 - r) + (n - 0.5) * 0.8;
     v *= col.a;
-    if (v <= 0.0 || bayer4(gl_FragCoord.xy) > v * 1.6) return vec4(0);
-    return vec4(v > 0.45 ? col.rgb : col2.rgb, 1.0);
+    if (v <= 0.0) return vec4(0);
+    return vec4(mix(col2.rgb, col.rgb, smoothstep(0.35, 0.55, v)), clamp(v * 1.6, 0.0, 1.0));
   }
   if (kind == 15) { // ground crack: radial jagged lines, P.y count, P.z glow
     float ang = atan(L.y, L.x + 1e-5);
@@ -328,9 +326,16 @@ precision highp float;
 in vec2 vUV; in vec2 vL; in vec2 vSize; in vec4 vCol; in vec4 vCol2;
 flat in vec4 vP; flat in vec4 vQ; flat in vec4 vE;
 uniform sampler2D uColor;
+uniform int uMode; // 0 alpha blend, 1 multiply (ground shadows), 2 additive glow
 out vec4 o;
 ${SHAPES}
 ${SKIN_FILT}
+vec4 outFx(vec3 c, float a){
+  if (a <= 0.004) discard;
+  if (uMode == 1) return vec4(mix(vec3(1.0), c, a), 1.0);
+  if (uMode == 2) return vec4(c * a, 1.0);
+  return vec4(c, a);
+}
 void main(){
   int kind = int(vP.x + 0.5);
   float inten = max(vQ.w, 0.0);
@@ -338,16 +343,14 @@ void main(){
     vec4 c = texture(uColor, vUV);
     if (c.a < 0.5) discard;
     vec3 col = mix(skinFilt(c.rgb) * vCol.rgb, vCol2.rgb, vCol2.a);
-    float a = vCol.a;
-    if (a < 0.999 && bayer4(gl_FragCoord.xy) >= a) discard;
-    o = vec4(col * inten, 1.0);
+    o = outFx(col * inten, vCol.a);
     return;
   }
   vec4 s = shape(kind, vL, vSize, vCol, vCol2, vP, vE);
   if (s.a <= 0.0) discard;
-  float a = vCol.a;
-  if (a < 0.999 && bayer4(gl_FragCoord.xy + vec2(1.0, 2.0)) >= a) discard;
-  o = vec4(s.rgb * inten, 1.0);
+  // shapes are solid wherever they draw; only the soft ones (ring fade, bolt halo, smoke) carry real alpha
+  float sa = (kind == 2 || kind == 7 || kind == 14) ? clamp(s.a, 0.0, 1.0) : 1.0;
+  o = outFx(s.rgb * inten, sa * vCol.a);
 }`;
 
 export const FULL_VS = /* glsl */ `#version 300 es
@@ -393,16 +396,15 @@ vec3 sky(vec2 px){
   vec2 w = px + uCam;
   float g = clamp(px.y / uView.y, 0.0, 1.0);
   vec3 c = mix(uSkyTop.rgb, uSkyBot.rgb, g);
-  float d = bayer4(px);
   // two cloud layers drifting (parallax), banded
   float n1 = fbm(vec2(w.x * 0.012 + uTime * 0.012, w.y * 0.03));
   float n2 = fbm(vec2(w.x * 0.02 - uTime * 0.02 + 9.0, w.y * 0.05 + 3.0));
   float c1 = n1 + g * 0.25 - 0.55;
   float c2 = n2 + g * 0.35 - 0.62;
-  if (c1 + d * 0.06 > 0.0) c = mix(c, uCloud.rgb * 0.82, 0.55);
-  if (c1 + d * 0.06 > 0.08) c = mix(c, uCloud.rgb, 0.7);
-  if (c2 + d * 0.06 > 0.0) c = mix(c, uCloud.rgb * 1.05, 0.65);
-  if (c2 + d * 0.06 > 0.1) c = mix(c, mix(uCloud.rgb, vec3(1.0), 0.35), 0.8);
+  c = mix(c, uCloud.rgb * 0.82, 0.55 * smoothstep(-0.015, 0.015, c1));
+  c = mix(c, uCloud.rgb, 0.7 * smoothstep(0.065, 0.095, c1));
+  c = mix(c, uCloud.rgb * 1.05, 0.65 * smoothstep(-0.015, 0.015, c2));
+  c = mix(c, mix(uCloud.rgb, vec3(1.0), 0.35), 0.8 * smoothstep(0.085, 0.115, c2));
   // stars on dark sky
   if (uSkyDark > 0.0 && ih21(floor(w * 0.5)) > 0.995) c += vec3(0.6, 0.65, 0.8) * uSkyDark * (0.5 + 0.5 * sin(uTime * 3.0 + ih21(floor(w)) * 30.0));
   return c;
@@ -422,8 +424,8 @@ void main(){
     vec2 w = px + uCam;
     float up = clamp(nv.y * 1.6 + 0.2, 0.0, 1.0);
     float dr = fbm(w * vec2(0.018, 0.026)) * 0.8 + vn(w * 0.11) * 0.2;
-    float k = dr * up + uSnow - 0.96 + (bayer4(gl_FragCoord.xy) - 0.5) * 0.08;
-    float cov = k > 0.1 ? 0.64 : k > 0.0 ? 0.32 : 0.0;
+    float k = dr * up + uSnow - 0.96;
+    float cov = smoothstep(-0.02, 0.12, k) * 0.64;
     a = mix(a, vec3(0.86, 0.9, 0.98), cov);
   }
   vec3 acc = vec3(0.0);
@@ -441,16 +443,14 @@ void main(){
     att *= att;
     acc += l1.rgb * l1.a * att * ndl;
   }
-  // quantise light into bands with ordered dither => pixel-art lighting
-  float b = bayer4(gl_FragCoord.xy);
-  vec3 q = floor(acc * 5.0 + b * 0.85) / 5.0;
+  // smooth dynamic light (the old ordered-dither bands read as a noisy mesh on phones)
+  vec3 q = acc;
   vec3 amb = uAmb;
   if (uCloudShadow > 0.0) {
-    // drifting cloud shadows (world-anchored, two dithered bands, slightly cool)
+    // drifting cloud shadows (world-anchored, soft-edged, slightly cool)
     vec2 w = px + uCam;
     float cn = fbm(vec2(w.x * 0.0042 + uTime * 0.018, w.y * 0.0065 + uTime * 0.007));
-    float k = cn - 0.52 + (b - 0.5) * 0.03;
-    float sh = k > 0.07 ? 1.0 : k > 0.035 ? 0.66 : k > 0.0 ? 0.33 : 0.0;
+    float sh = smoothstep(0.0, 0.09, cn - 0.52);
     vec3 m = mix(vec3(1.0), vec3(0.7, 0.74, 0.88), sh * uCloudShadow / 0.2);
     amb *= m;
     q *= mix(vec3(1.0), m, 0.5);

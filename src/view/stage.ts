@@ -1192,7 +1192,7 @@ export class Stage {
     const units = this.battle ? this.battleUnits() : this.planUnits;
     this.battleVis = this.battle ? units : [];
     const all = [...units, ...this.benchUnits];
-    for (const u of all) this.drawUnit(u, geo, over);
+    for (const u of all) this.drawUnit(u, geo, over, fx);
     // everything from here on is effect art authored at 30 px/unit: scaled by PX about each item's centre
     const g0 = geo.length, f0 = fx.length, a0 = add.length;
     // hero idle flourishes
@@ -1302,7 +1302,7 @@ export class Stage {
     this.map.drawGrid?.(this.out, a, this.highlight, this.benchHighlight);
   }
 
-  private drawUnit(u: VUnit, geo: DrawItem[], over: DrawItem[]) {
+  private drawUnit(u: VUnit, geo: DrawItem[], over: DrawItem[], fx: DrawItem[] = geo) {
     // the player's units wear their equipped skins (base look until the skin's atlas is ready)
     let key = skinKey(u.hero, unitSkin(u.hero, u.team));
     if (key !== u.hero && !touch(key)) key = u.hero;
@@ -1371,12 +1371,16 @@ export class Stage {
     const ox = Math.round((flip ? -(fr[2] + fr[4]) : fr[4]) * sc);
     const flash = u.flash;
     const nightFill = 1 + mapEnv.night * 0.5;
-    geo.push({
+    // a see-through hero (dying, untargetable) blends for real in the effect pass instead of a screen-door
+    // dither in the G-buffer; it is unlit there, so it carries the scene's ambient light itself
+    const see = u.alpha < 0.999;
+    const amb = see ? this.r.post.amb : [1, 1, 1];
+    (see ? fx : geo).push({
       tex: sh.color!, ntex: sh.nrm!,
       i: {
         x: sx + ox, y: sy + Math.round(fr[5] * sc), w: Math.round(fr[2] * sc), h: Math.round(fr[3] * sc), u: fr[0], v: fr[1], uw: fr[2], vh: fr[3], flip,
         // after dark the heroes keep a little extra fill so they stay readable against the night
-        col: [u.tint[0] * nightFill, u.tint[1] * nightFill, u.tint[2] * nightFill * 1.04, u.alpha], col2: [u.flashCol?.[0] ?? 1, u.flashCol?.[1] ?? 1, u.flashCol?.[2] ?? 1, flash], depth, e0: u.lifted ? 0.2 : 0,
+        col: [u.tint[0] * nightFill * amb[0], u.tint[1] * nightFill * amb[1], u.tint[2] * nightFill * 1.04 * amb[2], u.alpha], col2: [u.flashCol?.[0] ?? 1, u.flashCol?.[1] ?? 1, u.flashCol?.[2] ?? 1, flash], depth, e0: u.lifted ? 0.2 : 0,
         // skins carry much more glowing art than base heroes: damp their emissive so a crowded fight doesn't bloom into white blobs
         e3: key !== u.hero ? SKIN_EMIS : 0,
       },

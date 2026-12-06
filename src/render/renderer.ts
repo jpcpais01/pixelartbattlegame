@@ -334,7 +334,7 @@ export class Renderer {
     gl.bindVertexArray(this.fullVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-    // 3. FX (alpha-ish via dither, then additive glow), depth-tested against geometry
+    // 3. FX (multiplied shadows, alpha-blended effects, then additive glow), depth-tested against geometry
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(false);
     this.fxProg.use().i1('uColor', 0);
@@ -342,16 +342,25 @@ export class Renderer {
       // multiply onto whatever is farther than the decal (the ground), never onto units standing over it
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+      this.fxProg.i1('uMode', 1);
       this.draw(this.fxProg, mul, iw, ih, -1);
       gl.disable(gl.BLEND);
     }
-    if (fx.length) this.draw(this.fxProg, fx, iw, ih, -1);
+    if (fx.length) {
+      // real transparency (was screen-door dither)
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      this.fxProg.i1('uMode', 0);
+      this.draw(this.fxProg, fx, iw, ih, -1);
+      gl.disable(gl.BLEND);
+    }
     if (fxAdd.length) {
       // additive glow accumulates in its own buffer (same depth), then lands through a soft knee
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.glow.fb);
       gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
+      this.fxProg.i1('uMode', 2);
       this.draw(this.fxProg, fxAdd, iw, ih, -1);
       gl.disable(gl.DEPTH_TEST);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.fb);
