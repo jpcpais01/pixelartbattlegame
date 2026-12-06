@@ -14,7 +14,10 @@
  */
 import { Kind, type Renderer, type DrawItem, type RGBA } from '../render/renderer';
 import { texFromImage, loadImage, type Tex } from '../render/gl';
-import { PPU, GROUND, HEIGHT } from '../render/proj';
+import { PPU, GROUND, HEIGHT, PX } from '../render/proj';
+
+/** time-of-day state the stage feeds the map (0 = day .. 1 = deep night) */
+export const mapEnv = { night: 0 };
 import type { FxOut } from './vfx';
 import { hexX, hexZ, BENCH_Z, BENCH, benchX, COLS, ROWS, HEX_W } from '../sim/hex';
 import META from '../gen/map/map.json';
@@ -215,8 +218,11 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
       const iw = cam.iw, ih = cam.ih;
       const onScreen = (sx: number, sy: number, m: number) => sx > -m && sx < iw + m && sy > -m && sy < ih + m;
       const lights: { l: FxOut['lights'][0]; p: number }[] = [];
+      // light radii were authored at 30 px/unit; at night the island's own lights carry the scene
+      const nk = 1 + mapEnv.night * 1.6;
       const light = (x: number, y: number, z: number, rad: number, col: C3, i: number, p: number) => {
-        if (onScreen(x, y, rad)) lights.push({ l: { x, y, z, r: rad, col, i }, p });
+        const r = rad * PX * (1 + mapEnv.night * 0.35);
+        if (onScreen(x, y, r)) lights.push({ l: { x, y, z: z * PX, r, col, i: i * nk }, p });
       };
 
       // ---- far islets (behind everything), slow bob; the big ones trail a thin fall
