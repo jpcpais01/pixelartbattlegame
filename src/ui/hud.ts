@@ -18,6 +18,7 @@ import { ensureTex } from '../render/sprites';
 import { HEROES, type HeroId } from '../data/heroes';
 import { CLASSES, CLASS_IDS, BREAKS, tierFor, type ClassId } from '../data/classes';
 import { TIER_INFO, AUGS } from '../data/augments';
+import { ELEMENTS } from '../data/elements';
 import { MODES, type Game, type UnitInst } from '../game/game';
 import type { Stage, VUnit } from '../view/stage';
 import { hexX, hexZ, benchX, BENCH_Z, COLS } from '../sim/hex';
@@ -412,6 +413,18 @@ export class Hud {
         h('b', { class: 'tr-n' }, String(n + p)),
         next ? h('span', { class: 'tr-next' }, '/' + next) : null);
       this.traits.appendChild(row);
+    }
+    // elemental reactions this board can set off (two different heroes have to bring the elements)
+    const els = g.me.board.filter((u): u is UnitInst => !!u).map((u) => ELEMENTS[u.hero] ?? []);
+    const pair = (a: string, b: string) => els.some((x, i) => x.includes(a as never) && els.some((y, j) => j !== i && y.includes(b as never)));
+    const rx: [string, string, string, string][] = [];
+    if (pair('fire', 'frost')) rx.push(['MELT', 'flame', '#ffb07a', 'Melt: fire and frost from two of your heroes meet on a foe for a burst of magic damage.']);
+    if (els.some((x) => x.includes('frost')) && els.length >= 2) rx.push(['SHATTER', 'frost', '#8fdcff', 'Shatter: another hero striking a foe your frost hero froze deals bonus true damage.']);
+    if (pair('fire', 'venom')) rx.push(['BLIGHT', 'thorn', '#a6f05a', 'Blight: fire on a poisoned foe bursts, splashing nearby enemies.']);
+    for (const [name, ic, col, tip] of rx) {
+      this.traits.appendChild(h('button', { class: 'trait on rx', style: `--cc:${col}`, 'aria-label': name, onclick: () => { sfx.play('click'); this.toast(tip); } },
+        h('span', { class: 'hexb' }, icon(ic, { color: col })),
+        h('b', { class: 'mini rx-n' }, name)));
     }
   }
 
