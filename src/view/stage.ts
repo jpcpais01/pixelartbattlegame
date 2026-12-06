@@ -1000,6 +1000,9 @@ export class Stage {
     this.r.time = this.time;
     this.r.camX = this.cam.x * PPU;
     this.r.camY = this.cam.z * PPU * GROUND;
+    // doves on the plaza keep clear of heroes and leave when a battle starts
+    mapEnv.calm = !this.battle;
+    mapEnv.avoid = this.battle ? this.battle.units.filter((u) => u.alive).map((u) => ({ x: u.x, z: u.z })) : [...this.planUnits, ...this.benchUnits].map((u) => ({ x: u.x, z: u.z }));
     this.map.draw(out, this.time, rawDt);
     if (mapEnv.rain > 0.04) this.drawPuddles(out, mapEnv.rain);
     // board overlays (plan)
