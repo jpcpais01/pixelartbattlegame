@@ -933,6 +933,9 @@ export class Stage {
   // ------------------------------------------------------------------ draw
   private out: FxOut | null = null;
   private mulItems: DrawItem[] = [];
+  /** battle units as last drawn (for tap-to-inspect) and the inspected uid (-1 none) */
+  battleVis: VUnit[] = [];
+  inspect = -1;
   private cineBreak = false;
 
   /** storm rounds: puddles darken into the plaza (wet multiply decal + a cool sheen) with rain rings popping on them */
@@ -980,6 +983,7 @@ export class Stage {
     // board overlays (plan)
     this.drawGrid(geo);
     const units = this.battle ? this.battleUnits() : this.planUnits;
+    this.battleVis = this.battle ? units : [];
     const all = [...units, ...this.benchUnits];
     for (const u of all) this.drawUnit(u, geo, over);
     // everything from here on is effect art authored at 30 px/unit: scaled by PX about each item's centre
@@ -1108,6 +1112,11 @@ export class Stage {
         const tc = TEAM_COL[u.team];
         const rw = Math.max(Math.round(20 * PX), w + 6) & ~1, rh = Math.max(Math.round(8 * PX), Math.round(rw * 0.4) & ~1);
         geo.push({ i: { x: sx - rw / 2, y: gy - rh / 2, w: rw, h: rh, kind: Kind.Ring, p1: 1, col: [tc[0], tc[1], tc[2], 1], col2: [tc[0] * 0.55, tc[1] * 0.55, tc[2] * 0.55, 1], e0: 0.25, depth: 0.968 } });
+        if (u.key === this.inspect) {
+          // inspected in battle: a gold ring that breathes round the team ring, and a small chevron overhead
+          const g = 6 + Math.round((0.5 + 0.5 * Math.sin(this.time * 6)) * 3) * 2;
+          geo.push({ i: { x: sx - (rw + g) / 2, y: gy - (rh + Math.round(g * 0.4) * 2) / 2, w: rw + g, h: rh + Math.round(g * 0.4) * 2, kind: Kind.Ring, p1: 1, col: [1, 0.86, 0.4, 1], col2: [0.7, 0.45, 0.1, 1], e0: 0.4, depth: 0.967 } });
+        }
       }
     }
     const sc = u.scale ?? 1;

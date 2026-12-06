@@ -204,6 +204,24 @@ function css() {
 /* ---------------------------------------------------------------- battle (minimal) */
 .bvs{position:absolute;top:calc(var(--sat) + ${P(4)});left:50%;transform:translate(-50%,${P(-10)});display:flex;align-items:center;gap:${P(4)};opacity:0;transition:opacity .3s,transform .3s;pointer-events:none}
 .hud.battle .bvs{opacity:1;transform:translate(-50%,0)}
+.binsp{position:absolute;top:calc(var(--sat) + ${P(31)});left:50%;transform:translate(-50%,${P(-6)});width:${P(128)};padding:${P(5)};display:flex;flex-direction:column;gap:${P(3)};opacity:0;pointer-events:none;transition:opacity .18s,transform .18s,filter .3s}
+.binsp.on{opacity:1;transform:translate(-50%,0)}
+.binsp.dead{filter:grayscale(1) brightness(.75)}
+.bi-head{display:flex;align-items:center;gap:${P(4)}}
+.bi-face{width:${P(22)};height:${P(22)};box-shadow:0 0 0 ${P(1)} var(--tc);background:rgba(0,0,0,.35);flex:none}
+.bi-face canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
+.bi-n{display:flex;flex-direction:column;gap:${P(3)};flex:1;min-width:0}
+.bi-n b{color:#fff;white-space:nowrap}
+.bi-st{display:flex;gap:${P(1)}}
+.bi-side{color:var(--tc);align-self:flex-start}
+.bi-bar{position:relative;height:${P(8)};background:rgba(16,12,30,.85);box-shadow:0 0 0 ${P(1)} var(--ink)}
+.bi-bar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(180deg,#b6ffa8 0 ${P(2)},#3ec85a ${P(2)});transition:width .12s}
+.binsp.foe .bi-bar.hp i{background:linear-gradient(180deg,#ffb0a8 0 ${P(2)},#e2404a ${P(2)})}
+.bi-bar em{position:absolute;right:0;top:0;bottom:0;background:rgba(236,242,255,.8)}
+.bi-bar.mp i{background:linear-gradient(180deg,#a8d4ff 0 ${P(2)},#3a7cff ${P(2)})}
+.bi-bar span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;text-shadow:${P(1)} ${P(1)} 0 #000}
+.bi-stats{color:#d8d0ff;white-space:nowrap}
+.bi-augs{display:flex;gap:${P(2)};flex-wrap:wrap}
 .vs-c{min-width:${P(16)};height:${P(14)};padding:0 ${P(3)};display:grid;place-items:center;font-weight:700;color:#fff;background:color-mix(in srgb,var(--pc) 35%,#0d0a18);box-shadow:inset 0 ${P(-2)} 0 var(--pc),0 0 0 ${P(1)} var(--ink)}
 .vs-c.me{box-shadow:inset 0 ${P(-2)} 0 #8fe0ff,0 0 0 ${P(1)} var(--ink);background:#1d2a4a}
 .vs-name{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:${P(3)};white-space:nowrap;text-shadow:${P(1)} 0 0 var(--ink),${P(-1)} 0 0 var(--ink),0 ${P(1)} 0 var(--ink),0 ${P(-1)} 0 var(--ink)}
