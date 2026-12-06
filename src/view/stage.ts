@@ -1210,13 +1210,13 @@ export class Stage {
 
   // ------------------------------------------------------------------ time of day
   /** sky/ambient keyframes; the map's own palette is "day" */
-  private static TOD: Record<string, { skyTop: number[]; skyBot: number[]; cloud: number[]; amb: number[]; dark: number; night: number; shadow: number; bloom: number; rain?: number; snow?: number }> = {
-    snow: { skyTop: [0.42, 0.5, 0.66], skyBot: [0.86, 0.9, 0.97], cloud: [0.96, 0.97, 1], amb: [0.84, 0.92, 1.12], dark: 0.08, night: 0.2, shadow: 0.04, bloom: 1.0, snow: 1 },
-    storm: { skyTop: [0.2, 0.24, 0.34], skyBot: [0.46, 0.5, 0.6], cloud: [0.58, 0.61, 0.7], amb: [0.7, 0.75, 0.88], dark: 0.3, night: 0.35, shadow: 0, bloom: 0.95, rain: 1 },
-    golden: { skyTop: [0.33, 0.4, 0.72], skyBot: [1.0, 0.64, 0.4], cloud: [1.0, 0.82, 0.7], amb: [1.06, 0.9, 0.76], dark: 0, night: 0.1, shadow: 0.22, bloom: 1.0 },
-    dusk: { skyTop: [0.17, 0.15, 0.42], skyBot: [0.93, 0.43, 0.42], cloud: [0.84, 0.58, 0.68], amb: [0.66, 0.55, 0.7], dark: 0.2, night: 0.5, shadow: 0.12, bloom: 0.9 },
-    night: { skyTop: [0.03, 0.05, 0.15], skyBot: [0.14, 0.18, 0.38], cloud: [0.34, 0.38, 0.58], amb: [0.3, 0.35, 0.58], dark: 1, night: 1, shadow: 0, bloom: 0.8 },
-    dawn: { skyTop: [0.3, 0.36, 0.66], skyBot: [0.98, 0.72, 0.7], cloud: [0.95, 0.82, 0.86], amb: [0.9, 0.86, 0.92], dark: 0, night: 0.25, shadow: 0.14, bloom: 0.98 },
+  private static TOD: Record<string, { skyTop: number[]; skyBot: number[]; cloud: number[]; amb: number[]; dark: number; night: number; shadow: number; bloom: number; rain?: number; snow?: number; cast?: number[] }> = {
+    snow: { skyTop: [0.42, 0.5, 0.66], skyBot: [0.86, 0.9, 0.97], cloud: [0.96, 0.97, 1], amb: [0.84, 0.92, 1.12], dark: 0.08, night: 0.2, shadow: 0.04, bloom: 1.0, snow: 1, cast: [0.8, 1, 0.35] },
+    storm: { skyTop: [0.2, 0.24, 0.34], skyBot: [0.46, 0.5, 0.6], cloud: [0.58, 0.61, 0.7], amb: [0.7, 0.75, 0.88], dark: 0.3, night: 0.35, shadow: 0, bloom: 0.95, rain: 1, cast: [0.8, 1, 0.1] },
+    golden: { skyTop: [0.33, 0.4, 0.72], skyBot: [1.0, 0.64, 0.4], cloud: [1.0, 0.82, 0.7], amb: [1.06, 0.9, 0.76], dark: 0, night: 0.1, shadow: 0.22, bloom: 1.0, cast: [2.1, 1, 1.1] },
+    dusk: { skyTop: [0.17, 0.15, 0.42], skyBot: [0.93, 0.43, 0.42], cloud: [0.84, 0.58, 0.68], amb: [0.66, 0.55, 0.7], dark: 0.2, night: 0.5, shadow: 0.12, bloom: 0.9, cast: [1.7, 1, 0.75] },
+    night: { skyTop: [0.03, 0.05, 0.15], skyBot: [0.14, 0.18, 0.38], cloud: [0.34, 0.38, 0.58], amb: [0.3, 0.35, 0.58], dark: 1, night: 1, shadow: 0, bloom: 0.8, cast: [0.8, 1, 0.25] },
+    dawn: { skyTop: [0.3, 0.36, 0.66], skyBot: [0.98, 0.72, 0.7], cloud: [0.95, 0.82, 0.86], amb: [0.9, 0.86, 0.92], dark: 0, night: 0.25, shadow: 0.14, bloom: 0.98, cast: [1.9, -1, 0.95] },
   };
   private todFrom = 'day';
   private todTo = 'day';
@@ -1233,10 +1233,12 @@ export class Stage {
     this.todTo = want;
     this.todK = 0;
   }
+  /** cast shadow length, direction (+1 = toward the right) and strength, eased with the time of day */
+  private cast: [number, number, number] = [1, 1, 1];
   private todPalette(dt: number) {
     this.todK = Math.min(1, this.todK + dt / 4);
     const base = this.map.palette;
-    const day = { skyTop: base.skyTop, skyBot: base.skyBot, cloud: base.cloud, amb: base.amb, dark: base.skyDark ?? 0, night: 0, shadow: 0.2, bloom: 1.05, rain: 0, snow: 0 };
+    const day = { skyTop: base.skyTop, skyBot: base.skyBot, cloud: base.cloud, amb: base.amb, dark: base.skyDark ?? 0, night: 0, shadow: 0.2, bloom: 1.05, rain: 0, snow: 0, cast: [1, 1, 1] };
     const A = this.todFrom === 'day' ? day : Stage.TOD[this.todFrom];
     const B = this.todTo === 'day' ? day : Stage.TOD[this.todTo];
     const k = this.todK * this.todK * (3 - 2 * this.todK);
@@ -1248,6 +1250,9 @@ export class Stage {
     sfx.weather(mapEnv.rain, mapEnv.snow);
     this.r.post.cloudShadow = A.shadow + (B.shadow - A.shadow) * k;
     this.r.post.bloomThr = A.bloom + (B.bloom - A.bloom) * k;
+    // the sun's angle: long cast shadows at golden hour, dusk and dawn (dawn light comes from the right), faint under cloud and at night
+    const ca = A.cast ?? [1, 1, 1], cb = B.cast ?? [1, 1, 1];
+    this.cast = [ca[0] + (cb[0] - ca[0]) * k, ca[1] + (cb[1] - ca[1]) * k, ca[2] + (cb[2] - ca[2]) * k];
     return { skyTop: m(A.skyTop, B.skyTop), skyBot: m(A.skyBot, B.skyBot), cloud: m(A.cloud, B.cloud), amb: m(A.amb, B.amb), skyDark: A.dark + (B.dark - A.dark) * k };
   }
 
@@ -1319,8 +1324,10 @@ export class Stage {
       const m = (v: number) => 1 - (1 - v) * fade;
       const w = Math.round(sw * shrink) & ~1, h = Math.max(4, Math.round(w * 0.34) & ~1);
       // cast: offset to the lower right (light comes from the upper left), lighter
-      const cw = Math.round(w * 1.15) & ~1, ch = Math.max(4, Math.round(h * 1.1) & ~1);
-      this.mulItems.push({ i: { x: sx - cw / 2 + Math.round(w * 0.18), y: gy - ch / 2 + 1, w: cw, h: ch, kind: Kind.Disc, col: [m(0.8), m(0.8), m(0.86), 1], col2: [m(0.8), m(0.8), m(0.86), 1], depth: 0.986 } });
+      const [cl, cd, cs] = this.cast;
+      const cw = Math.round(w * 1.15 * cl) & ~1, ch = Math.max(4, Math.round(h * 1.1 * (0.7 + 0.3 / cl)) & ~1);
+      const cm = (v: number) => 1 - (1 - v) * fade * Math.min(1.2, cs);
+      if (cs > 0.03) this.mulItems.push({ i: { x: sx - cw / 2 + Math.round((w * 0.18 + (cw - w * 1.15) * 0.45) * cd), y: gy - ch / 2 + 1, w: cw, h: ch, kind: Kind.Disc, col: [cm(0.8), cm(0.8), cm(0.86), 1], col2: [cm(0.8), cm(0.8), cm(0.86), 1], depth: 0.986 } });
       // contact: darker core, slightly lighter rim
       this.mulItems.push({ i: { x: sx - w / 2, y: gy - h / 2, w, h, kind: Kind.Disc, p1: 1, col: [m(0.62), m(0.6), m(0.7), 1], col2: [m(0.76), m(0.75), m(0.82), 1], depth: 0.985 } });
       if (u.bars && this.battle && !u.dead) {
