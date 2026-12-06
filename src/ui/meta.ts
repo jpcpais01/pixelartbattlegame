@@ -4,8 +4,8 @@
  * drawn from their UI atlas, animated previews from their battle atlas) and
  * the hub that hosts the three tabs.
  */
-import { h, clear, p, fit, refit } from './core';
-import { frameURL, INK, lighten, darken, heroScale, drawCardHero, type FrameSpec } from './art';
+import { h, clear, p, U, fit, refit } from './core';
+import { frameURL, INK, lighten, darken, heroScale, drawCardHero, cardFrame, HERO_REF, type FrameSpec } from './art';
 import { icon, iconURL } from './icons';
 import { sfx } from '../audio/sfx';
 import { navBar, navHooks } from './nav';
@@ -86,8 +86,9 @@ export function walletBar(onShards?: () => void, only: Currency[] = ['gold', 'sh
 }
 
 // ------------------------------------------------------------------ artwork
-function pxCanvas(w: number, h: number) {
-  const k = Math.max(1, Math.round((window.devicePixelRatio || 1) * 1));
+function pxCanvas(w: number, h: number, exact = false) {
+  // exact: one canvas px per device px (crisp whole-pixel sprites); otherwise ~1 per CSS px (lighter)
+  const k = exact ? U.k : Math.max(1, Math.round((window.devicePixelRatio || 1) * 1));
   const cv = document.createElement('canvas');
   cv.width = w * k; cv.height = h * k;
   cv.style.width = P(w); cv.style.height = P(h);
@@ -180,7 +181,7 @@ function sweepLazy() {
   for (const [el, j] of lazyPaint) if (!el.isConnected && now - j.t > 3000) { lazyIO?.unobserve(el); lazyPaint.delete(el); }
 }
 
-export function cosArt(item: Cosmetic | Loot | { kind: 'default'; hero: string }, w: number, hh: number, o: { splash?: boolean; bg?: boolean } = {}) {
+export function cosArt(item: Cosmetic | Loot | { kind: 'default'; hero: string }, w: number, hh: number, o: { splash?: boolean; bg?: boolean; fill?: boolean } = {}) {
   if (!lazyIO) return cosArtNow(item, w, hh, o);
   // a blank canvas of the same size and class holds the place; the painted art replaces it on sight
   const { cv } = pxCanvas(w, hh);
@@ -190,14 +191,14 @@ export function cosArt(item: Cosmetic | Loot | { kind: 'default'; hero: string }
   return cv;
 }
 
-function cosArtNow(item: Cosmetic | Loot | { kind: 'default'; hero: string }, w: number, hh: number, o: { splash?: boolean; bg?: boolean }) {
+function cosArtNow(item: Cosmetic | Loot | { kind: 'default'; hero: string }, w: number, hh: number, o: { splash?: boolean; bg?: boolean; fill?: boolean }) {
   const id = item.kind === 'default' ? 'default:' + item.hero : (item as { id: string }).id;
   // a hero skin whose sheet isn't loaded yet paints later: let that one through uncached
   if (item.kind === 'hero' && !hasSheet((item as Cosmetic & { kind: 'hero' }).id)) return cosArtPaint(item, w, hh, o).cv;
-  return cachedArt(`cos|${id}|${w}x${hh}|${o.splash ? 1 : 0}|${o.bg === false ? 0 : 1}`, () => cosArtPaint(item, w, hh, o));
+  return cachedArt(`cos|${id}|${w}x${hh}|${o.splash ? 1 : 0}|${o.bg === false ? 0 : 1}|${o.fill ? 1 : 0}`, () => cosArtPaint(item, w, hh, o));
 }
 
-function cosArtPaint(item: Cosmetic | Loot | { kind: 'default'; hero: string }, w: number, hh: number, o: { splash?: boolean; bg?: boolean }) {
+function cosArtPaint(item: Cosmetic | Loot | { kind: 'default'; hero: string }, w: number, hh: number, o: { splash?: boolean; bg?: boolean; fill?: boolean }) {
   let wait: Promise<unknown> | null = null;
   const { cv, g, k } = pxCanvas(w, hh);
   const r: Rarity = item.kind === 'default' ? 'rare' : item.rarity;
@@ -215,7 +216,9 @@ function cosArtPaint(item: Cosmetic | Loot | { kind: 'default'; hero: string }, 
       return;
     }
     // the size every hero shares (big heroes stay big, small ones small)
-    drawCardHero(g, key, heroScale(key, floor - k, cv.width - 2 * k), cv.width / 2, floor, k, cv.width - k);
+    // a showcase (one hero alone in its frame) fills the room; side by side, every hero shares one size
+    const room = floor - k;
+    drawCardHero(g, key, heroScale(key, room, cv.width - 2 * k, o.fill ? { fill: 0.96, ref: cardFrame(key)?.[3] ?? HERO_REF } : {}), cv.width / 2, floor, k, cv.width - k);
   };
   if (item.kind === 'default') drawHero(item.hero);
   else if (item.kind === 'hero') {
@@ -279,8 +282,8 @@ function animImage(url: string) {
 }
 
 /** a hero (or skin) animating in place from its battle atlas: idle, attack, special, victory */
-export function heroAnim(key: string, w: number, hh: number, o: { scale?: number; dir?: number; seq?: string[]; bg?: [string, string]; fitH?: boolean; fitBox?: boolean } = {}) {
-  const { cv, g, k } = pxCanvas(w, hh);
+export function heroAnim(key: string, w: number, hh: number, o: { scale?: number; dir?: number; seq?: string[]; bg?: [string, string]; fitH?: boolean; fitBox?: boolean; solo?: boolean } = {}) {
+  const { cv, g, k } = pxCanvas(w, hh, true);
   let meta: SpriteMeta | null = null, img: HTMLImageElement | null = null;
   const hero = key.split('@')[0];
   const ready = (key.includes('@') ? loadSkin(key) : Promise.resolve(true)).then(async (ok) => {
@@ -294,10 +297,11 @@ export function heroAnim(key: string, w: number, hh: number, o: { scale?: number
     if (o.fitBox) {
       // every frame of every facing fits: whole device pixels, centred on the box, feet near the floor
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-      for (const an of seq) for (const d of meta.anims[an]?.dirs ?? []) for (const f of d) { x0 = Math.min(x0, f[4]); x1 = Math.max(x1, f[4] + f[2]); y0 = Math.min(y0, f[5]); y1 = Math.max(y1, f[5] + f[3]); }
+      // solo: one hero alone, never turned: fit its own facing and fill the box
+      for (const an of seq) (meta.anims[an]?.dirs ?? []).forEach((d, di) => { if (o.solo && di !== (o.dir ?? 1) % (meta!.anims[an]?.dirs.length ?? 1)) return; for (const f of d) { x0 = Math.min(x0, f[4]); x1 = Math.max(x1, f[4] + f[2]); y0 = Math.min(y0, f[5]); y1 = Math.max(y1, f[5] + f[3]); } });
       // the size every hero shares, stepped down only when a frame would leave the box
       const fits = Math.min((cv.height - 4 * k) / (y1 - y0), (cv.width - 4 * k) / (x1 - x0));
-      const shared = hasSheet(hero) ? heroScale(hero, cv.height - 4 * k, Infinity, { fill: 0.78, crisp: false }) : fits;
+      const shared = o.solo ? fits : hasSheet(hero) ? heroScale(hero, cv.height - 4 * k, Infinity, { fill: 0.78, crisp: false }) : fits;
       const dev = Math.max(1, Math.floor(Math.min(fits, shared)));
       box = { s: dev, ax: Math.round(cv.width / 2 - ((x0 + x1) / 2) * dev), ay: Math.round(cv.height - 3 * k - y1 * dev) };
     }

@@ -5,6 +5,7 @@
  */
 import { U } from './core';
 import { sheet, hasSheet } from '../render/sprites';
+import { SPRITES } from '../gen/sprites';
 import { HEROES, type HeroId } from '../data/heroes';
 
 export const INK = '#07060d';
@@ -171,7 +172,11 @@ function heroGlow(hero: HeroId, w: number, h: number) {
  * Everything comes from the sprite sheet, so new heroes need no table here.
  * Skins are sized by their base hero, so armour extras never shrink the body.
  */
-export const HERO_REF = 80;
+/** a tall regular hero's card height: the roster's 75th percentile, so the scale follows the heroes we ship */
+export const HERO_REF = (() => {
+  const hs = Object.values(SPRITES).map((m) => (m.card ?? m.portrait)[3]).sort((a, b) => a - b);
+  return hs.length ? hs[Math.min(hs.length - 1, Math.floor(hs.length * 0.75))] : 80;
+})();
 type Rect = readonly number[];
 export function cardFrame(key: string): Rect | null {
   if (!hasSheet(key)) return null;
@@ -258,7 +263,15 @@ export function faceBox(key: string) {
   if (faceCache.has(key)) return faceCache.get(key)!;
   if (!hasSheet(key)) return null;
   const sh = sheet(key);
-  // the front-facing portrait pose: faces look at the player there
+  // the hero data knows where the head is (the rig's head mark, baked into meta.face)
+  const fc = sh.meta.face;
+  if (fc) {
+    const pr = sh.meta.portrait;
+    const box = { x: pr[0] + fc[0] - fc[2] / 2, y: pr[1] + fc[1] - fc[2] / 2, s: fc[2], fr: pr as Rect };
+    faceCache.set(key, box);
+    return box;
+  }
+  // older sheets without it: guess from the portrait's alpha
   const fr = sh.meta.portrait ?? sh.meta.card;
   const [fx, fy, fw, fh] = fr;
   const c = document.createElement('canvas');

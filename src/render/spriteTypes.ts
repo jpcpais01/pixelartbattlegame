@@ -13,4 +13,6 @@ export interface SpriteMeta {
   splash: FrameRect;
   /** idle SE frame for full-body cards (in the UI atlas, like portrait and splash) */
   card?: FrameRect;
+  /** face square inside the portrait frame: [centre x, centre y, side] (from the rig's head mark) */
+  face?: [number, number, number];
 }

@@ -64,7 +64,7 @@ export function loadSkin(key: string): Promise<boolean> {
       ]);
       const anims: SpriteMeta['anims'] = {};
       for (const [k, a] of Object.entries(base.anims)) anims[k] = { ...a, dirs: lean.anims[k] ?? a.dirs };
-      const meta: SpriteMeta = { ...base, id: key, size: lean.size, portrait: lean.portrait, card: lean.card, splash: lean.splash, anims };
+      const meta: SpriteMeta = { ...base, id: key, size: lean.size, portrait: lean.portrait, card: lean.card, splash: lean.splash, face: lean.face ?? base.face, anims };
       sheets.set(key, { meta, color: null, nrm: null, img });
       return true;
     } catch (err) {
