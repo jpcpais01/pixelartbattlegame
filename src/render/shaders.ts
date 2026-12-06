@@ -418,7 +418,7 @@ void main(){
     vec2 w = px + uCam;
     float up = clamp(nv.y * 1.6 + 0.2, 0.0, 1.0);
     float dr = fbm(w * vec2(0.018, 0.026)) * 0.8 + vn(w * 0.11) * 0.2;
-    float k = dr * up + uSnow - 1.0 + (bayer4(gl_FragCoord.xy) - 0.5) * 0.08;
+    float k = dr * up + uSnow - 0.96 + (bayer4(gl_FragCoord.xy) - 0.5) * 0.08;
     float cov = k > 0.1 ? 0.64 : k > 0.0 ? 0.32 : 0.0;
     a = mix(a, vec3(0.86, 0.9, 0.98), cov);
   }
