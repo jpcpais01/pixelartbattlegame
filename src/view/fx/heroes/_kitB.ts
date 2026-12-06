@@ -3,7 +3,7 @@
  * Astra). Files starting with "_" are skipped by the fx registry.
  */
 import { Kind, type DrawItem } from '../../../render/renderer';
-import { GROUND, HEIGHT, PPU } from '../../../render/proj';
+import { GROUND, HEIGHT, OPPU as PPU } from '../../../render/proj';
 import type { Tex } from '../../../render/gl';
 import { E, hexc, mixc, type C3, type FxOut, type Layer, type Num, ev } from '../../vfx';
 import type { FxCtx, P3 } from '../api';

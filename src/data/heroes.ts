@@ -4,7 +4,9 @@
  */
 import type { ClassId } from './classes';
 
-export type HeroId = 'garrick' | 'valka' | 'vex' | 'mirelle' | 'korrin' | 'lirael' | 'seren' | 'oakheart' | 'sol' | 'astra';
+export type HeroId =
+  | 'garrick' | 'valka' | 'vex' | 'mirelle' | 'korrin' | 'lirael' | 'seren' | 'oakheart' | 'sol' | 'astra'
+  | 'pip' | 'kira' | 'morwen' | 'brakka' | 'nyra';
 
 export interface Stats {
   hp: number;
@@ -151,6 +153,56 @@ export const HEROES: Record<HeroId, HeroDef> = {
     ability: { name: 'Starlight Embrace', desc: 'Heals the 3 lowest-Health allies for [260/380/1000] and grants them 20% damage amp for 4s.' },
     special: { name: 'Supernova', desc: 'Ascends and releases a supernova: all enemies take [380/560/1800] magic damage and are stunned for 1s; allies heal 25% max Health.' },
     castTime: 1.0, specialTime: 1.8, projSpeed: 12,
+  },
+  pip: {
+    id: 'pip', name: 'Pip', title: 'Sparkwhistle', cost: 1, classes: ['hunter', 'arcanist'], element: 'Spark',
+    color: '#ffd23a', color2: '#ff6a2a', role: 'Ranged area damage',
+    stats: base({ hp: 560, ad: 46, armor: 22, mr: 25, as: 0.7, range: 3, mana: 70, manaStart: 20, speed: 2.1 }),
+    passive: { name: 'Overclock', desc: 'Every 4th attack is a sticky bomb that splashes [70/105/160] magic damage in 1 hex.' },
+    attack: { name: 'Pocket Bomb', desc: 'Lobs a fizzing bomb.' },
+    ability: { name: 'Clockwork Barrage', desc: 'Lobs 3 bombs at the densest enemies, each dealing [120/180/280] magic damage in 1 hex. The last one stuns for 0.75s.' },
+    special: { name: 'Big Boom Contraption', desc: 'Winds up a giant clockwork bomb on the largest enemy group: after a 1s fuse it blows up for [300/450/700] magic damage in 2 hexes, flinging enemies outward.' },
+    castTime: 0.9, specialTime: 1.3, projSpeed: 7,
+  },
+  kira: {
+    id: 'kira', name: 'Kira', title: 'Windstep', cost: 2, classes: ['blademaster', 'oracle'], element: 'Wind',
+    color: '#9dffd8', color2: '#2ac0a0', role: 'Skirmisher, control',
+    stats: base({ hp: 640, ad: 52, armor: 28, mr: 30, as: 0.85, mana: 70, manaStart: 20, speed: 2.4 }),
+    passive: { name: 'Flowing Strikes', desc: 'Each attack grants +6% Attack Speed until the end of combat (max 8 stacks).' },
+    attack: { name: 'Palm Strike', desc: 'A lightning-fast palm and kick combo.' },
+    ability: { name: 'Cyclone Kick', desc: 'Spins into a whirling kick: adjacent enemies take [150/225/350] + 60% AD physical damage and are knocked back. Kira gains a [120/180/280] shield.' },
+    special: { name: 'Eye of the Storm', desc: 'Summons a tornado on her target for 3s that pulls nearby enemies in and deals [60/90/140] magic damage every 0.5s, then hurls them up for 1s.' },
+    castTime: 0.8, specialTime: 1.2, projSpeed: 0,
+  },
+  morwen: {
+    id: 'morwen', name: 'Morwen', title: 'Hollowveil', cost: 3, classes: ['arcanist', 'oracle'], element: 'Shadow',
+    color: '#c77bff', color2: '#3a1f6e', role: 'Mage, debuffer',
+    stats: base({ hp: 640, ad: 44, armor: 25, mr: 38, as: 0.7, range: 4, mana: 80, manaStart: 25 }),
+    passive: { name: 'Grave Harvest', desc: 'When an enemy dies within 3 hexes, Morwen heals 10% of her max Health and gains 20 Mana.' },
+    attack: { name: 'Raven Bolt', desc: 'Sends a shadow raven at her target.' },
+    ability: { name: 'Hex of Withering', desc: 'Curses the 2 strongest enemies: they take [200/300/450] magic damage over 3s and deal 30% less damage.' },
+    special: { name: 'Night of Ravens', desc: 'A storm of ravens sweeps the battlefield: all enemies take [250/375/600] magic damage and are Silenced for 1.5s. Allies heal for 30% of the damage.' },
+    castTime: 1.0, specialTime: 1.5, projSpeed: 9,
+  },
+  brakka: {
+    id: 'brakka', name: 'Brakka', title: 'Stonehide', cost: 4, classes: ['ironclad', 'blademaster'], element: 'Beast',
+    color: '#ff7a4a', color2: '#8a2e18', role: 'Bruiser, initiator',
+    stats: base({ hp: 980, ad: 72, armor: 45, mr: 35, as: 0.65, mana: 90, manaStart: 30, speed: 1.9 }),
+    passive: { name: 'Bloodrage', desc: 'Gains up to +50% Attack Damage as his Health drops.' },
+    attack: { name: 'Cleave', desc: 'Swings his great axe; enemies next to his target take 50% of the damage.' },
+    ability: { name: 'Gore Charge', desc: 'Charges the farthest enemy within 3 hexes, knocking up everyone in his path, then gores the target for [250/375/600] + 100% AD physical damage and stuns it for 1.25s.' },
+    special: { name: 'Earthshaker', desc: 'Leaps onto the largest enemy group and stomps: [400/600/1000] + 150% AD physical damage in 2 hexes and a 1.5s stun. Takes 40% less damage for 4s.' },
+    castTime: 1.0, specialTime: 1.5, projSpeed: 0,
+  },
+  nyra: {
+    id: 'nyra', name: 'Nyra', title: 'Dawnwing', cost: 5, classes: ['hunter', 'ironclad'], element: 'Light',
+    color: '#fff2a8', color2: '#ffb43a', role: 'Ranged guardian',
+    stats: base({ hp: 820, ad: 64, armor: 40, mr: 35, as: 0.75, range: 3, mana: 80, manaStart: 20 }),
+    passive: { name: 'Aegis Wings', desc: 'At the start of combat and every 8s, shields herself and her most injured ally for [150/225/600].' },
+    attack: { name: 'Sunlance', desc: 'Hurls a spear of light that pierces into the enemy behind for 50% damage.' },
+    ability: { name: 'Judgement Spear', desc: 'Throws a radiant spear through a line of enemies: [300/450/1200] magic damage and a 0.5s stun.' },
+    special: { name: "Valkyrie's Descent", desc: 'Soars out of reach, then dives onto the lowest-Health enemy: [700/1050/2800] magic damage in 1.5 hexes and a knock-up. Nearby allies heal 20% max Health and gain 30% Attack Speed for 4s.' },
+    castTime: 0.9, specialTime: 1.6, projSpeed: 13,
   },
 };
 

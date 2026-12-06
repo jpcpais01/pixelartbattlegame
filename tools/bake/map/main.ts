@@ -29,7 +29,7 @@ const args = new Set(process.argv.slice(2));
 const OUT = process.env.MAP_OUT ?? 'public/art/map';
 const JSON_OUT = process.env.MAP_JSON ?? 'src/gen/map/map.json';
 
-const GROUND_VIEW: View = { w: 700, h: 710, ax: 350, ay: 356 };
+const GROUND_VIEW: View = { w: 1050, h: 1066, ax: 525, ay: 534 };
 const SY = (y: number, z: number) => z * PPU * GROUND - y * PPU * HEIGHT;
 const SX = (x: number) => x * PPU;
 const HAZE = { col: hex('#b9a6c9'), y0: -1.2, y1: -6.5, max: 0.62 };

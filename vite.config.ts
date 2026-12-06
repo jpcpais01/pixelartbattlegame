@@ -26,6 +26,9 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webp,json,woff2,ttf,mp3}'],
         maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
+        // hero battle atlases (~1.5 MB each) load lazily when a hero first appears; cache them on first use
+        globIgnores: ['art/heroes/!(*_ui).webp'],
+        runtimeCaching: [{ urlPattern: /\/art\/heroes\/.*\.webp$/, handler: 'CacheFirst', options: { cacheName: 'hero-atlas', expiration: { maxEntries: 40 } } }],
       },
     }),
   ],

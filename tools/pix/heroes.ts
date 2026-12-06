@@ -10,5 +10,10 @@ import seren from './seren';
 import oakheart from './oakheart';
 import sol from './sol';
 import astra from './astra';
+import pip from './pip';
+import kira from './kira';
+import morwen from './morwen';
+import brakka from './brakka';
+import nyra from './nyra';
 
-export const HEROES: Record<string, HeroArt> = { garrick, valka, vex, mirelle, korrin, lirael, seren, oakheart, sol, astra };
+export const HEROES: Record<string, HeroArt> = { garrick, valka, vex, mirelle, korrin, lirael, seren, oakheart, sol, astra, pip, kira, morwen, brakka, nyra };

@@ -141,7 +141,7 @@ export class Unit {
     this.x = this.px = hexX(col, row);
     this.z = this.pz = hexZ(col, row);
     this.fz = team === 0 ? -1 : 1;
-    this.rad = hero === 'oakheart' ? 0.48 : hero === 'korrin' || hero === 'seren' ? 0.42 : 0.38;
+    this.rad = hero === 'oakheart' ? 0.48 : hero === 'brakka' ? 0.46 : hero === 'korrin' || hero === 'seren' ? 0.42 : hero === 'pip' ? 0.32 : 0.38;
   }
   /** melee heroes walk into contact (no basic-attack projectile) */
   get melee() {

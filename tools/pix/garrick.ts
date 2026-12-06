@@ -313,8 +313,8 @@ export const ANIMS = withSecondary(B, RAW);
 /** blade-tip positions shortly before t (for smears) */
 export const trail = (spec: AnimSpec, t: number) => trailOf(spec, t, (p) => solve(p).tip);
 
-export const CELL = { w: 128, h: 132, ax: 64, ay: 94 };
-export const PPU = 33;
+export const CELL = { w: 194, h: 200, ax: 97, ay: 142 };
+export const PPU = 50;
 export { M as MATS };
 
 const art: HeroArt = { INK, PPU, CELL, STRIDE, ANIMS, draw, trail };

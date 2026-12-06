@@ -182,8 +182,8 @@ const RAW: Record<string, AnimSpec> = {
   victory: { frames: 16, loop: true, pose: victory, dur: 2.0 },
 };
 export const ANIMS = withSecondary(B, RAW);
-export const CELL = { w: 160, h: 164, ax: 80, ay: 112 };
-export const PPU = 33;
+export const CELL = { w: 242, h: 248, ax: 121, ay: 170 };
+export const PPU = 50;
 
 const art: HeroArt = { INK, PPU, CELL, STRIDE, ANIMS, draw };
 export default art;

@@ -184,6 +184,8 @@ export function unitFrame(c: FxCtx, uid: number): { tex: Tex; rect: FrameRect; f
   const p = c.pos(uid);
   if (!p) return null;
   const sh = sheet(u.hero);
+  if (!sh.color) return null;
+  const tex = sh.color;
   const { d, flip } = dirFor(u.fx, u.fz, dirCount(sh.meta));
   const T = c.battle.tick;
   let anim = 'idle', animT = (c.time * 1.1) % 1;
@@ -196,7 +198,7 @@ export function unitFrame(c: FxCtx, uid: number): { tex: Tex; rect: FrameRect; f
     animT = (c.time * 1.6) % 1;
   }
   if (!sh.meta.anims[anim]) anim = 'idle';
-  return { tex: sh.color, rect: frameOf(sh.meta, anim, d, animT), flip, x: p.x, z: p.z, y: p.y };
+  return { tex, rect: frameOf(sh.meta, anim, d, animT), flip, x: p.x, z: p.z, y: p.y };
 }
 
 /** draw a unit frame as a solid-colour silhouette (afterimage / glow cutout) */
@@ -207,6 +209,7 @@ export function silhouette(out: FxOut, cam: Cam, f: NonNullable<ReturnType<typeo
   const ox = f.flip ? -(r[2] + r[4]) : r[4];
   (o.layer === 'fx' ? out.fx : out.add).push({
     tex: f.tex,
+    keep: true,
     i: { x: Math.round(sx + ox * sc), y: Math.round(sy + r[5] * sc), w: Math.round(r[2] * sc), h: Math.round(r[3] * sc), u: r[0], v: r[1], uw: r[2], vh: r[3], flip: f.flip, col: [1, 1, 1, o.a ?? 1], col2: [col[0], col[1], col[2], 1], depth: cam.depth(f.z, o.depthBias ?? 0), inten: o.inten ?? 1 },
   });
 }

@@ -10,7 +10,7 @@
  *   add     — additive HDR glow (feeds bloom)
  */
 import { Kind, type DrawItem, type RGBA, type LightDef } from '../render/renderer';
-import { type Cam, PPU, GROUND, HEIGHT } from '../render/proj';
+import { type Cam, PPU, OPPU, GROUND, HEIGHT } from '../render/proj';
 import type { Tex } from '../render/gl';
 
 export type Num = number | ((k: number) => number);
@@ -185,7 +185,7 @@ export class Particles {
       const col: RGBA = [c[0], c[1], c[2], kd === 6 ? 1 - k : 1];
       if (kd === 1) {
         // spark: streak along velocity (screen)
-        const vx = this.vx[i] * PPU, vy = this.vz[i] * PPU * GROUND - this.vy[i] * PPU * HEIGHT;
+        const vx = this.vx[i] * OPPU, vy = this.vz[i] * OPPU * GROUND - this.vy[i] * OPPU * HEIGHT;
         const len = Math.max(2, Math.min(9, Math.hypot(vx, vy) * 0.035));
         list.push({ i: { x: Math.round(sx - len / 2), y: Math.round(sy - 0.5), w: Math.round(len), h: 1, kind: Kind.Square, col, rot: Math.atan2(vy, vx), depth, inten: this.inten[i] } });
       } else if (kd === 2) {

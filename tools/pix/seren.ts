@@ -166,8 +166,8 @@ const RAW: Record<string, AnimSpec> = {
 };
 export const ANIMS = withSecondary(B, RAW);
 export const trail = (spec: AnimSpec, t: number) => trailOf(spec, t, (p) => solve(p).tip, 4, 0.06);
-export const CELL = { w: 156, h: 156, ax: 78, ay: 110 };
-export const PPU = 33;
+export const CELL = { w: 236, h: 236, ax: 118, ay: 167 };
+export const PPU = 50;
 
 const art: HeroArt = { INK, PPU, CELL, STRIDE, ANIMS, draw, trail };
 export default art;

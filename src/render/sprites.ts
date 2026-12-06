@@ -1,28 +1,87 @@
-/** Loads baked hero atlases and resolves animation frames. */
+/**
+ * Hero sprite sheets. Boot loads only the metadata and each hero's small UI
+ * atlas (portrait, splash, card frame). The big battle atlases (colour +
+ * normal/emissive, several MB of texture each) are uploaded to the GPU on
+ * demand for the heroes actually on screen, and the least recently used ones
+ * are released when more than MAX_TEX heroes are resident, so memory stays
+ * bounded on phones no matter how many heroes the roster has.
+ */
 import { type GL, type Tex, texFromImage, loadImage } from './gl';
 import type { FrameRect, SpriteMeta } from './spriteTypes';
 import { SPRITES } from '../gen/sprites';
 
 export interface SpriteSheet {
   meta: SpriteMeta;
-  color: Tex;
-  nrm: Tex;
+  /** battle atlas textures: null until uploaded (see ensureTex) */
+  color: Tex | null;
+  nrm: Tex | null;
+  /** UI atlas (portrait, card, splash) */
   img: HTMLImageElement;
 }
 
 const sheets = new Map<string, SpriteSheet>();
+const pending = new Map<string, Promise<void>>();
+const used = new Map<string, number>();
+let GLC: GL | null = null;
+let clock = 0;
+/** hero atlases kept on the GPU at once (a 10v10 board can show up to 15 distinct heroes) */
+const MAX_TEX = 16;
 
 export async function loadSheets(gl: GL, ids: string[], onProgress?: (f: number) => void): Promise<void> {
+  GLC = gl;
   let done = 0;
   await Promise.all(
     ids.map(async (id) => {
       const meta = SPRITES[id];
       if (!meta) throw new Error('no sprite meta for ' + id);
-      const [c, n] = await Promise.all([loadImage(`/art/heroes/${id}.webp`), loadImage(`/art/heroes/${id}_n.webp`)]);
-      sheets.set(id, { meta, color: texFromImage(gl, c), nrm: texFromImage(gl, n), img: c });
+      const img = await loadImage(`/art/heroes/${id}_ui.webp`);
+      sheets.set(id, { meta, color: null, nrm: null, img });
       onProgress?.(++done / ids.length);
     }),
   );
+}
+
+/** upload the battle atlases of these heroes (no-op for resident ones); resolves when all are ready */
+export function ensureTex(ids: Iterable<string>): Promise<void> {
+  const jobs: Promise<void>[] = [];
+  for (const id of new Set(ids)) {
+    const s = sheets.get(id);
+    used.set(id, ++clock);
+    if (!s || s.color || !GLC) continue;
+    let p = pending.get(id);
+    if (!p) {
+      const gl = GLC;
+      p = Promise.all([loadImage(`/art/heroes/${id}.webp`), loadImage(`/art/heroes/${id}_n.webp`)]).then(([c, n]) => {
+        s.color = texFromImage(gl, c);
+        s.nrm = texFromImage(gl, n);
+        pending.delete(id);
+        evict();
+      });
+      pending.set(id, p);
+    }
+    jobs.push(p);
+  }
+  return Promise.all(jobs).then(() => undefined);
+}
+
+/** mark a hero as in use this frame (keeps its textures resident) and start its upload if needed */
+export function touch(id: string): boolean {
+  const s = sheets.get(id);
+  if (!s) return false;
+  used.set(id, ++clock);
+  if (!s.color) void ensureTex([id]);
+  return !!s.color;
+}
+
+function evict() {
+  const res = [...sheets.entries()].filter(([, s]) => s.color);
+  if (res.length <= MAX_TEX || !GLC) return;
+  res.sort((a, b) => (used.get(a[0]) ?? 0) - (used.get(b[0]) ?? 0));
+  for (const [, s] of res.slice(0, res.length - MAX_TEX)) {
+    GLC.deleteTexture(s.color!.tex);
+    GLC.deleteTexture(s.nrm!.tex);
+    s.color = s.nrm = null;
+  }
 }
 
 export function sheet(id: string): SpriteSheet {
