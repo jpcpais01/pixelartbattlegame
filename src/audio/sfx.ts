@@ -371,6 +371,9 @@ async function loadDeck(a: AudioContext, m: Mood) {
   }
 }
 
+/** the battle theme has four 8-bar phrases; each fight opens on the next one so fights don't all replay the intro */
+let battlePhrase = 0;
+
 function startDeck(a: AudioContext, m: Mood) {
   const d = deck(m);
   if (!d.buf || !musicBus) return;
@@ -383,7 +386,9 @@ function startDeck(a: AudioContext, m: Mood) {
   src.loopStart = meta.body + d.shift;
   src.loopEnd = meta.body + d.shift + meta.loop;
   src.connect(d.gain);
-  src.start(a.currentTime + 0.02, meta.body + d.shift);
+  let at = 0;
+  if (m === 'battle') { at = (battlePhrase % 4) * (meta.loop / 4); battlePhrase++; }
+  src.start(a.currentTime + 0.02, meta.body + d.shift + at);
   d.src = src;
 }
 
