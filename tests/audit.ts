@@ -488,6 +488,8 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   b = team(['mirelle', 'lirael', 'astra', 'vex']);
   U(b, 1).alive = false; // the first oracle is gone: the pulse must continue
   U(b, 4).hp = 100;
+  // free movement closes distance fast: keep the lone enemy out of this check
+  b.units[b.units.length - 1].statuses.set('stun', { kind: 'stun', until: 1e9, value: 0, src: -1 });
   run(b, 151);
   ok(fxEv(b, 'oracleHeal').length === 1 && U(b, 4).hp > 100 + U(b, 4).maxHp * 0.14, 'Oracle 3: 15% heal every 5s, even after the first Oracle falls');
   b = team(['mirelle', 'lirael', 'astra', 'oakheart', 'mirelle']);

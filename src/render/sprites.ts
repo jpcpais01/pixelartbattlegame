@@ -36,17 +36,29 @@ export function hasSheet(id: string) {
 }
 
 /**
- * 8-way facing from a ground direction. Baked dirs: 0=S 1=SE 2=E 3=NE 4=N (yaw 0..180),
- * west-facing variants mirror the east ones.
+ * Facing from a ground direction. Hand-drawn sheets have 8 true facings
+ * (0=S 1=SE 2=E 3=NE 4=N 5=NW 6=W 7=SW); older baked sheets have 5 and
+ * mirror the east ones for the west. `prev` adds hysteresis so a unit walking
+ * along a sector boundary does not flicker between two facings.
  */
-export function dirFor(fx: number, fz: number): { d: number; flip: boolean } {
+export function dirFor(fx: number, fz: number, n = 5, prev = -1): { d: number; flip: boolean } {
   // yaw: 0 = facing +z (toward viewer), 90 = +x
-  let a = (Math.atan2(fx, fz) * 180) / Math.PI; // -180..180
-  const flip = a < 0;
-  a = Math.abs(a);
-  const d = Math.min(4, Math.round(a / 45));
+  const a0 = (Math.atan2(fx, fz) * 180) / Math.PI; // -180..180
+  if (n === 8) {
+    const a = (a0 + 360) % 360;
+    if (prev >= 0) {
+      const diff = Math.abs(((a - prev * 45 + 540) % 360) - 180);
+      if (diff < 22.5 + 8) return { d: prev, flip: false };
+    }
+    return { d: Math.round(a / 45) % 8, flip: false };
+  }
+  const flip = a0 < 0;
+  const d = Math.min(4, Math.round(Math.abs(a0) / 45));
   return { d, flip };
 }
+
+/** number of facings a sheet carries */
+export const dirCount = (meta: SpriteMeta) => (meta.anims.idle ?? Object.values(meta.anims)[0]).dirs.length;
 
 export function frameOf(meta: SpriteMeta, anim: string, d: number, t: number): FrameRect {
   const a = meta.anims[anim] ?? meta.anims.idle;

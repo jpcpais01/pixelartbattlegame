@@ -4,7 +4,7 @@
  */
 import { Renderer, Kind, type DrawItem, type RGBA } from '../render/renderer';
 import { Cam, PPU, GROUND, HEIGHT } from '../render/proj';
-import { sheet, dirFor, frameOf, hasSheet } from '../render/sprites';
+import { sheet, dirFor, dirCount, frameOf, hasSheet } from '../render/sprites';
 import type { FrameRect } from '../render/spriteTypes';
 import { makePixFont, type PixFont } from '../render/pixfont';
 import { texFromImage, loadImage, type Tex } from '../render/gl';
@@ -60,6 +60,7 @@ interface UState {
   idlePh: number;
   runPh?: number;
   runAt?: number;
+  lastDir?: number;
 }
 
 interface Num {
@@ -801,7 +802,8 @@ export class Stage {
     if (!hasSheet(u.hero)) return;
     const sh = sheet(u.hero);
     const st = this.state(u.key);
-    const { d, flip } = dirFor(u.fx, u.fz);
+    const { d, flip } = dirFor(u.fx, u.fz, dirCount(sh.meta), st.lastDir ?? -1);
+    st.lastDir = d;
     let fr: FrameRect;
     let pts: Record<string, [number, number]> | null = null;
     if (u.anim === '__hold' && st.lastFrame) {

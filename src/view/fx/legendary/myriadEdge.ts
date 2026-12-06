@@ -14,7 +14,7 @@
  */
 import type { LegendaryFx, FxCtx, LegEv, FxEv, Cinematic } from '../api';
 import { E, type C3, type FxOut } from '../../vfx';
-import { sheet, hasSheet, dirFor, frameOf } from '../../../render/sprites';
+import { sheet, hasSheet, dirFor, dirCount, frameOf } from '../../../render/sprites';
 import { Kind, CamRig, SimSync, Once, Mood, atlas, sprite, assetsOf, seg, sstep, lerp, clamp, hx, light, shapeAt, ca, foesOf, PPU, GROUND, HEIGHT, type Atlas } from './_cineA';
 
 const ICE = hx('#c8f6ff');
@@ -81,7 +81,7 @@ function ghost(c: FxCtx, uid: number, x: number, z: number, fx: number, fz: numb
   const h = c.hero(uid);
   if (!h || !hasSheet(h)) return;
   const sh = sheet(h);
-  const { d, flip } = dirFor(fx, fz);
+  const { d, flip } = dirFor(fx, fz, dirCount(sh.meta));
   const fr = frameOf(sh.meta, sh.meta.anims.attack ? 'attack' : 'idle', d, 0.62);
   c.vfx.run({
     life,
