@@ -122,6 +122,9 @@ interface Px {
   terrace: boolean;
 }
 
+/** pads: false paints the bench strip as plain paving (the draft games' patch) */
+export const groundOpts = { pads: true };
+
 function classify(x: number, z: number, terrace: boolean, out: Px) {
   out.cls = NONE; out.sid = 0; out.eid = 0; out.pal = null; out.tone = 0; out.emis = 0; out.decay = 0; out.terrace = terrace;
   const u = x - CX, v = z;
@@ -134,7 +137,7 @@ function classify(x: number, z: number, terrace: boolean, out: Px) {
       return;
     }
     // bench pads
-    for (let i = 0; i < BENCH; i++) {
+    for (let i = 0; groundOpts.pads && i < BENCH; i++) {
       const dx = x - benchX(i), dz = (z - BENCH_Z) * 1.0;
       const r = Math.hypot(dx, dz);
       if (r < 0.43) {

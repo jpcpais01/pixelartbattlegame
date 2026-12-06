@@ -4,8 +4,8 @@
  * drawn from their UI atlas, animated previews from their battle atlas) and
  * the hub that hosts the three tabs.
  */
-import { h, clear, p } from './core';
-import { frameURL, INK, lighten, darken, type FrameSpec } from './art';
+import { h, clear, p, fit, refit } from './core';
+import { frameURL, INK, lighten, darken, heroScale, drawCardHero, type FrameSpec } from './art';
 import { icon, iconURL } from './icons';
 import { sfx } from '../audio/sfx';
 import { navBar, navHooks } from './nav';
@@ -206,13 +206,16 @@ function cosArtPaint(item: Cosmetic | Loot | { kind: 'default'; hero: string }, 
   if (o.bg !== false) glowBg(g, w, hh, k, col, item.kind === 'default' ? HEROES[item.hero as keyof typeof HEROES].color2 : col2);
   const drawHero = (key: string) => {
     if (!hasSheet(key)) return;
-    const sh = sheet(key);
-    const fr = o.splash ? sh.meta.splash : sh.meta.card ?? sh.meta.portrait;
-    const fit = Math.min((cv.width - 2 * k) / fr[2], (cv.height - k) / fr[3]);
-    let sc = Math.min(fit, o.splash ? fit : (cv.height * 0.95) / 64);
-    if (sc >= 1 && Math.floor(sc) / sc >= 0.7) sc = Math.floor(sc);
-    const dw = Math.round(fr[2] * sc), dh = Math.round(fr[3] * sc);
-    g.drawImage(sh.img, fr[0], fr[1], fr[2], fr[3], Math.round((cv.width - dw) / 2), cv.height - dh - Math.round(k * 2), dw, dh);
+    const floor = cv.height - Math.round(k * 2);
+    if (o.splash) {
+      const fr = sheet(key).meta.splash;
+      const sc = Math.min((cv.width - 2 * k) / fr[2], floor / fr[3]);
+      const dw = Math.round(fr[2] * sc), dh = Math.round(fr[3] * sc);
+      g.drawImage(sheet(key).img, fr[0], fr[1], fr[2], fr[3], Math.round((cv.width - dw) / 2), floor - dh, dw, dh);
+      return;
+    }
+    // the size every hero shares (big heroes stay big, small ones small)
+    drawCardHero(g, key, heroScale(key, floor - k, cv.width - 2 * k), cv.width / 2, floor, k, cv.width - k);
   };
   if (item.kind === 'default') drawHero(item.hero);
   else if (item.kind === 'hero') {
@@ -292,7 +295,10 @@ export function heroAnim(key: string, w: number, hh: number, o: { scale?: number
       // every frame of every facing fits: whole device pixels, centred on the box, feet near the floor
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
       for (const an of seq) for (const d of meta.anims[an]?.dirs ?? []) for (const f of d) { x0 = Math.min(x0, f[4]); x1 = Math.max(x1, f[4] + f[2]); y0 = Math.min(y0, f[5]); y1 = Math.max(y1, f[5] + f[3]); }
-      const dev = Math.max(1, Math.floor(Math.min((cv.height - 4 * k) / (y1 - y0), (cv.width - 4 * k) / (x1 - x0))));
+      // the size every hero shares, stepped down only when a frame would leave the box
+      const fits = Math.min((cv.height - 4 * k) / (y1 - y0), (cv.width - 4 * k) / (x1 - x0));
+      const shared = hasSheet(hero) ? heroScale(hero, cv.height - 4 * k, Infinity, { fill: 0.78, crisp: false }) : fits;
+      const dev = Math.max(1, Math.floor(Math.min(fits, shared)));
       box = { s: dev, ax: Math.round(cv.width / 2 - ((x0 + x1) / 2) * dev), ay: Math.round(cv.height - 3 * k - y1 * dev) };
     }
   });
@@ -476,7 +482,7 @@ export class Hub {
       starfield(),
       h('div', { class: 'mt-head' },
         h('button', { class: 'btn icon-btn', 'aria-label': 'Back', onclick: () => { sfx.play('click', 0.7, 0.85); this.close(); } }, icon('back')),
-        h('b', { class: 'mt-title' }, ''),
+        fit(h('b', { class: 'mt-title' }, '')),
         walletBar(() => this.go('store', 'shards'))),
       this.body, this.nav);
     parent.appendChild(this.el);
@@ -490,6 +496,7 @@ export class Hub {
     this.tab = t;
     this.anchor = anchor ?? null;
     (this.el.querySelector('.mt-title') as HTMLElement).textContent = this.tabs[t].title;
+    refit(this.el.querySelector('.mt-title') as HTMLElement);
     clear(this.body);
     this.body.scrollTop = 0;
     this.tabs[t].render(this.body, this);

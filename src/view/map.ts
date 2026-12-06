@@ -18,7 +18,7 @@ import { PPU, GROUND, HEIGHT, PX } from '../render/proj';
 
 /** time-of-day state the stage feeds the map (0 = day .. 1 = deep night) */
 /** stage-driven mood: night/rain levels, `calm` between battles, and the bodies plaza doves keep clear of */
-export const mapEnv = { night: 0, rain: 0, snow: 0, calm: true, avoid: [] as { x: number; z: number }[] };
+export const mapEnv = { night: 0, rain: 0, snow: 0, calm: true, avoid: [] as { x: number; z: number }[], /** draft games: plain paving over the bench pads */ noBench: false };
 
 interface Dove { x: number; z: number; y: number; tx: number; tz: number; st: 'land' | 'ground' | 'fly'; t: number; next: number; pose: number; flip: boolean; coat: number; vx: number; vz: number; vy: number; ph: number }
 import type { FxOut } from './vfx';
@@ -37,7 +37,7 @@ export interface MapLayer {
    * plan-phase placement overlay: thin hex grid over the player half, the
    * hovered cell (ok / blocked) and bench pad rings; `alpha` fades it (0..1)
    */
-  drawGrid?(out: FxOut, alpha: number, hl: { col: number; row: number; ok: boolean } | null, benchHl: number): void;
+  drawGrid?(out: FxOut, alpha: number, hl: { col: number; row: number; ok: boolean } | null, benchHl: number, bench?: boolean): void;
 }
 
 interface Sheet { color: Tex; nrm: Tex }
@@ -312,6 +312,10 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
 
       // ---- ground
       out.geo.push({ tex: ground.color, ntex: ground.nrm, i: { x: ox - G.ax, y: oy - G.ay, w: G.w, h: G.h, u: 0, v: 0, uw: G.w, vh: G.h, depth: 0.99, ground: true } });
+      if (mapEnv.noBench && FR.noBench) {
+        const f = FR.noBench[0];
+        out.geo.push({ tex: props.color, ntex: props.nrm, i: { x: ox + f[4], y: oy + f[5], w: f[2], h: f[3], u: f[0], v: f[1], uw: f[2], vh: f[3], depth: 0.989, ground: true } });
+      }
 
       // ---- waterfalls: spouts into the canal, spills off both canal mouths, front spouts into the sky.
       // The sheets are baked loops (tools/bake/map/falls.ts); here they get drifting mist puffs and
@@ -715,7 +719,7 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
       for (const l of lights.slice(0, 8)) out.lights.push(l.l);
     },
 
-    drawGrid(out, alpha, hl, benchHl) {
+    drawGrid(out, alpha, hl, benchHl, bench = true) {
       if (alpha <= 0.01) return;
       const cam = out.cam;
       const ox = Math.round(cam.sx(0)), oy = Math.round(cam.sy(0));
@@ -736,7 +740,7 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
         quad(out.fx, grid.edge[par], ox + x0, oy + y0, x1 - x0 + 1, y1 - y0 + 1, x0 - L.x0, y0 - L.y0, col, 1, 0.973);
       }
       const P = grid.pad;
-      for (let i = 0; i < BENCH; i++) {
+      for (let i = 0; bench && i < BENCH; i++) {
         const sx = Math.round(cam.sx(benchX(i))), sy = Math.round(cam.sy(BENCH_Z));
         const on = benchHl === i;
         quad(out.fx, P, sx + P.x0, sy + P.y0, P.w, P.h, 0, 0, on ? [0.4, 1, 0.55, a] : [0.95, 0.86, 0.62, a], 1);

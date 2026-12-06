@@ -94,3 +94,26 @@ export function kitHtml(text: string, star = 0) {
     return '<span class="tri">' + parts.map((v, i) => `<b class="${i === star - 1 ? 'on' : ''}">${v}</b>`).join('<i>/</i>') + '</span>';
   });
 }
+
+// ------------------------------------------------------------------ text that always fits
+/**
+ * Marks a one-line label that must never be cut: when its words don't fit the
+ * box, it steps down to the small pixel font, then to the mini font. Re-checked
+ * when the box resizes and once the fonts finish loading.
+ */
+const fitting = new Set<HTMLElement>();
+export function refit(el: HTMLElement) {
+  if (!el.isConnected) { fitting.delete(el); fitRO?.unobserve(el); return; }
+  el.classList.remove('fit-s', 'fit-xs');
+  if (el.scrollWidth <= el.clientWidth + 1) return;
+  el.classList.add('fit-s');
+  if (el.scrollWidth > el.clientWidth + 1) el.classList.add('fit-xs');
+}
+const fitRO = typeof ResizeObserver !== 'undefined' ? new ResizeObserver((es) => { for (const e of es) refit(e.target as HTMLElement); }) : null;
+if (typeof document !== 'undefined') void document.fonts?.ready.then(() => { for (const el of [...fitting]) refit(el); });
+export function fit<T extends HTMLElement>(el: T): T {
+  el.classList.add('fit');
+  fitting.add(el);
+  fitRO?.observe(el);
+  return el;
+}

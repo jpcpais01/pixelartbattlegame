@@ -199,7 +199,7 @@ class App {
     if (this.screen === 'game' && this.hud) {
       const r = this.hud.reserveFor(this.hud.mode);
       // the board is width-bound on phones: hand the spare height to the sky so the bench sits on the dock
-      const fr = this.stage.map?.frame ?? { zTop: -5, zBottom: 5.5 };
+      const fr = this.stage.frame;
       const need = (fr.zBottom - fr.zTop) * PPU * GROUND * (this.r.scale / (devicePixelRatio || 1));
       const top = this.hud.mode === 'battle' ? r.top : Math.max(r.top, innerHeight - r.bottom - need - 2 * U.px);
       this.resTarget = { top, bottom: r.bottom };
@@ -248,6 +248,7 @@ class App {
     this.demo = new Battle(specs, this.demoSeed, { traits: [tA, tB] });
     this.stage.planUnits = [];
     this.stage.benchUnits = [];
+    this.stage.noBench = false;
     this.stage.startBattle(this.demo);
     // the title screen's demo fights drift through the island's moods: day, golden hour, dusk, night, storm, snow
     this.stage.setTimeOfDay([1, 3, 4, 5, 9, 12][this.demoN++ % 6]);
@@ -276,6 +277,8 @@ class App {
     this.words.clear();
     this.speed = settings.battleSpeed;
     this.hud = null;
+    this.stage.noBench = this.game.isDraft;
+    this.stage.layout();
     if (this.game.isDraft) {
       // the draft table sits over the empty arena; the HUD arrives with the warband
       this.resTarget = { top: 60 * U.px, bottom: 120 * U.px };
