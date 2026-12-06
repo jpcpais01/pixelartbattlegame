@@ -210,3 +210,10 @@ export function skinAura(c: FxCtx, uid: number, dt: number) {
   }
   auraAcc.set(uid, a);
 }
+
+/** colour of a hero's special-name callout: the worn skin's colour, else the hero's */
+export function calloutColor(hero: string, team: number): string {
+  const id = unitSkin(hero, team);
+  const s = id ? equippedSkin(hero) : null;
+  return s ? s.color : HEROES[hero as HeroId]?.color ?? '#ffffff';
+}

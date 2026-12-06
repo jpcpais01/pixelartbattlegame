@@ -22,6 +22,7 @@ import { HERO_IDS, type HeroId } from './data/heroes';
 import { Rng } from './sim/rng';
 import { classCounts } from './sim/traits';
 import { Callouts } from './ui/typer';
+import { calloutColor } from './view/fx/skinned';
 import { installStyle } from './ui/style';
 import { HEROES } from './data/heroes';
 
@@ -91,7 +92,7 @@ export async function runLab(canvas: HTMLCanvasElement) {
     stage.onTitle = (n, _s, c, d) => words!.title(n, c, d);
     stage.onSpecial = (uid, hero) => {
       const d = HEROES[hero as HeroId];
-      if (d) words!.special(d.special.name, d.color, uid, () => { const p = stage.posOf(uid); return p ? stage.screenOf(p.x, p.z, p.y + 2.05) : null; });
+      if (d) words!.special(d.special.name, calloutColor(hero, battle.units.find((x) => x.uid === uid)?.team ?? 1), uid, () => { const p = stage.posOf(uid); return p ? stage.screenOf(p.x, p.z, p.y + 2.05) : null; });
     };
   } else stage.onTitle = (n, s, c, d) => showTitle(n, s, c, d);
 

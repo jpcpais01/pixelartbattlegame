@@ -13,6 +13,7 @@ import { Renderer } from './render/renderer';
 import { PPU, GROUND } from './render/proj';
 import { loadSheets } from './render/sprites';
 import { Stage } from './view/stage';
+import { calloutColor } from './view/fx/skinned';
 import { Battle, type UnitSpec } from './sim/battle';
 import { HERO_IDS, HEROES, type HeroId } from './data/heroes';
 import { Rng } from './sim/rng';
@@ -116,7 +117,7 @@ class App {
       if (this.screen !== 'game') return;
       const d = HEROES[hero as HeroId];
       if (!d) return;
-      this.words.special(d.special.name, d.color, uid, () => {
+      this.words.special(d.special.name, calloutColor(hero, stage.battle?.units.find((x) => x.uid === uid)?.team ?? 1), uid, () => {
         const p = stage.posOf(uid);
         return p ? stage.screenOf(p.x, p.z, p.y + 2.05) : null;
       });
