@@ -1,8 +1,18 @@
 /**
- * Procedural sound effects (WebAudio). Every effect is a tiny synth recipe so
- * the game has crisp, retro-flavoured feedback with zero downloads. Names are
- * the vocabulary effect authors use via FxCtx.sound(name).
+ * Sound effects (WebAudio).
+ *
+ * The main bank is designed offline by tools/sfx/synth.py: layered, physically
+ * flavoured sounds (modal metal, plucked strings, debris grains, formant voices)
+ * with several variants each, packed into one sprite (public/audio/sfx.mp3,
+ * offsets in src/gen/sfx.json). At runtime each play picks a fresh variant,
+ * jitters pitch a little, pans by where it happened on screen and sends a share
+ * to a soft hall reverb; a per-name voice cap keeps 10v10 fights from turning
+ * into mush. Until the bank has loaded (or for names it lacks) the tiny
+ * procedural recipes below stand in. Names are the vocabulary effect authors
+ * use via FxCtx.sound(name).
  */
+import BANK from '../gen/sfx.json';
+
 type Recipe = (ac: AudioContext, out: AudioNode, t: number, pitch: number) => void;
 
 let ac: AudioContext | null = null;
@@ -10,6 +20,65 @@ let master: GainNode | null = null;
 let noiseBuf: AudioBuffer | null = null;
 let muted = false;
 const lastPlayed = new Map<string, number>();
+let bus: GainNode | null = null;
+let verb: GainNode | null = null;
+let sprite: AudioBuffer | null = null;
+let spriteShift = 0;
+let loading = false;
+let pan = 0;
+let ambGain: GainNode | null = null;
+let ambWant = 0;
+const lastVariant = new Map<string, number>();
+const voices = new Map<string, number>();
+let total = 0;
+const BANK_SOUNDS = (BANK as unknown as { marker: number; sounds: Record<string, [number, number][]> }).sounds;
+
+/** per-sound mix level (the bank is peak-normalised; these balance it by role) */
+const LEVEL: Record<string, number> = {
+  hit: 0.55, slash: 0.5, swing: 0.4, clang: 0.45, crit: 0.75, whoosh: 0.5, shoot: 0.5, arrowhit: 0.5, step: 0.3,
+  cast: 0.55, charge: 0.55, spell: 0.6, boom: 0.85, quake: 0.85, zap: 0.5, beam: 0.55, ice: 0.55, fire: 0.6,
+  heal: 0.5, shield: 0.55, holy: 0.6, chime: 0.5, powerup: 0.55, stun: 0.45, dark: 0.7, roar: 0.75, jump: 0.45,
+  blink: 0.5, death: 0.65, click: 0.5, hover: 0.35, coin: 0.55, buy: 0.6, sell: 0.6, reroll: 0.55, place: 0.6,
+  levelup: 0.7, fuse: 0.75, fight: 0.8, victory: 0.75, defeat: 0.7, augment: 0.7, legendary: 0.95,
+};
+/** max simultaneous voices per name (impacts stack a little, big sounds never) */
+const CAP: Record<string, number> = { hit: 4, slash: 3, swing: 3, clang: 3, shoot: 3, arrowhit: 3, step: 2, boom: 2, quake: 1, legendary: 1, fight: 1, victory: 1, defeat: 1, roar: 2, crit: 3 };
+/** reverb send by name (UI stays dry) */
+const UI = new Set(['click', 'hover', 'coin', 'buy', 'sell', 'reroll', 'place']);
+
+function hallIR(a: AudioContext, secs = 1.6) {
+  const n = Math.floor(a.sampleRate * secs);
+  const ir = a.createBuffer(2, n, a.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    let lp = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / a.sampleRate;
+      // darkening exponential tail with early density
+      lp += ((Math.random() * 2 - 1) - lp) * Math.max(0.08, 0.6 * Math.exp(-t * 2.2));
+      d[i] = lp * Math.exp(-t * 3.4) * (t < 0.008 ? t / 0.008 : 1);
+    }
+  }
+  return ir;
+}
+
+async function loadBank(a: AudioContext) {
+  if (loading || sprite) return;
+  loading = true;
+  try {
+    const res = await fetch('/audio/sfx.mp3');
+    const buf = await a.decodeAudioData(await res.arrayBuffer());
+    // measure the decoder's start offset from the marker click (mp3 encoder delay differs by browser)
+    const d = buf.getChannelData(0);
+    const want = Math.round((BANK as unknown as { marker: number }).marker * buf.sampleRate);
+    let at = want;
+    for (let i = Math.max(0, want - 4000); i < Math.min(d.length, want + 8000); i++) if (Math.abs(d[i]) > 0.4) { at = i; break; }
+    spriteShift = (at - want) / buf.sampleRate;
+    sprite = buf;
+  } catch {
+    loading = false;
+  }
+}
 
 function ctx() {
   if (!ac) {
@@ -19,9 +88,31 @@ function ctx() {
     master = ac.createGain();
     master.gain.value = 0.55;
     const comp = ac.createDynamicsCompressor();
-    comp.threshold.value = -14;
-    comp.ratio.value = 6;
+    comp.threshold.value = -16;
+    comp.knee.value = 8;
+    comp.ratio.value = 5;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.18;
     master.connect(comp).connect(ac.destination);
+    // sample bus: soft hall send + a gentle presence lift so impacts cut through on phone speakers
+    bus = ac.createGain();
+    const pres = ac.createBiquadFilter();
+    pres.type = 'peaking';
+    pres.frequency.value = 2200;
+    pres.Q.value = 0.8;
+    pres.gain.value = 2.5;
+    const hp = ac.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 38;
+    bus.connect(hp).connect(pres).connect(master);
+    const conv = ac.createConvolver();
+    conv.buffer = hallIR(ac);
+    verb = ac.createGain();
+    verb.gain.value = 0.5;
+    const vlp = ac.createBiquadFilter();
+    vlp.type = 'lowpass';
+    vlp.frequency.value = 5200;
+    verb.connect(conv).connect(vlp).connect(master);
     const len = ac.sampleRate;
     noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
     const d = noiseBuf.getChannelData(0);
@@ -110,23 +201,91 @@ export const sfx = {
   unlock() {
     const a = ctx();
     if (a && a.state === 'suspended') void a.resume();
+    if (a) void loadBank(a);
+    if (a && !ambGain) sfx.ambience(1);
   },
-  setMuted(m: boolean) { muted = m; },
+  setMuted(m: boolean) { muted = m; if (ambGain) sfx.ambience(ambWant); },
   get muted() { return muted; },
   play(name: string, vol = 1, pitch = 1) {
+    // recording hook (tools/shot/rec-audio.mjs): log instead of needing a live audio device
+    const w = globalThis as unknown as { __sfxLog?: [string, number, number, number, number][]; __sfxFrame?: number };
+    if (w.__sfxLog) { w.__sfxLog.push([name, vol, pitch, pan, w.__sfxFrame ?? 0]); return; }
     if (muted) return;
     const a = ctx();
     if (!a || !master || a.state !== 'running') return;
-    const r = R[name];
-    if (!r) return;
     // throttle identical sounds so big fights don't turn into noise
     const now = a.currentTime;
     if (now - (lastPlayed.get(name) ?? -1) < 0.03) return;
     lastPlayed.set(name, now);
+    if (!sprite) void loadBank(a);
+    if (playBank(a, name, vol, pitch)) return;
+    const r = R[name];
+    if (!r) return;
     const g = a.createGain();
     g.gain.value = Math.min(1.5, vol);
     g.connect(master);
     r(a, g, now + 0.005, pitch);
     setTimeout(() => g.disconnect(), 3000);
   },
+  /** the island's ambience bed (wind, falls, birds), faded in/out; `level` 0..1 */
+  ambience(level: number) {
+    ambWant = level;
+    const a = ctx();
+    if (!a || !master) return;
+    if (!ambGain) {
+      ambGain = a.createGain();
+      ambGain.gain.value = 0;
+      ambGain.connect(master);
+      void fetch('/audio/ambience.mp3').then((r) => r.arrayBuffer()).then((b) => a.decodeAudioData(b)).then((buf) => {
+        const src = a.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        src.loopStart = 0.02;
+        src.loopEnd = buf.duration - 0.03;
+        src.connect(ambGain!);
+        src.start();
+        sfx.ambience(ambWant);
+      }).catch(() => undefined);
+    }
+    ambGain.gain.cancelScheduledValues(a.currentTime);
+    ambGain.gain.setTargetAtTime(muted ? 0 : ambWant * 0.22, a.currentTime, 0.6);
+  },
+  /** stereo position for the next sounds (-1 left .. 1 right); set by the stage per event */
+  setPan(p: number) { pan = Math.max(-1, Math.min(1, p)); },
 };
+
+/** play from the designed bank; false when it can't (not loaded / unknown name / capped) */
+function playBank(a: AudioContext, name: string, vol: number, pitch: number): boolean {
+  const vs = BANK_SOUNDS[name];
+  if (!sprite || !vs || !bus || !verb) return false;
+  const live = voices.get(name) ?? 0;
+  if (live >= (CAP[name] ?? 3) || total >= 28) return true; // swallowed on purpose
+  // a different variant from last time
+  let vi = Math.floor(Math.random() * vs.length);
+  if (vs.length > 1 && vi === lastVariant.get(name)) vi = (vi + 1) % vs.length;
+  lastVariant.set(name, vi);
+  const [off, len] = vs[vi];
+  const src = a.createBufferSource();
+  src.buffer = sprite;
+  src.playbackRate.value = pitch * (1 + (Math.random() - 0.5) * 0.07);
+  const g = a.createGain();
+  // stacked copies of one name get quieter so a flurry reads as one texture
+  g.gain.value = Math.min(1.6, vol) * (LEVEL[name] ?? 0.6) * (live ? 0.75 ** live : 1);
+  const p = a.createStereoPanner();
+  p.pan.value = UI.has(name) ? 0 : pan * 0.7;
+  src.connect(g).connect(p).connect(bus);
+  if (!UI.has(name)) {
+    const s = a.createGain();
+    s.gain.value = name === 'legendary' || name === 'boom' || name === 'quake' ? 0.35 : 0.2;
+    p.connect(s).connect(verb);
+  }
+  voices.set(name, live + 1);
+  total++;
+  src.onended = () => {
+    voices.set(name, Math.max(0, (voices.get(name) ?? 1) - 1));
+    total = Math.max(0, total - 1);
+    g.disconnect();
+  };
+  src.start(a.currentTime + 0.002, off + spriteShift, len + 0.02);
+  return true;
+}
