@@ -217,9 +217,11 @@ const named: Record<string, (c: FxCtx, e: FxEv) => void> = {
   oracleWard(c, e) {
     const p = c.pos(e.u);
     if (!p) return;
-    c.vfx.shape({ kind: Kind.Ring, follow: e.u, x: 0, z: 0, y: 0.9, w: E.lerp(20, 44, E.outBack), p1: 2, p2: E.lerp(0, 1, E.in), col: SHIELD, col2: SHIELD2, life: 0.5 });
-    sparkBurst(c, { x: p.x, z: p.z, y: 0.9 }, [WHITE, SHIELD], 10, 2, { kind: 'star', gravity: 0 });
-    c.sound('shield', 0.5);
+    // a ward glyph under the feet and a soft shell, not a white ring per unit (the trait shields a whole team at once)
+    c.vfx.shape({ kind: Kind.Runes, follow: e.u, flat: true, x: 0, z: 0.01, y: 0.03, w: E.lerp(22, 38, E.out), p1: 3, p2: 2, col: SHIELD, col2: SHIELD2, alpha: E.fadeOut(0.5), life: 0.6, inten: 0.9 });
+    c.vfx.shape({ kind: Kind.Glow, follow: e.u, x: 0, z: 0.02, y: 0.8, w: E.lerp(18, 40, E.out), h: E.lerp(24, 50, E.out), col: SHIELD, col2: SHIELD2, alpha: E.fadeOut(0.2), life: 0.35, inten: 0.45 });
+    sparkBurst(c, { x: p.x, z: p.z, y: 0.9 }, [WHITE, SHIELD], 4, 1.2, { kind: 'star', gravity: 0 });
+    wardSound(c);
   },
   oracleHeal(c, e) {
     const a = chest(c, e.u), b = chest(c, e.target);
@@ -369,6 +371,23 @@ const STATUS_ONCE: Record<string, (c: FxCtx, uid: number, dur: number) => void> 
     if (p) sparkBurst(c, { ...p, y: 0.9 }, [WHITE, hexc('#c8d0ff')], 6, 1, { kind: 'star', gravity: 0 });
   },
 };
+
+/** one shield flourish per unit per moment: a trait ward and its shield event used to stack two rings */
+const shieldAt = new Map<number, number>();
+function shieldRing(c: FxCtx, uid: number) {
+  const t = shieldAt.get(uid);
+  if (t !== undefined && Math.abs(c.time - t) < 0.12) return false;
+  shieldAt.set(uid, c.time);
+  if (shieldAt.size > 64) shieldAt.clear();
+  return true;
+}
+/** and one shield chime per moment, however many allies get warded */
+let shieldSndT = -1;
+function wardSound(c: FxCtx) {
+  if (Math.abs(c.time - shieldSndT) < 0.1) return;
+  shieldSndT = c.time;
+  c.sound('shield', 0.45);
+}
 
 function put(out: FxOut, layer: 'add' | 'fx', kind: number, x: number, z: number, y: number, w: number, h: number, col: C3, col2: C3, o: { a?: number; rot?: number; p1?: number; p2?: number; e3?: number; inten?: number; flat?: boolean; bias?: number } = {}) {
   const cam = out.cam;
@@ -587,9 +606,10 @@ export const commonFx = {
   },
 
   shield(c: FxCtx, uid: number, _amount: number) {
-    c.vfx.shape({ kind: Kind.Ring, follow: uid, x: 0, z: 0.02, y: 0.85, w: E.lerp(30, 48, E.outBack), h: E.lerp(32, 52, E.outBack), p1: 2, p2: E.lerp(0, 0.6, E.in), col: WHITE, col2: SHIELD, life: 0.35 });
-    c.vfx.burst({ follow: uid, x: 0, z: 0, y: 0.9, n: 6, speed: [0.6, 1.2], up: [-0.5, 1], life: [0.2, 0.4], size: [1, 2], colors: [WHITE, SHIELD], kind: 'star' });
-    c.sound('shield', 0.35);
+    if (!shieldRing(c, uid)) return;
+    c.vfx.shape({ kind: Kind.Ring, follow: uid, x: 0, z: 0.02, y: 0.85, w: E.lerp(26, 40, E.outBack), h: E.lerp(28, 44, E.outBack), p1: 1, p2: E.lerp(0.15, 0.8, E.in), col: mixc(WHITE, SHIELD, 0.45), col2: SHIELD2, life: 0.3 });
+    c.vfx.burst({ follow: uid, x: 0, z: 0, y: 0.9, n: 3, speed: [0.6, 1.2], up: [-0.5, 1], life: [0.2, 0.4], size: [1, 2], colors: [WHITE, SHIELD], kind: 'star' });
+    wardSound(c);
   },
 
   status(c: FxCtx, uid: number, kind: string, dur: number) {
