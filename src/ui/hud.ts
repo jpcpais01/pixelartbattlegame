@@ -702,6 +702,14 @@ export class Hud {
     this.snapshot();
     if (this.sel === u) this.select(null);
     g.sell(g.me, u);
+    if (view) {
+      // the hero dissolves into a pop of coins and gold motes instead of just vanishing
+      const vfx = this.stage.vfx, G: [number, number, number] = [1, 0.84, 0.3], G2: [number, number, number] = [0.85, 0.5, 0.12];
+      vfx.burst({ x: view.x, z: view.z, y: 0.5, n: 8 + Math.min(12, v * 2), speed: [0.6, 1.8], up: [2, 3.6], life: [0.5, 0.8], size: [2, 3], colors: [[1, 0.95, 0.6], G, G2], kind: 'square', gravity: 9, radius: 0.15, inten: 1.4 });
+      vfx.burst({ x: view.x, z: view.z, y: 0.2, n: 14, speed: [0, 0.25], up: [0.8, 2], life: [0.4, 0.8], size: [1, 2], colors: [[1, 1, 0.85], G], kind: 'star', radius: 0.35, inten: 1.6 });
+      vfx.shape({ kind: Kind.Glow, layer: 'add', x: view.x, z: view.z + 0.03, y: 0.7, w: (k) => 18 + 22 * k, h: (k) => 40 * (1 - k * 0.5), col: G, col2: G2, alpha: (k) => 1 - k, life: 0.35, inten: 1.1 });
+      vfx.shape({ kind: Kind.Ring, layer: 'add', flat: true, x: view.x, z: view.z, y: 0.03, w: (k) => 14 + 30 * (1 - (1 - k) * (1 - k)), p1: 1, p2: (k) => k, col: G, col2: G2, life: 0.35, inten: 1.2 });
+    }
     sfx.play('sell');
     buzz(10);
     setTimeout(() => sfx.play('coin', 0.8), 90);
