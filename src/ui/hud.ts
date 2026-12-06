@@ -241,6 +241,9 @@ export class Hud {
       if (this.timeLeft <= 0 && !this.drag?.active) { this.timeLeft = 0; this.host.fight(); return; }
     }
     while (this.fusionSeen < g.fusions.length) this.celebrateFusion(g.fusions[this.fusionSeen++]);
+    for (const u of this.stage.planUnits) this.lastPos.set(u.key, { x: u.x, z: u.z });
+    for (const u of this.stage.benchUnits) this.lastPos.set(u.key, { x: u.x, z: u.z });
+    if (this.lastPos.size > 96) this.lastPos.clear();
     if (me.level !== this.lastLevel) {
       if (me.level > this.lastLevel) this.levelUp();
       this.lastLevel = me.level;
@@ -669,6 +672,7 @@ export class Hud {
     const snap = this.undo.length;
     this.snapshot();
     const before = g.fusions.length;
+    this.buySlot = slot;
     const u = g.buy(me, slot);
     if (!u) { this.undo.length = snap; this.toast('Bench full · sell or place', 'bad'); this.shake(`.card[data-slot="${slot}"]`); sfx.play('click', 0.6, 0.6); buzz([10, 40, 10]); return null; }
     sfx.play('buy');
@@ -821,22 +825,57 @@ export class Hud {
     setTimeout(() => el.remove(), 1200);
   }
 
-  private celebrateFusion(f: { uid: number; star: number; hero: HeroId }) {
-    sfx.play('fuse');
-    buzz([12, 30, 20]);
+  /** last ground spot of every plan/bench unit, so fused-away copies can fly from where they stood */
+  private lastPos = new Map<number, { x: number; z: number }>();
+  /** shop slot of the latest buy (a fusion's freshly bought copy flies in from its card) */
+  private buySlot = -1;
+
+  private celebrateFusion(f: { uid: number; star: number; hero: HeroId; from?: number[] }) {
+    const donors = (f.from ?? []).map((id) => this.lastPos.get(id) ?? null);
+    const shopFrom = (() => {
+      const el = this.buySlot >= 0 ? this.root.querySelector(`.card[data-slot="${this.buySlot}"]`) : null;
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      const { ix, iy } = this.stage.toInternal(r.left + r.width / 2, r.top + r.height * 0.35);
+      return { x: this.stage.cam.wx(ix), z: this.stage.cam.wz(iy) };
+    })();
+    this.buySlot = -1;
+    sfx.play('whoosh', 0.25, 1.4);
     requestAnimationFrame(() => {
       const v = this.vus.get(f.uid) ?? [...this.stage.planUnits, ...this.stage.benchUnits].find((u) => u.key === f.uid);
       const col = f.star === 3 ? [0.6, 1, 1] as [number, number, number] : [1, 0.85, 0.35] as [number, number, number];
       if (!v) return;
-      v.flash = 1.4;
       const vfx = this.stage.vfx;
-      vfx.shape({ kind: Kind.Shock, layer: 'add', flat: true, x: v.x, z: v.z, y: 0.02, w: (k) => 10 + 50 * (1 - (1 - k) * (1 - k)), p1: 0.2, p2: (k) => k * k, col: [1, 1, 1], col2: col, life: 0.55, inten: 2 });
-      vfx.shape({ kind: Kind.Beam, x: v.x, z: v.z + 0.01, y: 2.2, w: 90, h: (k) => 16 * (1 - k), rot: Math.PI / 2, col: [1, 1, 0.9], col2: col, p2: 0.4, life: 0.45, inten: 2 });
-      vfx.burst({ x: v.x, z: v.z, y: 0.4, n: 34, speed: [0.4, 2.2], up: [1.5, 4], life: [0.5, 1], size: [1, 2], colors: [[1, 1, 1], col, [1, 0.6, 0.2]], kind: 'star', gravity: 4, drag: 1.5, inten: 2 });
-      vfx.light({ x: v.x, z: v.z, y: 0.8, col, r: 3, i: 2, life: 0.6 });
-      this.stage.director.flash([1, 0.95, 0.8], settings.reducedFx ? 0.08 : 0.18, 0.2);
-      const s = this.stage.screenOf(v.x, v.z, 1.9);
-      this.floatText('★'.repeat(f.star), s, f.star === 3 ? 'star3' : 'star2');
+      // the copies that merge away stream into the survivor as comets of light (then the star-up flourish lands)
+      const FLY = 0.34;
+      let landAt = 0;
+      donors.forEach((d, i) => {
+        const from = d ?? shopFrom ?? { x: v.x + (i ? 1.2 : -1.2), z: v.z + 1.5 };
+        const delay = i * 0.07;
+        landAt = Math.max(landAt, delay + FLY);
+        const P = (k: number) => {
+          const e = k * k;
+          return { x: from.x + (v.x - from.x) * e, z: from.z + (v.z - from.z) * e, y: 0.7 + Math.sin(Math.PI * k) * 1.1 };
+        };
+        vfx.burst({ x: from.x, z: from.z, y: 0.3, n: 8, speed: [0.3, 1], up: [0.5, 1.6], life: [0.25, 0.45], size: [1, 2], colors: [[1, 1, 1], col], kind: 'star', inten: 1.6, delay });
+        for (let t = 0; t < 3; t++) {
+          const lag = t * 0.045;
+          vfx.shape({ kind: Kind.Glow, layer: 'add', x: (k) => P(Math.max(0, k - lag / FLY)).x, z: (k) => P(Math.max(0, k - lag / FLY)).z + 0.05, y: (k) => P(Math.max(0, k - lag / FLY)).y, w: 16 - t * 4, col: t ? col : [1, 1, 1], col2: col, life: FLY, delay, inten: 1.6 - t * 0.4 });
+        }
+      });
+      const go = () => {
+        sfx.play('fuse');
+        buzz([12, 30, 20]);
+        v.flash = 1.4;
+        vfx.shape({ kind: Kind.Shock, layer: 'add', flat: true, x: v.x, z: v.z, y: 0.02, w: (k) => 10 + 50 * (1 - (1 - k) * (1 - k)), p1: 0.2, p2: (k) => k * k, col: [1, 1, 1], col2: col, life: 0.55, inten: 2 });
+        vfx.shape({ kind: Kind.Beam, x: v.x, z: v.z + 0.01, y: 2.2, w: 90, h: (k) => 16 * (1 - k), rot: Math.PI / 2, col: [1, 1, 0.9], col2: col, p2: 0.4, life: 0.45, inten: 2 });
+        vfx.burst({ x: v.x, z: v.z, y: 0.4, n: 34, speed: [0.4, 2.2], up: [1.5, 4], life: [0.5, 1], size: [1, 2], colors: [[1, 1, 1], col, [1, 0.6, 0.2]], kind: 'star', gravity: 4, drag: 1.5, inten: 2 });
+        vfx.light({ x: v.x, z: v.z, y: 0.8, col, r: 3, i: 2, life: 0.6 });
+        this.stage.director.flash([1, 0.95, 0.8], settings.reducedFx ? 0.08 : 0.18, 0.2);
+        const s = this.stage.screenOf(v.x, v.z, 1.9);
+        this.floatText('★'.repeat(f.star), s, f.star === 3 ? 'star3' : 'star2');
+      };
+      if (landAt > 0) setTimeout(go, landAt * 1000); else go();
     });
   }
 
