@@ -10,7 +10,7 @@ import type { FrameRect } from '../render/spriteTypes';
 import { makePixFont, type PixFont } from '../render/pixfont';
 import { texFromImage, loadImage, type Tex } from '../render/gl';
 import { Vfx, hexc, type C3, type FxOut, E } from './vfx';
-import { createMap, type MapLayer } from './map';
+import { createMap, mapEnv, type MapLayer } from './map';
 import type { Battle, SimEvent, Unit } from '../sim/battle';
 import { DT } from '../sim/battle';
 import { HEROES, type HeroId } from '../data/heroes';
@@ -54,6 +54,7 @@ export interface VUnit {
 interface UState {
   hitT: number;
   hitK?: number;
+  holdT?: number;
   lastStep?: number;
   deathT: number;
   lastFrame: FrameRect | null;
@@ -140,6 +141,7 @@ export class Stage {
   private flashA = 0;
   private flashD = 0.1;
   private hitstopT = 0;
+  private lastStop = -9;
   private slowT = 0;
   private slowS = 1;
   simSpeedV = 1;
@@ -349,7 +351,13 @@ export class Stage {
       this.shakeT = Math.max(this.shakeT, Math.min(dur, 0.35));
     },
     flash: (col, a, dur) => { this.flashC = col; this.flashA = Math.max(this.flashA, a); this.flashD = dur; },
-    hitstop: (dur) => { this.hitstopT = Math.max(this.hitstopT, dur); },
+    // small hit-stops freeze only the two bodies involved (see 'dmg'); the whole battle pauses only for
+    // big moments, and never twice within 0.6 s, so a crowded fight doesn't stutter
+    hitstop: (dur) => {
+      if (!this.cine && (dur < 0.06 || this.time - this.lastStop < 0.6)) return;
+      this.lastStop = this.time;
+      this.hitstopT = Math.max(this.hitstopT, dur);
+    },
     slowmo: (s, dur) => { this.slowS = s; this.slowT = dur; },
     shock: (x, z, s, v = 140, d = 0.45) => { if (this.shocks.length < 4) this.shocks.push({ x, z, s: s * (this.cine ? 0.7 : 0.45), v, t: 0, d }); },
     ca: (a, dur) => { if (!this.cine) return; this.caA = Math.max(this.caA, a * 0.4); this.caT = Math.max(this.caT, dur); },
@@ -497,12 +505,17 @@ export class Stage {
         const u = b.byId.get(e.u);
         if (!u) break;
         const st = this.state(e.u);
+        const src = b.byId.get(e.src);
         // damage-over-time ticks don't flinch or flash (only real blows do); crits/big hits flash harder
         if (!(e.tag === 'burn' || e.tag === 'bleed' || e.tag === 'poison')) {
           st.hitT = this.time;
           st.hitK = e.crit || e.amount >= u.maxHp * 0.12 ? 0.55 : 0.32;
+          // impact freeze: victim and striker hold their pose for a beat on heavy blows
+          if (e.crit || e.amount >= u.maxHp * 0.12) {
+            st.holdT = this.time + 0.075;
+            if (src && (e.tag === 'attack' || src.melee)) this.state(src.uid).holdT = this.time + 0.05;
+          }
         }
-        const src = b.byId.get(e.src);
         const hf = src ? HERO_FX[src.hero] : undefined;
         const custom = hf?.hit?.(c, e);
         if (!custom) commonFx.hit(c, e);
@@ -617,8 +630,11 @@ export class Stage {
   private number(uid: number, text: string, col: C3, big: boolean) {
     const p = this.posOf(uid);
     if (!p) return;
-    const stacked = this.nums.filter((n) => n.t < 0.15 && Math.abs(n.x - p.x) < 0.3).length;
-    this.nums.push({ x: p.x + (Math.random() - 0.5) * 0.3, z: p.z, y: p.y + 1.5 + stacked * 0.28, text, col, t: 0, life: big ? 1.1 : 0.85, big, vx: (Math.random() - 0.5) * 0.6 });
+    // heals drift to the right of the unit, damage to the left, so a hit and a heal never print over each other;
+    // numbers landing together on one unit stack upward by a full line
+    const heal = text[0] === '+';
+    const stacked = this.nums.filter((n) => n.t < 0.25 && Math.abs(n.z - p.z) < 0.6 && Math.abs(n.x - p.x) < 0.9 && (n.text[0] === '+') === heal).length;
+    this.nums.push({ x: p.x + (heal ? 0.45 : -0.1) + (Math.random() - 0.5) * 0.25, z: p.z, y: p.y + 1.5 + stacked * 0.45, text, col, t: 0, life: big ? 1.1 : 0.85, big, vx: heal ? 0.1 + Math.random() * 0.25 : -0.05 - Math.random() * 0.3 });
   }
 
   private updateProjs(dt: number) {
@@ -681,7 +697,7 @@ export class Stage {
     P.zoom = zoom;
     P.focus = [fx, fy];
     // ambient dims / tints
-    const pal = this.map.palette;
+    const pal = this.todPalette(dt);
     const dark = this.trackV(this.darkTr, dt);
     const ds = this.trackV(this.desatTr, dt);
     const ti = this.trackV(this.tintTr, dt);
@@ -755,7 +771,7 @@ export class Stage {
         animT = (this.time * 0.9 + st.idlePh) % 1;
       }
       st.runAt = T;
-      if (frozen && st.lastFrame) anim = '__hold';
+      if ((frozen || this.time < (st.holdT ?? 0)) && st.lastFrame && u.alive) anim = '__hold';
       const flash = Math.max(0, 1 - (this.time - st.hitT) / 0.08) * (st.hitK ?? 0.4);
       let tint: [number, number, number] = [1, 1, 1];
       if (u.has('freeze')) tint = [0.72, 0.9, 1.08];
@@ -848,6 +864,41 @@ export class Stage {
     this.mulItems = [];
   }
 
+  // ------------------------------------------------------------------ time of day
+  /** sky/ambient keyframes; the map's own palette is "day" */
+  private static TOD: Record<string, { skyTop: number[]; skyBot: number[]; cloud: number[]; amb: number[]; dark: number; night: number; shadow: number; bloom: number }> = {
+    golden: { skyTop: [0.33, 0.4, 0.72], skyBot: [1.0, 0.64, 0.4], cloud: [1.0, 0.82, 0.7], amb: [1.06, 0.9, 0.76], dark: 0, night: 0.1, shadow: 0.22, bloom: 1.0 },
+    dusk: { skyTop: [0.17, 0.15, 0.42], skyBot: [0.93, 0.43, 0.42], cloud: [0.84, 0.58, 0.68], amb: [0.66, 0.55, 0.7], dark: 0.2, night: 0.5, shadow: 0.12, bloom: 0.9 },
+    night: { skyTop: [0.03, 0.05, 0.15], skyBot: [0.14, 0.18, 0.38], cloud: [0.34, 0.38, 0.58], amb: [0.3, 0.35, 0.58], dark: 1, night: 1, shadow: 0, bloom: 0.8 },
+    dawn: { skyTop: [0.3, 0.36, 0.66], skyBot: [0.98, 0.72, 0.7], cloud: [0.95, 0.82, 0.86], amb: [0.9, 0.86, 0.92], dark: 0, night: 0.25, shadow: 0.14, bloom: 0.98 },
+  };
+  private todFrom = 'day';
+  private todTo = 'day';
+  private todK = 1;
+  /** the sky turns over the run: day, golden hour, dusk, night, dawn (eases over a few seconds) */
+  setTimeOfDay(round: number) {
+    const cycle = ['day', 'day', 'golden', 'dusk', 'night', 'night', 'dawn', 'day'];
+    const want = cycle[Math.max(0, round - 1) % cycle.length];
+    if (want === this.todTo) return;
+    this.todFrom = this.todTo;
+    this.todTo = want;
+    this.todK = 0;
+  }
+  private todPalette(dt: number) {
+    this.todK = Math.min(1, this.todK + dt / 4);
+    const base = this.map.palette;
+    const day = { skyTop: base.skyTop, skyBot: base.skyBot, cloud: base.cloud, amb: base.amb, dark: base.skyDark ?? 0, night: 0, shadow: 0.2, bloom: 1.05 };
+    const A = this.todFrom === 'day' ? day : Stage.TOD[this.todFrom];
+    const B = this.todTo === 'day' ? day : Stage.TOD[this.todTo];
+    const k = this.todK * this.todK * (3 - 2 * this.todK);
+    const m = (a: number[], b: number[]) => a.map((v, i) => v + (b[i] - v) * k) as [number, number, number];
+    const night = A.night + (B.night - A.night) * k;
+    mapEnv.night = night;
+    this.r.post.cloudShadow = A.shadow + (B.shadow - A.shadow) * k;
+    this.r.post.bloomThr = A.bloom + (B.bloom - A.bloom) * k;
+    return { skyTop: m(A.skyTop, B.skyTop), skyBot: m(A.skyBot, B.skyBot), cloud: m(A.cloud, B.cloud), amb: m(A.amb, B.amb), skyDark: A.dark + (B.dark - A.dark) * k };
+  }
+
   /** plan-phase placement overlay: eases in while planning, fades out over ~0.4 s when the battle starts */
   private gridAlpha = 0;
   private gridT = -1;
@@ -922,11 +973,13 @@ export class Stage {
     st.lastScale = sc;
     const ox = Math.round((flip ? -(fr[2] + fr[4]) : fr[4]) * sc);
     const flash = u.flash;
+    const nightFill = 1 + mapEnv.night * 0.5;
     geo.push({
       tex: sh.color!, ntex: sh.nrm!,
       i: {
         x: sx + ox, y: sy + Math.round(fr[5] * sc), w: Math.round(fr[2] * sc), h: Math.round(fr[3] * sc), u: fr[0], v: fr[1], uw: fr[2], vh: fr[3], flip,
-        col: [u.tint[0], u.tint[1], u.tint[2], u.alpha], col2: [1, 1, 1, flash], depth, e0: u.lifted ? 0.2 : 0,
+        // after dark the heroes keep a little extra fill so they stay readable against the night
+        col: [u.tint[0] * nightFill, u.tint[1] * nightFill, u.tint[2] * nightFill * 1.04, u.alpha], col2: [1, 1, 1, flash], depth, e0: u.lifted ? 0.2 : 0,
       },
     });
     if (u.lifted) return;
@@ -1002,7 +1055,10 @@ export class Stage {
       const rise = E.out(Math.min(1, k * 1.6)) * 0.9;
       const ix = this.cam.sx(n.x + n.vx * k), iy = this.cam.sy(n.z, n.y + rise);
       const pop = n.big ? (k < 0.12 ? 1 + (1 - k / 0.12) * 0.6 : 1) : 1;
-      const s = Math.max(1, Math.round(this.r.scale * this.zoomNow * (n.big ? 1.3 : 1) * pop * 0.82));
+      // font pixels track the art pixel grid (scale * PX) so numbers stay readable at the higher art resolution;
+      // integer steps on low-density screens, free sizes where the renderer itself scales fractionally
+      const raw = this.r.scale * this.zoomNow * PX * (n.big ? 1.35 : 1) * pop * 0.92;
+      const s = Number.isInteger(this.r.scale) ? Math.max(1, Math.round(raw)) : Math.max(1, Math.round(raw * 2) / 2);
       const w = f.width(n.text) * s;
       const [X, Y] = this.toScreen(ix, iy);
       const a = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1;
