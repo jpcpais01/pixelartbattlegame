@@ -608,7 +608,7 @@ export class Stage {
     this.prints = this.prints.filter((p) => this.time - p.t0 < life);
     for (const p of this.prints) {
       const k = (this.time - p.t0) / life;
-      const fade = (k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5) * Math.min(1, mapEnv.snow * 1.5);
+      const fade = (k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5) * Math.min(1, this.snowCover * 3);
       const m = (v: number) => 1 - (1 - v) * fade;
       const sx = Math.round(this.cam.sx(p.x)), gy = Math.round(this.cam.sy(p.z, 0));
       this.mulItems.push({ i: { x: sx - 3, y: gy - 2, w: 6, h: 4, kind: Kind.Disc, p1: 2, col: [m(0.78), m(0.82), m(0.92), 1], col2: [m(0.88), m(0.9), m(0.96), 1], depth: 0.989 } });
@@ -1024,7 +1024,7 @@ export class Stage {
           // storm rounds: wet stone flicks up droplets instead of dust
           const wet = mapEnv.rain > 0.5;
           this.vfx.burst({ x: v.x - u.fx * 0.12, z: v.z - u.fz * 0.12 + 0.02, y: 0.04, n: dash ? 3 : 1, speed: [0.05, dash ? 0.5 : 0.25], up: [0.05, 0.3], size: wet ? [1, dash ? 3 : 2] : [2, dash ? 5 : 4], life: wet ? [0.18, 0.32] : [0.3, 0.55], colors: mapEnv.snow > 0.3 ? [[0.96, 0.97, 1], [0.82, 0.87, 0.95]] : wet ? [[0.78, 0.86, 0.96], [0.62, 0.72, 0.86]] : [[0.86, 0.8, 0.7], [0.7, 0.65, 0.58]], kind: 'smoke', drag: 5, additive: false, radius: 0.1 });
-          if (mapEnv.snow > 0.3) this.footprint(v.x + (step % 2 ? 0.07 : -0.07) * u.fz, v.z - (step % 2 ? 0.07 : -0.07) * u.fx * 0.5);
+          if (this.snowCover > 0.15) this.footprint(v.x + (step % 2 ? 0.07 : -0.07) * u.fz, v.z - (step % 2 ? 0.07 : -0.07) * u.fx * 0.5);
           if (step % 2 === 0) { const sn = this.snowCover > 0.2; sfx.play('step', (dash ? 0.18 : 0.08) * (sn ? 1.25 : 1), (0.9 + (u.uid % 5) * 0.05) * (sn ? 0.76 : 1)); } // snow: a lower, muffled crunch
         }
         st.lastStep = step;
