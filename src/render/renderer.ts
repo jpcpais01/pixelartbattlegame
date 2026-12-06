@@ -206,7 +206,8 @@ export class Renderer {
    */
   resize(cssW: number, cssH: number, dpr: number, target = 300 * PX) {
     const dw = Math.round(cssW * dpr), dh = Math.round(cssH * dpr);
-    const short = Math.min(dw, dh * 0.62);
+    // landscape frames the board by height: ~600 internal px tall leaves the board + bench just above the dock
+    const short = Math.min(dw, dh * (dw > dh * 1.2 ? 0.74 : 0.62));
     // keep at least ~0.96 * target internal px across so the whole board + bench fits on narrow phones
     const minW = target * 0.96;
     let scale = Math.min(short / target, dw / minW);

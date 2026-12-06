@@ -198,7 +198,8 @@ export class Stage {
     const need = (zBottom - zTop) * PPU * GROUND;
     const midZ = (zTop + zBottom) / 2;
     this.cam.cy = 0.5;
-    const midY = top + avail / 2 + Math.max(0, need - avail) * 0.15;
+    // too tall for the gap (landscape plan): keep the bench on the dock and let the sky headroom above the top row go
+    const midY = top + avail / 2 - Math.max(0, need - avail) * 0.5;
     // sy(z) = (z - cam.z)*PPU*GROUND + ih/2 => choose cam.z so sy(midZ) = midY
     this.camBaseZ = midZ - (midY - r.ih / 2) / (PPU * GROUND);
     this.cam.z = this.camBaseZ;
