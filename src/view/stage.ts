@@ -159,6 +159,7 @@ export class Stage {
   private slowT = 0;
   private slowS = 1;
   private slowD = 1;
+  private boltT = 4;
   simSpeedV = 1;
   private caT = 0;
   private caA = 0;
@@ -418,6 +419,16 @@ export class Stage {
     }
     const bdt = stopped ? 0 : dt;
     this.time += bdt;
+    // storms: a lightning flash now and then, thunder rolling in a beat later
+    if (mapEnv.rain > 0.6) {
+      this.boltT -= rawDt;
+      if (this.boltT <= 0) {
+        this.boltT = 7 + Math.random() * 9;
+        this.director.flash([0.82, 0.88, 1], 0.2, 0.16);
+        setTimeout(() => { this.director.flash([0.82, 0.88, 1], 0.12, 0.1); }, 140);
+        setTimeout(() => sfx.play('quake', 0.32, 0.55 + Math.random() * 0.15), 500 + Math.random() * 900);
+      }
+    }
     // cinematic (real time)
     if (this.cine) {
       // a queued legendary (or an over-long one) plays the rest of the current cutscene at 3x so nothing stalls
@@ -922,7 +933,8 @@ export class Stage {
 
   // ------------------------------------------------------------------ time of day
   /** sky/ambient keyframes; the map's own palette is "day" */
-  private static TOD: Record<string, { skyTop: number[]; skyBot: number[]; cloud: number[]; amb: number[]; dark: number; night: number; shadow: number; bloom: number }> = {
+  private static TOD: Record<string, { skyTop: number[]; skyBot: number[]; cloud: number[]; amb: number[]; dark: number; night: number; shadow: number; bloom: number; rain?: number }> = {
+    storm: { skyTop: [0.2, 0.24, 0.34], skyBot: [0.46, 0.5, 0.6], cloud: [0.58, 0.61, 0.7], amb: [0.7, 0.75, 0.88], dark: 0.3, night: 0.35, shadow: 0, bloom: 0.95, rain: 1 },
     golden: { skyTop: [0.33, 0.4, 0.72], skyBot: [1.0, 0.64, 0.4], cloud: [1.0, 0.82, 0.7], amb: [1.06, 0.9, 0.76], dark: 0, night: 0.1, shadow: 0.22, bloom: 1.0 },
     dusk: { skyTop: [0.17, 0.15, 0.42], skyBot: [0.93, 0.43, 0.42], cloud: [0.84, 0.58, 0.68], amb: [0.66, 0.55, 0.7], dark: 0.2, night: 0.5, shadow: 0.12, bloom: 0.9 },
     night: { skyTop: [0.03, 0.05, 0.15], skyBot: [0.14, 0.18, 0.38], cloud: [0.34, 0.38, 0.58], amb: [0.3, 0.35, 0.58], dark: 1, night: 1, shadow: 0, bloom: 0.8 },
@@ -934,7 +946,9 @@ export class Stage {
   /** the sky turns over the run: day, golden hour, dusk, night, dawn (eases over a few seconds) */
   setTimeOfDay(round: number) {
     const cycle = ['day', 'day', 'golden', 'dusk', 'night', 'night', 'dawn', 'day'];
-    const want = cycle[Math.max(0, round - 1) % cycle.length];
+    const i = Math.max(0, round - 1);
+    // after the first full cycle, the two daylight rounds that open each cycle bring a storm
+    const want = i >= cycle.length && i % cycle.length < 2 ? 'storm' : cycle[i % cycle.length];
     if (want === this.todTo) return;
     this.todFrom = this.todTo;
     this.todTo = want;
@@ -943,13 +957,15 @@ export class Stage {
   private todPalette(dt: number) {
     this.todK = Math.min(1, this.todK + dt / 4);
     const base = this.map.palette;
-    const day = { skyTop: base.skyTop, skyBot: base.skyBot, cloud: base.cloud, amb: base.amb, dark: base.skyDark ?? 0, night: 0, shadow: 0.2, bloom: 1.05 };
+    const day = { skyTop: base.skyTop, skyBot: base.skyBot, cloud: base.cloud, amb: base.amb, dark: base.skyDark ?? 0, night: 0, shadow: 0.2, bloom: 1.05, rain: 0 };
     const A = this.todFrom === 'day' ? day : Stage.TOD[this.todFrom];
     const B = this.todTo === 'day' ? day : Stage.TOD[this.todTo];
     const k = this.todK * this.todK * (3 - 2 * this.todK);
     const m = (a: number[], b: number[]) => a.map((v, i) => v + (b[i] - v) * k) as [number, number, number];
     const night = A.night + (B.night - A.night) * k;
     mapEnv.night = night;
+    mapEnv.rain = (A.rain ?? 0) + ((B.rain ?? 0) - (A.rain ?? 0)) * k;
+    sfx.weather(mapEnv.rain);
     this.r.post.cloudShadow = A.shadow + (B.shadow - A.shadow) * k;
     this.r.post.bloomThr = A.bloom + (B.bloom - A.bloom) * k;
     return { skyTop: m(A.skyTop, B.skyTop), skyBot: m(A.skyBot, B.skyBot), cloud: m(A.cloud, B.cloud), amb: m(A.amb, B.amb), skyDark: A.dark + (B.dark - A.dark) * k };
