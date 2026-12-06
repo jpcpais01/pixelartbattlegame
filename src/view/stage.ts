@@ -4,7 +4,7 @@
  */
 import { Renderer, Kind, type DrawItem, type RGBA } from '../render/renderer';
 import { Cam, PPU, PX, GROUND, HEIGHT } from '../render/proj';
-import { sheet, dirFor, dirCount, frameOf, hasSheet, touch } from '../render/sprites';
+import { sheet, dirFor, dirCount, frameOf, hasSheet, touch, ensureTex } from '../render/sprites';
 import type { FrameRect } from '../render/spriteTypes';
 import { makePixFont, type PixFont } from '../render/pixfont';
 import { texFromImage, loadImage, type Tex } from '../render/gl';
@@ -53,6 +53,7 @@ export interface VUnit {
 interface UState {
   hitT: number;
   hitK?: number;
+  lastStep?: number;
   deathT: number;
   lastFrame: FrameRect | null;
   lastPts: Record<string, [number, number]> | null;
@@ -214,6 +215,7 @@ export class Stage {
   }
 
   startBattle(b: Battle) {
+    void ensureTex(b.units.map((u) => u.hero));
     this.resetCinema();
     this.healAcc.clear();
     this.battle = b;
@@ -734,6 +736,14 @@ export class Stage {
         const spd = m ? Math.hypot(m.tx - m.fx, m.tz - m.fz) / Math.max(DT, (m.end - m.start) * DT) * (m.kind === 'dash' ? 0.55 : 1) : Math.sqrt(u.vx * u.vx + u.vz * u.vz);
         st.runPh = (st.runPh ?? st.idlePh) + spd * Math.max(0, T - (st.runAt ?? T)) * DT * (sheet(u.hero)?.meta.runCycle ?? RUN_CYCLE_PER_UNIT) / (u.mem.giant ? 1.4 : 1);
         animT = ((st.runPh % 1) + 1) % 1;
+        // a little dust kicked up on each footfall (dashes trail more)
+        const step = Math.floor(st.runPh * 2);
+        if (st.lastStep !== undefined && step !== st.lastStep && !u.mem.flying) {
+          const dash = !!m && m.kind === 'dash';
+          this.vfx.burst({ x: v.x - u.fx * 0.12, z: v.z - u.fz * 0.12 + 0.02, y: 0.04, n: dash ? 3 : 1, speed: [0.05, dash ? 0.5 : 0.25], up: [0.05, 0.3], life: [0.3, 0.55], size: [2, dash ? 5 : 4], colors: [[0.86, 0.8, 0.7], [0.7, 0.65, 0.58]], kind: 'smoke', drag: 5, additive: false, radius: 0.1 });
+          if (step % 2 === 0) sfx.play('step', dash ? 0.18 : 0.08, 0.9 + (u.uid % 5) * 0.05);
+        }
+        st.lastStep = step;
       } else if (u.has('knockup') || (this.time - st.hitT < 0.22 && !u.has('stun'))) {
         anim = 'hit';
         animT = u.has('knockup') ? 0.5 : Math.min(0.999, (this.time - st.hitT) / 0.22);
