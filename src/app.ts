@@ -226,6 +226,7 @@ class App {
     this.startDemo();
   }
 
+  private demoN = 0;
   private startDemo() {
     const rng = new Rng(this.demoSeed++ * 7919 + 13);
     const pick = () => rng.pick([...HERO_IDS]) as HeroId;
@@ -243,6 +244,8 @@ class App {
     this.stage.planUnits = [];
     this.stage.benchUnits = [];
     this.stage.startBattle(this.demo);
+    // the title screen's demo fights drift through the island's moods: day, golden hour, dusk, night, storm
+    this.stage.setTimeOfDay([1, 3, 4, 5, 9][this.demoN++ % 5]);
   }
 
   // ------------------------------------------------------------------ run
