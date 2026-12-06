@@ -2,10 +2,11 @@
  * The stage: owns the camera, map, unit sprites, VFX, director (camera/post
  * timeline), in-world overlay (bars, numbers) and the live battle playback.
  */
+const SKIN_EMIS = 0.5;
 import { Renderer, Kind, type DrawItem, type RGBA } from '../render/renderer';
 import { Cam, PPU, PX, GROUND, HEIGHT } from '../render/proj';
 import { sheet, dirFor, dirCount, frameOf, hasSheet, touch, ensureTex, skinKey } from '../render/sprites';
-import { unitSkin } from './fx/skinned';
+import { unitSkin, skinAura } from './fx/skinned';
 import type { FrameRect } from '../render/spriteTypes';
 import { makePixFont, type PixFont } from '../render/pixfont';
 import { texFromImage, loadImage, type Tex } from '../render/gl';
@@ -856,7 +857,7 @@ export class Stage {
     // hero idle flourishes
     if (this.battle) {
       const c = this.ctx();
-      for (const u of this.battle.units) if (u.alive) HERO_FX[u.hero]?.idle?.(c, u.uid, rawDt, out);
+      for (const u of this.battle.units) if (u.alive) { HERO_FX[u.hero]?.idle?.(c, u.uid, rawDt, out); skinAura(c, u.uid, rawDt); }
       commonFx.statusDraw(c, out, this.battle, (uid) => this.posOf(uid));
     }
     this.vfx.draw(out);
@@ -985,6 +986,8 @@ export class Stage {
         x: sx + ox, y: sy + Math.round(fr[5] * sc), w: Math.round(fr[2] * sc), h: Math.round(fr[3] * sc), u: fr[0], v: fr[1], uw: fr[2], vh: fr[3], flip,
         // after dark the heroes keep a little extra fill so they stay readable against the night
         col: [u.tint[0] * nightFill, u.tint[1] * nightFill, u.tint[2] * nightFill * 1.04, u.alpha], col2: [1, 1, 1, flash], depth, e0: u.lifted ? 0.2 : 0,
+        // skins carry much more glowing art than base heroes: damp their emissive so a crowded fight doesn't bloom into white blobs
+        e3: key !== u.hero ? SKIN_EMIS : 0,
       },
     });
     if (u.lifted) return;
