@@ -27,6 +27,8 @@ const FIRE: C3 = hexc('#ffb347');
 const FIRE2: C3 = hexc('#e2401c');
 const VOID: C3 = hexc('#c58aff');
 const VOID2: C3 = hexc('#5a2a9e');
+const TOX: C3 = hexc('#5fd42e');
+const TOX2: C3 = hexc('#1f5a12');
 const TEAM: [C3, C3] = [hexc('#6fd3ff'), hexc('#ff6b6b')];
 
 const chest = (c: FxCtx, uid: number): P3 | null => c.point(uid, 'chest') ?? (c.pos(uid) ? { ...c.pos(uid)!, y: c.pos(uid)!.y + 0.9 } : null);
@@ -407,8 +409,21 @@ function statusDraw(c: FxCtx, out: FxOut, battle: Battle, posFn: (uid: number) =
       put(out, 'add', Kind.Glow, p.x, p.z, p.y + 0.8, 30, 42, ICE, ICE2, { p1: 2.6, inten: 0.45 });
     }
     if (u.has('chill') || u.has('slow')) {
-      const k = (T * 0.8 + u.uid * 0.3) % 1;
-      put(out, 'add', Kind.Square, p.x + Math.sin(u.uid + T) * 0.3, p.z, p.y + 0.3 + k * 1.2, 1, 1, ICE, ICE2, { inten: 1.4 });
+      for (let i = 0; i < 2; i++) {
+        const k = (T * 0.8 + u.uid * 0.3 + i * 0.5) % 1;
+        put(out, 'add', Kind.Square, p.x + Math.sin(u.uid + T + i * 2.4) * 0.3, p.z, p.y + 0.3 + k * 1.2, 1, 2, ICE, ICE2, { inten: 1.4 * (1 - k * 0.6) });
+      }
+    }
+    if (u.has('poison')) {
+      // venom: green bubbles rising off the body (the fuel for a Blight)
+      for (let i = 0; i < 3; i++) {
+        const k = (T * 0.9 + u.uid * 0.37 + i / 3) % 1;
+        const sz = k < 0.55 ? 3 : 2;
+        const bx = p.x + Math.sin(u.uid * 3 + i * 2.1 + T * 1.3) * 0.3;
+        const by = p.y + 0.3 + k * 1.3;
+        put(out, 'fx', Kind.Square, bx, p.z + 0.03, by, sz, sz, TOX, TOX2, { a: k > 0.85 ? 0.5 : 1 });
+        put(out, 'add', Kind.Glow, bx, p.z + 0.03, by, 5, 5, TOX2, TOX2, { p1: 2, inten: 0.35 * (1 - k) });
+      }
     }
     if (u.has('burn')) {
       for (let i = 0; i < 2; i++) put(out, 'add', Kind.Flame, p.x + (i ? 0.18 : -0.15), p.z + 0.02, p.y + 0.35 + i * 0.25, 10, 14, FIRE, FIRE2, { e3: u.uid * 3 + i, inten: 1.6 });
