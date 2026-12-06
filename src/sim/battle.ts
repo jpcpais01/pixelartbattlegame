@@ -6,6 +6,11 @@
 import { HEROES, type HeroDef, type HeroId, type Stats, starMult } from '../data/heroes';
 import { Rng } from './rng';
 import { hexX, hexZ, cellsInRadius, nearestCell, hd, reachOf, clampArena, DIR16, HEX_W, type P } from './hex';
+
+/** zone fx that mark lingering enemy ground (see Battle.hazards); taunt domes are left out on purpose */
+const HAZARDS = new Set(['healingRain', 'maelstrom', 'eventHorizon', 'grove', 'meteorImpact', 'eyeOfStorm', 'tidepool', 'plagueFlask', 'miasmaBloom', 'magmaCleave', 'duneCollapse']);
+/** rotations tried when stepping out of a zone: straight out, then +-45 and +-90 degrees (cos, sin literals: no trig in the sim) */
+const DODGE_ROT: [number, number][] = [[1, 0], [0.7071, 0.7071], [0.7071, -0.7071], [0, 1], [0, -1]];
 import { KITS } from './kits';
 import { applyTraits } from './traits';
 import { applyAugments } from './augments';
@@ -283,8 +288,14 @@ export class Battle {
   emit(e: SimEvent) {
     this.events.push(e);
   }
+  /** lingering enemy ground zones (from zone fx with a radius and duration): units step out of them when they can */
+  hazards: { x: number; z: number; r: number; team: Team; until: number }[] = [];
   fx(name: string, o: { u?: Unit | number; target?: Unit | number; x?: number; z?: number; data?: Record<string, number> } = {}) {
     const uid = typeof o.u === 'number' ? o.u : o.u?.uid ?? -1;
+    if (HAZARDS.has(name) && o.x !== undefined && o.z !== undefined && o.data?.r && o.data?.dur) {
+      const src = this.byId.get(uid);
+      if (src) this.hazards.push({ x: o.x, z: o.z, r: reachOf(o.data.r), team: src.team, until: this.tick + sec(o.data.dur) });
+    }
     const tid = typeof o.target === 'number' ? o.target : o.target?.uid ?? -1;
     this.emit({ type: 'fx', t: this.tick, name, u: uid, target: tid, x: o.x ?? 0, z: o.z ?? 0, data: o.data ?? {} });
   }
@@ -632,6 +643,7 @@ export class Battle {
     if (this.winner !== null) return;
     this.tick++;
     const T = this.tick;
+    if (this.hazards.length) this.hazards = this.hazards.filter((h) => h.until > T);
     // scheduled
     if (this.sched.length) {
       const due = this.sched.filter((s) => s.t <= T).sort((a, b) => a.t - b.t || a.seq - b.seq);
@@ -743,6 +755,8 @@ export class Battle {
     if (!tgt) { this.brake(u); return; }
     const reach = this.attackReach(u, tgt);
     if (this.wd(u, tgt) <= reach) {
+      // anyone who can keep hitting from outside an enemy ground zone steps out of it
+      if (this.dodge(u, tgt, reach)) return;
       // hunters step back out of a melee brawl between shots
       if (this.kite(u)) return;
       this.brake(u);
@@ -788,6 +802,14 @@ export class Battle {
         const cap = front - 0.55;
         if (goal.z * f > cap) goal = { x: goal.x, z: cap * f };
       }
+    }
+    // don't walk into an enemy zone when a spot on its rim still reaches the target
+    const hz = this.hazards.length ? this.hazardAt(u, goal) : null;
+    if (hz) {
+      const gx = goal.x - hz.x, gz = goal.z - hz.z, gl = Math.sqrt(gx * gx + gz * gz) || 1;
+      const out = hz.r + u.rad * 0.3 + 0.25;
+      const q = clampArena({ x: hz.x + (gx / gl) * out, z: hz.z + (gz / gl) * out });
+      if (this.wd(q, t) <= reach - 0.05 && !this.hazardAt(u, q)) return q;
     }
     return clampArena({ x: goal.x, z: goal.z });
   }
@@ -925,6 +947,7 @@ export class Battle {
         const ov = o.rad + u.rad + 0.06 - this.wd(o, q);
         if (ov > 0) sc += ov * 7;
       }
+      if (this.hazards.length && this.hazardAt(u, c)) sc += 1.5;
       if (i === u.mem.slot) sc -= 0.35;
       if (sc < bs) { bs = sc; best = c; bi = i; }
     }
@@ -998,6 +1021,45 @@ export class Battle {
     u.vz *= 0.45;
     if (u.vx * u.vx + u.vz * u.vz < 0.01) { u.vx = 0; u.vz = 0; return; }
     this.integrate(u, this.speedOf(u));
+  }
+
+  /** an enemy ground zone covering point p (for unit u), if any */
+  private hazardAt(u: Unit, p: P) {
+    for (const h of this.hazards) if (h.team !== u.team && this.wd(p, h) < h.r + u.rad * 0.3) return h;
+    return null;
+  }
+
+  /**
+   * standing in an enemy zone (burning ground, poison cloud, storm): step to the nearest spot just outside it
+   * from which the current target is still in reach; otherwise hold and trade (cooldown keeps it from dithering)
+   */
+  private dodge(u: Unit, t: Unit, reach: number) {
+    const T = this.tick;
+    if (T < (u.mem.dodgeEnd ?? -1)) {
+      this.steer(u, { x: u.mem.dgx, z: u.mem.dgz }, null);
+      return true;
+    }
+    if (!this.hazards.length || u.has('root') || u.has('taunt') || T < (u.mem.dodgeCd ?? 0)) return false;
+    const h = this.hazardAt(u, u);
+    if (!h) return false;
+    let dx = u.x - h.x, dz = u.z - h.z;
+    const l = Math.sqrt(dx * dx + dz * dz);
+    if (l < 1e-3) { dx = u.uid & 1 ? 1 : -1; dz = 0; } else { dx /= l; dz /= l; }
+    const out = h.r + u.rad * 0.3 + 0.25;
+    u.mem.dodgeCd = T + sec(1.5);
+    for (const [c, sn] of DODGE_ROT) {
+      const rx = dx * c - dz * sn, rz = dx * sn + dz * c;
+      const q = clampArena({ x: h.x + rx * out, z: h.z + rz * out });
+      if (Math.abs(q.x - h.x - rx * out) + Math.abs(q.z - h.z - rz * out) > 0.3) continue;
+      if (this.hazardAt(u, q) || this.wd(q, t) > reach - 0.05) continue;
+      const d = this.wd(u, q);
+      if (d > 2.2) continue;
+      u.mem.dgx = q.x; u.mem.dgz = q.z;
+      u.mem.dodgeEnd = T + sec(Math.min(1, d / this.speedOf(u) + 0.1));
+      this.steer(u, q, null);
+      return true;
+    }
+    return false;
   }
 
   /** hunters back off from a melee attacker between shots (short bursts, with a cooldown) */
