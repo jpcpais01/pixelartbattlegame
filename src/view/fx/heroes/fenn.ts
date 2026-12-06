@@ -30,12 +30,13 @@ function cloud(c: FxCtx, x: number, z: number, R: number, dur: number, big: bool
     life: dur,
     update: (dt) => {
       t += dt;
-      const rate = big ? 0.25 : 0.45;
+      const rate = big ? 0.25 : 0.3;
       if (h1(t * 61) > rate) {
         const a = h1(t * 13) * 6.28, r = h1(t * 7) * R * 0.85;
-        c.vfx.burst({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r * 0.7, y: 0.15, n: 1, speed: [0.1, 0.4], up: [0.1, 0.4], life: [0.8, 1.3], size: big ? [6, 11] : [4, 8], colors: [GAS, mixc(GAS, PURP2, 0.4)], kind: 'smoke', additive: false, drag: 1, swirl: 0.6 });
+        c.vfx.burst({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r * 0.7, y: 0.15, n: 1, speed: [0.1, 0.4], up: [0.1, 0.4], life: [0.8, 1.3], size: big ? [6, 11] : [5, 10], colors: [GAS, mixc(GAS, PURP2, 0.4)], kind: 'smoke', additive: false, drag: 1, swirl: 0.6 });
       }
-      if (h1(t * 43) > 0.7) {
+      // bubbles pop up through the murk
+      if (h1(t * 43) > 0.5) {
         const a = h1(t * 3) * 6.28, r = h1(t * 17) * R * 0.8;
         c.vfx.burst({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r * 0.7, y: 0.05, n: 1, speed: [0, 0.1], up: [0.6, 1.1], life: [0.4, 0.7], size: [1, 2], colors: [V0, V1], kind: 'glow', inten: 1.2 });
       }
@@ -44,8 +45,10 @@ function cloud(c: FxCtx, x: number, z: number, R: number, dur: number, big: bool
       const k = t / dur;
       const a = Math.min(1, t / 0.25) * (k > 0.8 ? 1 - (k - 0.8) / 0.2 : 1);
       const w = R * 60 * 1.15;
-      put(out, 'fx', Kind.Disc, x, z, 0.015, w, w * 0.383, V2, V3, { a: a * 0.22, p1: 2.5, bias: -40 });
-      put(out, 'add', Kind.Glow, x, z, 0.03, w * 1.1, w * 0.42, V1, V3, { p1: 1.4, a: a * (0.22 + 0.08 * Math.sin(t * 4)), inten: 0.45, bias: -35 });
+      put(out, 'fx', Kind.Disc, x, z, 0.015, w, w * 0.383, V2, V3, { a: a * 0.34, p1: 2.5, bias: -40 });
+      // a sickly rim marks where it's unsafe to stand
+      put(out, 'add', Kind.Ring, x, z, 0.02, w, w * 0.383, V1, V2, { a: a, p1: 1, p2: 0.55 - 0.15 * Math.sin(t * 5), inten: 0.7, bias: -36 });
+      put(out, 'add', Kind.Glow, x, z, 0.03, w * 1.1, w * 0.42, V1, V3, { p1: 1.4, a: a * (0.3 + 0.08 * Math.sin(t * 4)), inten: 0.55, bias: -35 });
       out.lights.push({ x: out.cam.sx(x), y: out.cam.sy(z, 0.3), z: 20, r: w * 0.9, col: V1, i: 0.25 * a });
     },
   });
