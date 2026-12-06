@@ -101,19 +101,26 @@ export function kitHtml(text: string, star = 0) {
  * box, it steps down to the small pixel font, then to the mini font. Re-checked
  * when the box resizes and once the fonts finish loading.
  */
-const fitting = new Set<HTMLElement>();
+const fitting = new Map<HTMLElement, number>();
 export function refit(el: HTMLElement) {
-  if (!el.isConnected) { fitting.delete(el); fitRO?.unobserve(el); return; }
+  // not on the page yet: the resize observer checks it once it's laid out
+  if (!el.isConnected) return;
   el.classList.remove('fit-s', 'fit-xs');
   if (el.scrollWidth <= el.clientWidth + 1) return;
   el.classList.add('fit-s');
   if (el.scrollWidth > el.clientWidth + 1) el.classList.add('fit-xs');
 }
 const fitRO = typeof ResizeObserver !== 'undefined' ? new ResizeObserver((es) => { for (const e of es) refit(e.target as HTMLElement); }) : null;
-if (typeof document !== 'undefined') void document.fonts?.ready.then(() => { for (const el of [...fitting]) refit(el); });
+if (typeof document !== 'undefined') void document.fonts?.ready.then(() => { for (const el of fitting.keys()) refit(el); });
+/** forget labels that left the page a while ago */
+function sweepFit() {
+  const now = performance.now();
+  for (const [el, t] of fitting) if (!el.isConnected && now - t > 5000) { fitting.delete(el); fitRO?.unobserve(el); }
+}
 export function fit<T extends HTMLElement>(el: T): T {
   el.classList.add('fit');
-  fitting.add(el);
+  if (fitting.size > 300) sweepFit();
+  fitting.set(el, performance.now());
   fitRO?.observe(el);
   return el;
 }

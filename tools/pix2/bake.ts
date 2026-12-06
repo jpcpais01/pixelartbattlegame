@@ -152,10 +152,20 @@ fs.writeFileSync(`public/art/heroes/${id}_n.png`, PNG.sync.write(pn, { colorType
   meta.portrait = [0, 0, por.w, por.h, 0, 0];
   meta.card = [place[1][1], 0, card.w, card.h, card.ox, card.oy];
   meta.splash = [place[2][1], 0, spl.w, spl.h, spl.ox, spl.oy];
+  // face square in the portrait: the rig's head mark (idle SE, frame 0) mapped through the portrait crop
+  // above, sized from head-to-chest so every hero's thumbnail shows the same amount of face
+  const mk = pts.idle?.[1]?.[0];
+  if (mk?.head && mk?.chest) {
+    const side = Math.min(96, Math.round(4.4 * Math.max(8, mk.chest[1] - mk.head[1])));
+    const fx = 2 * mk.head[0] - 2 + 48;
+    const fy = 2 * mk.head[1] + Math.round(H.bust * (H.scale ?? 1) * 2 * 0.9) + 50;
+    const cy = Math.min(96 - side / 2, fy + Math.round(side * 0.06));
+    meta.face = [Math.max(side / 2, Math.min(96 - side / 2, fx)), Math.max(side / 2, cy), side];
+  }
 }
 if (skinId) {
   // skins share the base skeleton points: ship only what differs (rects, sizes)
-  const lean = { size: meta.size, portrait: meta.portrait, card: meta.card, splash: meta.splash, anims: Object.fromEntries(Object.entries(anims).map(([k, a]) => [k, a.dirs])) };
+  const lean = { size: meta.size, portrait: meta.portrait, card: meta.card, splash: meta.splash, face: meta.face, anims: Object.fromEntries(Object.entries(anims).map(([k, a]) => [k, a.dirs])) };
   fs.writeFileSync(`public/art/heroes/${id}.json`, JSON.stringify(lean));
   console.log(`${id}: ${items.length} frames, atlas ${W}x${AH}, ${Date.now() - t0}ms`);
   process.exit(0);

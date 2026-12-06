@@ -28,6 +28,8 @@ export function loadingScreen(parent: HTMLElement) {
 export interface MenuHost {
   sheets: Sheets;
   play(mode: Mode, variant: Variant): void;
+  /** the chosen variant changed (the menu arena drops its bench for draft) */
+  variant?(variant: Variant): void;
   applySettings(): void;
 }
 

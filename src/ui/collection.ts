@@ -98,12 +98,12 @@ function augRow(s: AugSkin) {
   const own = owns(s.id);
   const on = equippedAugSkin(s.aug)?.id === s.id;
   const el = h('div', { class: `mt-card r-legendary cl-aug` + (own ? '' : ' locked') },
-    h('button', { class: 'art cl-aug-play', onclick: () => { sfx.play('click'); previewBattle(s); } }, cosArt(s, 64, 56), h('i', { class: 'cl-play' }, icon('play'))),
+    h('button', { class: 'art cl-aug-play', onclick: () => { sfx.play('click'); previewBattle(s); } }, cosArt(s, 52, 52), h('i', { class: 'cl-play' }, icon('play'))),
     h('div', { class: 'cl-aug-t' },
       h('b', null, s.name), h('div', { class: 'mini dim' }, AUG_NAMES[s.aug].toUpperCase()),
       h('div', { class: 'dim cl-line' }, s.line)),
     own
-      ? h('button', { class: 'btn ' + (on ? '' : 'gold'), style: 'min-width:calc(var(--px)*54)', onclick: () => {
+      ? h('button', { class: 'btn ' + (on ? '' : 'gold'), style: 'min-width:calc(var(--px)*44);padding-left:calc(var(--px)*4);padding-right:calc(var(--px)*4)', onclick: () => {
         equip(s.aug, on ? null : s.id, 'aug'); sfx.play(on ? 'click' : 'augment'); el.replaceWith(augRow(s));
       } }, h('b', null, on ? 'Unequip' : 'Equip'))
       : h('div', { class: 'cl-lock2' }, icon('lock'), h('span', { class: 'mini dim' }, 'SUMMON')));
@@ -178,8 +178,9 @@ function installCollStyle() {
 @keyframes clplay{50%{transform:translate(-50%,-50%) scale(1.12)}}
 .cl-aug.locked .art canvas{filter:grayscale(.75) brightness(.55)}
 .cl-aug-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:${P(1)}}
-.cl-aug-t .cl-line{white-space:nowrap;overflow:hidden}
-.cl-lock2{display:flex;flex-direction:column;align-items:center;gap:${P(1)};min-width:${P(54)}}
+.cl-aug-t b,.cl-aug-t .cl-line{white-space:normal;overflow-wrap:anywhere}
+.cl-aug-t .cl-line{line-height:${P(9)}}
+.cl-lock2{display:flex;flex-direction:column;align-items:center;gap:${P(1)};min-width:${P(40)}}
 `;
   document.head.appendChild(el);
 }
