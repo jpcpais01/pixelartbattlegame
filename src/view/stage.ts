@@ -102,7 +102,7 @@ const RUN_CYCLE_PER_UNIT = 0.81;
 const TURN_RATE = 11;
 const TEAM_COL: [C3, C3] = [[0.35, 0.85, 1], [1, 0.38, 0.4]];
 /** contact shadow width (art px) per hero footprint */
-const SHADOW_W: Record<string, number> = { garrick: 22, valka: 22, vex: 20, mirelle: 20, korrin: 26, lirael: 22, seren: 26, oakheart: 34, sol: 24, astra: 22, pip: 16, kira: 22, morwen: 22, brakka: 36, nyra: 24 };
+const SHADOW_W: Record<string, number> = { garrick: 22, valka: 22, vex: 20, mirelle: 20, korrin: 26, lirael: 22, seren: 26, oakheart: 34, sol: 24, astra: 22, pip: 16, kira: 22, morwen: 22, brakka: 36, nyra: 24, tobin: 26, zahra: 20, glim: 28, fenn: 16, akane: 22, wren: 20, gorrum: 28, ren: 22, drakhar: 36, chronia: 22 };
 
 export class Stage {
   cam = new Cam();

@@ -6,7 +6,8 @@ import type { ClassId } from './classes';
 
 export type HeroId =
   | 'garrick' | 'valka' | 'vex' | 'mirelle' | 'korrin' | 'lirael' | 'seren' | 'oakheart' | 'sol' | 'astra'
-  | 'pip' | 'kira' | 'morwen' | 'brakka' | 'nyra';
+  | 'pip' | 'kira' | 'morwen' | 'brakka' | 'nyra'
+  | 'tobin' | 'zahra' | 'glim' | 'fenn' | 'akane' | 'wren' | 'gorrum' | 'ren' | 'drakhar' | 'chronia';
 
 export interface Stats {
   hp: number;
@@ -203,6 +204,106 @@ export const HEROES: Record<HeroId, HeroDef> = {
     ability: { name: 'Judgement Spear', desc: 'Throws a radiant spear through a line of enemies: [300/450/1200] magic damage and a 0.5s stun.' },
     special: { name: "Valkyrie's Descent", desc: 'Soars out of reach, then dives onto the lowest-Health enemy: [700/1050/2800] magic damage in 1.5 hexes and a knock-up. Nearby allies heal 20% max Health and gain 30% Attack Speed for 4s.' },
     castTime: 0.9, specialTime: 1.6, projSpeed: 13,
+  },
+  tobin: {
+    id: 'tobin', name: 'Tobin', title: 'Shellguard', cost: 1, classes: ['ironclad', 'oracle'], element: 'Tide',
+    color: '#7ae0b0', color2: '#2a8a6a', role: 'Tank, shields',
+    stats: base({ hp: 760, ad: 46, armor: 45, mr: 40, as: 0.6, mana: 80, manaStart: 30, speed: 1.7 }),
+    passive: { name: 'Tidal Shell', desc: 'Every 6th hit Tobin takes, he heals [60/90/140] and gains 20 Armor for 3s.' },
+    attack: { name: 'Coral Staff', desc: 'Cracks his target with a staff of living coral.' },
+    ability: { name: 'Spring Shell', desc: 'Pulls into his shell and spins: adjacent enemies take [130/195/300] magic damage and are knocked back; allies within 2 hexes gain a [100/150/230] shield.' },
+    special: { name: 'Tidepool Sanctuary', desc: 'Plants his staff and floods 2 hexes with spirit water for 4s: allies inside heal 5% max Health per second, enemies inside are Chilled.' },
+    castTime: 1.0, specialTime: 1.4, projSpeed: 0,
+  },
+  zahra: {
+    id: 'zahra', name: 'Zahra', title: 'Dunewind', cost: 1, classes: ['blademaster', 'hunter'], element: 'Sand',
+    color: '#f0c85a', color2: '#16808a', role: 'Skirmisher, javelins',
+    stats: base({ hp: 580, ad: 52, armor: 25, mr: 22, as: 0.75, range: 2, mana: 60, manaStart: 10, crit: 0.3, speed: 2.3 }),
+    passive: { name: 'Twin Javelins', desc: 'Every 3rd attack throws a second javelin at another nearby enemy for 70% damage.' },
+    attack: { name: 'Javelin', desc: 'Hurls a bronze-tipped javelin.' },
+    ability: { name: 'Sandstorm Volley', desc: 'Throws 3 javelins in a fan at her target, each dealing [110/165/250] + 50% AD physical damage and Chilling.' },
+    special: { name: 'Dune Collapse', desc: 'Drives a javelin into the largest enemy group: quicksand (2 hexes) drags enemies in and Roots them for 1.5s, then erupts for [260/390/600] magic damage.' },
+    castTime: 0.9, specialTime: 1.3, projSpeed: 11,
+  },
+  glim: {
+    id: 'glim', name: 'Glim', title: 'Crystalhusk', cost: 2, classes: ['ironclad', 'arcanist'], element: 'Crystal',
+    color: '#b88aff', color2: '#3aa8d8', role: 'Tank, beam',
+    stats: base({ hp: 780, ad: 50, armor: 45, mr: 45, as: 0.6, mana: 80, manaStart: 30, speed: 1.8 }),
+    passive: { name: 'Prism Core', desc: 'Each cast leaves a crystal shield worth [120/180/280] that lasts 4s.' },
+    attack: { name: 'Crystal Fist', desc: 'Punches with crystal-studded knuckles.' },
+    ability: { name: 'Prism Lance', desc: 'Fires a crystal beam through his target that splits into 3 rays behind it: [160/240/370] magic damage to each enemy hit.' },
+    special: { name: 'Crystal Prison', desc: 'Encases the 2 strongest enemies in crystal for 2s, then the crystals shatter for [250/375/580] magic damage in 1 hex.' },
+    castTime: 1.0, specialTime: 1.4, projSpeed: 0,
+  },
+  fenn: {
+    id: 'fenn', name: 'Fenn', title: 'Bogwhistle', cost: 2, classes: ['arcanist', 'hunter'], element: 'Venom',
+    color: '#9ae03a', color2: '#a85ad8', role: 'Ranged poison',
+    stats: base({ hp: 540, ad: 44, armor: 22, mr: 25, as: 0.75, range: 4, mana: 70, manaStart: 20, speed: 2.1 }),
+    passive: { name: 'Toxic Darts', desc: 'Attacks Poison for 3s, dealing [20/30/45] magic damage per second.' },
+    attack: { name: 'Blowdart', desc: 'Puffs a venom dart from his reed pipe.' },
+    ability: { name: 'Plague Flask', desc: 'Lobs a flask at the densest enemies: [140/210/320] magic damage in 1 hex, then a cloud Poisons for [40/60/90] per second and halves healing for 3s.' },
+    special: { name: 'Miasma Bloom', desc: 'A giant toxic flower erupts on the largest group (2.5 hexes): enemies are Poisoned for [100/150/230] per second and Chilled for 4s.' },
+    castTime: 0.9, specialTime: 1.3, projSpeed: 10,
+  },
+  akane: {
+    id: 'akane', name: 'Akane', title: 'Inkblade', cost: 3, classes: ['blademaster', 'arcanist'], element: 'Ink',
+    color: '#ff4a4a', color2: '#14141e', role: 'Diver, execute',
+    stats: base({ hp: 700, ad: 66, armor: 32, mr: 30, as: 0.85, mana: 70, manaStart: 10, crit: 0.3, speed: 2.3 }),
+    passive: { name: 'Brushstroke', desc: 'Every attack paints an ink rune on the target. The 3rd rune detonates for [150/225/340] magic damage.' },
+    attack: { name: 'Draw Cut', desc: 'A rising draw-cut from the low guard.' },
+    ability: { name: 'Crescent Script', desc: 'Dashes through her target, cutting a 3-hex line: [220/330/500] + 70% AD physical damage to every enemy on it.' },
+    special: { name: 'Final Calligraphy', desc: 'Paints a great stroke across the field, blinking to up to 4 enemies with the lowest Health: [240/360/560] + 80% AD physical damage each.' },
+    castTime: 0.8, specialTime: 1.4, projSpeed: 0,
+  },
+  wren: {
+    id: 'wren', name: 'Wren', title: 'Songweaver', cost: 3, classes: ['hunter', 'oracle'], element: 'Song',
+    color: '#5ae0c8', color2: '#a252aa', role: 'Ranged support',
+    stats: base({ hp: 600, ad: 54, armor: 24, mr: 30, as: 0.8, range: 4, mana: 80, manaStart: 20 }),
+    passive: { name: 'Rhythm', desc: 'Every 4th attack plays a chord: allies within 2 hexes gain 15% Attack Speed for 3s.' },
+    attack: { name: 'Lyre Shot', desc: 'Looses an arrow from his lyre-bow.' },
+    ability: { name: 'Ballad of Mending', desc: 'Heals the 2 most injured allies for [200/300/450] and shields them for [90/135/200].' },
+    special: { name: 'Crescendo', desc: 'One great chord: enemies within 4 hexes take [260/390/600] magic damage and are stunned for 0.75s; allies gain 25% Attack Speed for 4s.' },
+    castTime: 1.0, specialTime: 1.4, projSpeed: 12,
+  },
+  gorrum: {
+    id: 'gorrum', name: 'Gorrum', title: 'Siegebreaker', cost: 4, classes: ['ironclad', 'hunter'], element: 'Steam',
+    color: '#e6b85a', color2: '#d8703a', role: 'Ranged tank, artillery',
+    stats: base({ hp: 900, ad: 70, armor: 45, mr: 35, as: 0.6, range: 3, mana: 90, manaStart: 30, speed: 1.7 }),
+    passive: { name: 'Boiler Plating', desc: 'Each attack vents steam: +4 Armor and Magic Resist, up to 12 times.' },
+    attack: { name: 'Scattergun', desc: 'A cannon blast that also hits an enemy next to the target for 40% damage.' },
+    ability: { name: 'Mortar Volley', desc: 'Lobs 3 mortar shells at the farthest enemies: [180/270/420] magic damage each in 1 hex.' },
+    special: { name: 'Siege Cannon', desc: 'Braces and fires a colossal shot down a line: [450/675/1050] + 150% AD physical damage to every enemy hit, knocking them back.' },
+    castTime: 1.0, specialTime: 1.6, projSpeed: 12,
+  },
+  ren: {
+    id: 'ren', name: 'Ren', title: 'the Pale Ronin', cost: 4, classes: ['blademaster', 'oracle'], element: 'Spirit',
+    color: '#8ad0f0', color2: '#f0d080', role: 'Duelist, undying',
+    stats: base({ hp: 820, ad: 72, armor: 35, mr: 35, as: 0.8, mana: 80, manaStart: 20, speed: 2.2 }),
+    passive: { name: 'Vow Unbroken', desc: 'The first time Ren would die, he becomes a spirit for 2.5s (untargetable, attacks heal him for 100% of the damage), then reforms with [25/30/40]% Health.' },
+    attack: { name: 'Moon Cut', desc: 'A clean descending cut of spectral steel.' },
+    ability: { name: 'Spirit Draw', desc: 'A wide draw-cut in front of him: [260/390/600] + 100% AD physical damage to adjacent enemies; heals for 30% of the damage.' },
+    special: { name: 'Hundred Lanterns', desc: 'Spirit lanterns rise: allies heal 15% max Health, and Ren cuts through the 3 lowest-Health enemies for [320/480/760] magic damage each.' },
+    castTime: 0.9, specialTime: 1.6, projSpeed: 0,
+  },
+  drakhar: {
+    id: 'drakhar', name: 'Drakhar', title: 'Ashwyrm', cost: 5, classes: ['ironclad', 'blademaster'], element: 'Magma',
+    color: '#ff7a1a', color2: '#3a1c24', role: 'Bruiser, area',
+    stats: base({ hp: 1050, ad: 80, armor: 50, mr: 40, as: 0.65, mana: 90, manaStart: 30, speed: 1.9 }),
+    passive: { name: 'Molten Scales', desc: 'Melee attackers take [25/40/120] magic damage per hit. Immune to Burn.' },
+    attack: { name: 'Ashen Blade', desc: 'An overhead chop with a molten greatsword.' },
+    ability: { name: 'Magma Cleave', desc: 'A colossal sweep: [300/450/1400] + 120% AD physical damage to enemies within 1.5 hexes; the ground burns for [60/90/280] per second for 3s.' },
+    special: { name: 'Dragonfall', desc: 'Spreads his wings, leaps onto the largest enemy group and erupts: [600/900/2700] magic damage in 2 hexes and a 1.25s stun. Takes 40% less damage for 5s.' },
+    castTime: 1.0, specialTime: 1.6, projSpeed: 0,
+  },
+  chronia: {
+    id: 'chronia', name: 'Chronia', title: 'the Hourglass Sage', cost: 5, classes: ['arcanist', 'oracle'], element: 'Time',
+    color: '#f0d070', color2: '#3e56a4', role: 'Mage, rewind',
+    stats: base({ hp: 680, ad: 46, armor: 26, mr: 40, as: 0.7, range: 4, mana: 90, manaStart: 30 }),
+    passive: { name: 'Borrowed Time', desc: 'Every 6s, the most injured ally regains 40% of the Health they lost in the last 3s.' },
+    attack: { name: 'Time Mote', desc: 'Flicks a mote of frozen time.' },
+    ability: { name: 'Time Lock', desc: 'Freezes the strongest enemy in time for [1.5/2/3]s and deals [180/270/800] magic damage.' },
+    special: { name: 'Rewind', desc: 'Turns the hourglass: every ally returns to the Health they had 4s ago (if higher); enemies take [300/450/1400] magic damage and are Chilled for 3s.' },
+    castTime: 1.0, specialTime: 1.8, projSpeed: 12,
   },
 };
 
