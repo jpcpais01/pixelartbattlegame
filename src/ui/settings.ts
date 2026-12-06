@@ -1,6 +1,7 @@
 /** Persistent player settings (localStorage). */
 export interface Settings {
   muted: boolean;
+  music: boolean;
   /** softer flashes + no chromatic split */
   reducedFx: boolean;
   /** screen shake on/off (drives stage.shakeScale) */
@@ -16,7 +17,7 @@ export interface Settings {
 }
 
 const KEY = 'aetherfall.settings.v1';
-const DEF: Settings = { muted: false, reducedFx: false, shake: true, haptics: true, planTime: 30, battleSpeed: 1, seenHowTo: false, tips: [], name: 'You' };
+const DEF: Settings = { muted: false, music: true, reducedFx: false, shake: true, haptics: true, planTime: 30, battleSpeed: 1, seenHowTo: false, tips: [], name: 'You' };
 
 export const settings: Settings = (() => {
   try {

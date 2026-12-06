@@ -1,0 +1,16 @@
+{
+ "calm": {
+  "file": "/audio/music_calm.mp3",
+  "mark": 0.05,
+  "body": 0.25,
+  "loop": 91.428571,
+  "bpm": 84
+ },
+ "battle": {
+  "file": "/audio/music_battle.mp3",
+  "mark": 0.05,
+  "body": 0.25,
+  "loop": 58.181818,
+  "bpm": 132
+ }
+}

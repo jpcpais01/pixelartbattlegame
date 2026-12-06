@@ -12,6 +12,7 @@
  * use via FxCtx.sound(name).
  */
 import BANK from '../gen/sfx.json';
+import MUSIC from '../gen/music.json';
 
 type Recipe = (ac: AudioContext, out: AudioNode, t: number, pitch: number) => void;
 
@@ -203,8 +204,9 @@ export const sfx = {
     if (a && a.state === 'suspended') void a.resume();
     if (a) void loadBank(a);
     if (a && !ambGain) sfx.ambience(1);
+    music.refresh();
   },
-  setMuted(m: boolean) { muted = m; if (ambGain) sfx.ambience(ambWant); },
+  setMuted(m: boolean) { muted = m; if (ambGain) sfx.ambience(ambWant); music.refresh(); },
   get muted() { return muted; },
   play(name: string, vol = 1, pitch = 1) {
     // recording hook (tools/shot/rec-audio.mjs): log instead of needing a live audio device
@@ -289,3 +291,98 @@ function playBank(a: AudioContext, name: string, vol: number, pitch: number): bo
   src.start(a.currentTime + 0.002, off + spriteShift, len + 0.02);
   return true;
 }
+
+// ------------------------------------------------------------------ music
+/**
+ * Two composed loops (tools/music/compose.py): 'calm' for menus and planning, 'battle' for fights.
+ * Each file holds a marker click, then the loop body; the click tells us the decoder's start offset so
+ * the loop points are sample-accurate. Calm keeps running underneath (it resumes where it was);
+ * the battle loop restarts from its first bar at every fight. Moods crossfade.
+ */
+
+type Mood = keyof typeof MUSIC;
+interface Deck { buf: AudioBuffer | null; shift: number; gain: GainNode | null; src: AudioBufferSourceNode | null; loading: boolean }
+const decks: Record<string, Deck> = {};
+let musicBus: GainNode | null = null;
+let musicOn = true;
+let mood: Mood | null = null;
+const MUSIC_LEVEL = 0.5;
+// debug/test hook: deck state (loaded buffers, decoder offset, live sources)
+(globalThis as unknown as { __music?: unknown }).__music = { decks, get mood() { return mood; } };
+
+function deck(m: Mood): Deck {
+  return (decks[m] ??= { buf: null, shift: 0, gain: null, src: null, loading: false });
+}
+
+async function loadDeck(a: AudioContext, m: Mood) {
+  const d = deck(m);
+  if (d.buf || d.loading) return;
+  d.loading = true;
+  try {
+    const meta = MUSIC[m];
+    const res = await fetch(meta.file);
+    const buf = await a.decodeAudioData(await res.arrayBuffer());
+    const ch = buf.getChannelData(0);
+    const want = Math.round(meta.mark * buf.sampleRate);
+    let at = want;
+    for (let i = Math.max(0, want - 4000); i < Math.min(ch.length, want + 8000); i++) if (Math.abs(ch[i]) > 0.4) { at = i; break; }
+    d.shift = (at - want) / buf.sampleRate;
+    d.buf = buf;
+    applyMood(true);
+    // then fetch the other loops in the background so the first fight starts with its music
+    for (const o of Object.keys(MUSIC) as Mood[]) if (!deck(o).buf && !deck(o).loading) { void loadDeck(a, o); break; }
+  } catch {
+    d.loading = false;
+  }
+}
+
+function startDeck(a: AudioContext, m: Mood) {
+  const d = deck(m);
+  if (!d.buf || !musicBus) return;
+  if (!d.gain) { d.gain = a.createGain(); d.gain.gain.value = 0; d.gain.connect(musicBus); }
+  if (d.src) { try { d.src.stop(); } catch { /* already stopped */ } d.src.disconnect(); }
+  const meta = MUSIC[m];
+  const src = a.createBufferSource();
+  src.buffer = d.buf;
+  src.loop = true;
+  src.loopStart = meta.body + d.shift;
+  src.loopEnd = meta.body + d.shift + meta.loop;
+  src.connect(d.gain);
+  src.start(a.currentTime + 0.02, meta.body + d.shift);
+  d.src = src;
+}
+
+function applyMood(fresh = false) {
+  const a = ac;
+  if (!a || !master) return;
+  if (!musicBus) { musicBus = a.createGain(); musicBus.connect(master); }
+  musicBus.gain.setTargetAtTime(muted || !musicOn ? 0 : MUSIC_LEVEL, a.currentTime, 0.25);
+  for (const m of Object.keys(MUSIC) as Mood[]) {
+    const d = deck(m);
+    const want = m === mood ? 1 : 0;
+    if (want && !d.buf) { void loadDeck(a, m); continue; }
+    if (!d.buf) continue;
+    if (want && !d.src) startDeck(a, m);
+    if (!d.gain) continue;
+    d.gain.gain.cancelScheduledValues(a.currentTime);
+    d.gain.gain.setTargetAtTime(want, a.currentTime, want ? (fresh ? 0.5 : 0.35) : 0.45);
+    // the battle loop starts over at each fight once it has faded out
+    if (!want && m === 'battle' && d.src) {
+      const s = d.src;
+      d.src = null;
+      setTimeout(() => { try { s.stop(); } catch { /* stopped */ } s.disconnect(); }, 2500);
+    }
+  }
+}
+
+export const music = {
+  /** 'calm' (menus, planning), 'battle', or null for silence */
+  play(m: Mood | null) {
+    if (m === mood) return;
+    mood = m;
+    applyMood();
+  },
+  setEnabled(on: boolean) { musicOn = on; applyMood(); },
+  /** re-apply after the audio context unlocks or mute changes */
+  refresh() { applyMood(); },
+};

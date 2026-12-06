@@ -27,8 +27,11 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,webp,json,woff2,ttf,mp3}'],
         maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
         // hero battle atlases (~1.5 MB each) load lazily when a hero first appears; cache them on first use
-        globIgnores: ['art/heroes/!(*_ui).webp'],
-        runtimeCaching: [{ urlPattern: /\/art\/heroes\/.*\.webp$/, handler: 'CacheFirst', options: { cacheName: 'hero-atlas', expiration: { maxEntries: 40 } } }],
+        globIgnores: ['art/heroes/!(*_ui).webp', 'audio/music_*.mp3'],
+        runtimeCaching: [
+          { urlPattern: /\/art\/heroes\/.*\.webp$/, handler: 'CacheFirst', options: { cacheName: 'hero-atlas', expiration: { maxEntries: 40 } } },
+          { urlPattern: /\/audio\/music_.*\.mp3$/, handler: 'CacheFirst', options: { cacheName: 'music', expiration: { maxEntries: 4 } } },
+        ],
       },
     }),
   ],
