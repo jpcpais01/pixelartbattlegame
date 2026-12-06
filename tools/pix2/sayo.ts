@@ -14,7 +14,7 @@ import { type Mat, lerp2, add2 } from './paint';
 import { ramp, tones } from './color';
 import { E, track, type Pose, type V3, va, vs, vm, vn, vlerp, vcross } from './pose';
 import { at, ring, volume, facing, hull } from './kit';
-import { body, squash, zOf, leg, arm, face, band, runCycle, smearArc, n, v3, type Dims } from './human';
+import { body, squash, zOf, leg, arm, face, band, smearArc, n, v3, type Dims } from './human';
 
 const M = {
   skin: { ramp: ramp('#f6d2b4', { shift: 6, cool: 10, spread: 0.8 }) } as Mat,
@@ -46,27 +46,6 @@ const base: Pose = {
   sq: 1, blink: 0, ear: 0, glow: 0, mouth: 0, spin: 0, tailFan: 0,
 };
 
-const idle = track(base, [
-  { t: 0, p: {} },
-  { t: 0.5, p: { pel: [0, 19, 0.2], hR: [-4, 17.4, 7.2], hL: [1, 17, 8.7], lean: 9.5, sw: [-0.3, -0.3, 1], ear: 1 }, e: E.io },
-  { t: 0.7, p: { blink: 1, ear: 0 }, e: E.step },
-  { t: 0.76, p: { blink: 0 }, e: E.step },
-  { t: 1, p: {}, e: E.io },
-], true);
-
-const run = track(base, runCycle({ pelY: 19, bounce: 1.6, lean: 26, stride: 9, lift: 5, swing: 0, hR: [-5, 16, -3], hL: [5, 18, 4], extra: (s) => ({ sw: [-0.2, 0.3, -1], swN: [1, 0, 0], yaw: s * 6, hYaw: 0, ear: 1 }) }).map((p, i) => ({ t: i / 8, p, e: E.lin })), true, 0.6);
-
-// attack: a rising diagonal cut from the low guard
-const attack = track(base, [
-  { t: 0, p: {} },
-  { t: 0.25, p: { pel: [0, 18.5, -1], yaw: -30, lean: 14, hR: [-7, 12, 2], hL: [-4, 12.5, 4], sw: [-0.5, -0.6, -0.6], hYaw: 26, sq: 0.96 }, e: E.out },
-  { t: 0.36, p: { pel: [0, 18.4, -1.2], yaw: -32, hR: [-7.2, 11.8, 1.8], hL: [-4.2, 12.2, 3.8] }, e: E.io },
-  { t: 0.46, p: { pel: [0, 19.5, 3], yaw: 10, lean: 6, hR: [2, 24, 9], hL: [3, 23, 8], sw: [0.55, 0.75, 0.35], sm: 1, fL: [4.5, 0, 6.5], fR: [-4.5, 0, -3], sq: 1.04 }, e: E.in },
-  { t: 0.54, p: { pel: [0, 20, 3.5], yaw: 26, lean: 2, hR: [6, 29, 4], hL: [6, 27.5, 3], sw: [0.5, 0.85, -0.2], sm: 1, hYaw: -10 }, e: E.lin },
-  { t: 0.68, p: { pel: [0, 19.5, 3], yaw: 28, hR: [6, 28, 3], hL: [5.5, 26.5, 2], sw: [0.45, 0.8, -0.35], sm: 0, sq: 0.98 }, e: E.out3 },
-  { t: 1, p: {}, e: E.io },
-], false, 0.6);
-
 // attack2: a full spinning draw-cut
 const attack2 = track(base, [
   { t: 0, p: {} },
@@ -77,47 +56,6 @@ const attack2 = track(base, [
   { t: 0.82, p: { pel: [0, 18.6, 1], yaw: 348, lean: 9, hR: [-6, 16, 6], sw: [-0.4, -0.3, 1], sm: 0 }, e: E.out },
   { t: 1, p: { yaw: 348 }, e: E.io },
 ], false, 0.5);
-
-// cast (Foxfire Draw): crouch, then a blur of a dash forward and a cut through
-const cast = track(base, [
-  { t: 0, p: {} },
-  { t: 0.28, p: { pel: [0, 14, -2], lean: 30, yaw: -20, fR: [-5, 0, -6], fL: [5, 0, 4], hR: [-5, 12, 3], hL: [-2, 12, 5], sw: [-0.6, -0.1, -0.8], hYaw: 16, sq: 0.9, glow: 1 }, e: E.out },
-  { t: 0.42, p: { pel: [0, 14, -2.2], lean: 32, sq: 0.88, glow: 1 }, e: E.io },
-  { t: 0.5, p: { pel: [0, 16, 5], lean: 34, yaw: 30, fR: [-5, 0, -2], fL: [5, 2, 9], hR: [8, 18, 11], hL: [4, 17, 7], sw: [0.9, 0, 0.3], sm: 1, sq: 1.08, glow: 1 }, e: E.in3 },
-  { t: 0.62, p: { pel: [0, 15, 5], lean: 28, yaw: 40, fR: [-5, 0, 0], fL: [5, 0, 8], hR: [10, 16, 1], hL: [6, 15, 1], sw: [0.7, -0.2, -0.7], sm: 0, sq: 0.94, glow: 0.4 }, e: E.out },
-  { t: 1, p: { glow: 0 }, e: E.io },
-], false, 0.5);
-
-// special (Kitsune Bloom): the tails fan out, the blade rises before her eyes, then a flick
-const special = track(base, [
-  { t: 0, p: {} },
-  { t: 0.2, p: { pel: [0, 20, 0], yaw: 0, lean: 0, hR: [-2, 26, 6], hL: [1, 25, 6], sw: [0, 1, 0.08], swN: [0, 0, 1], hYaw: 0, tailFan: 0.6, glow: 0.6 }, e: E.out },
-  { t: 0.5, p: { pel: [0, 20.6, 0], yaw: 0, lean: -2, hR: [-1, 27, 6.5], hL: [0.5, 26, 6.5], sw: [0, 1, 0.05], tailFan: 1, glow: 1, blink: 1, hTilt: 6 }, e: E.io },
-  { t: 0.62, p: { blink: 0, hTilt: -4, mouth: 1 }, e: E.io },
-  { t: 0.72, p: { pel: [0, 18, 3], yaw: 30, lean: 12, hR: [8, 18, 8], hL: [3, 18, 7], sw: [0.9, -0.3, 0.3], sm: 1, tailFan: 1, glow: 1, sq: 0.95 }, e: E.in3 },
-  { t: 0.84, p: { pel: [0, 18.4, 3], yaw: 34, hR: [9, 17, 5], sw: [0.7, -0.5, -0.5], sm: 0, tailFan: 0.7, glow: 0.5 }, e: E.out },
-  { t: 1, p: { tailFan: 0, glow: 0, mouth: 0 }, e: E.io },
-], false, 0.5);
-
-const hit = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 19, -3], lean: -8, yaw: -4, hTilt: -14, blink: 1, ear: 1, sq: 0.96 }, e: E.out3 },
-  { t: 1, p: {}, e: E.io },
-], false);
-
-const death = track(base, [
-  { t: 0, p: {} },
-  { t: 0.22, p: { pel: [0, 18.5, -3], lean: -10, hTilt: -16, blink: 1, ear: 1 }, e: E.out },
-  { t: 0.5, p: { pel: [0, 9, 0], lean: 30, roll: 6, fL: [5, 0, 3], fR: [-4, 0, -3], hR: [-6, 3, 8], hL: [3, 4, 9], sw: [-0.7, 0, 0.7], blink: 1, sq: 0.95 }, e: E.in },
-  { t: 1, p: { pel: [0, 4, 5], lean: 82, roll: 10, fL: [5, 0, 0], fR: [-4, 0, -2], hR: [-10, 1.5, 13], hL: [6, 2, 14], sw: [-1, 0, 0.1], swN: [0, 1, 0], blink: 1, hTilt: 25 }, e: E.in },
-], false, 0.4);
-
-const victory = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 19.6, 0], yaw: 0, lean: 2, hR: [-6, 17, 3], hL: [3, 18, 5], sw: [-0.2, -1, 0.1], ear: 1, tailFan: 0.5 }, e: E.out },
-  { t: 0.55, p: { pel: [0, 20, 0], yaw: 0, lean: 0, hR: [-6, 21, 1], hL: [5, 20, 7], sw: [0, -1, 0], hTilt: -6, mouth: 1, tailFan: 1, glow: 0.4 }, e: E.back },
-  { t: 1, p: { pel: [0, 20, 0], yaw: 0, lean: -2, hR: [-6, 20.5, 1], hL: [5, 20, 7], sw: [0, -1, 0], hTilt: -8, mouth: 1, tailFan: 0.8, ear: 0, glow: 0.2 }, e: E.io },
-], false);
 
 function draw(c: Ctx) {
   const p = c.pose;

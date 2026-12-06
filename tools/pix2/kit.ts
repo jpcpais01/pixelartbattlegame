@@ -92,7 +92,7 @@ export function smear(c: Ctx, L: Layer, tips: V3[], roots: V3[], o: { thick?: nu
   // outer arc = tips (old -> new), inner arc = roots, tapering at the old end
   const n = T.length;
   const inner = R.map((r, i) => lerp2(T[i], r, (i / (n - 1)) * (o.thick ?? 1)));
-  const poly = T.concat(inner.slice().reverse());
+  const poly: P2[] = [...T, ...inner.slice().reverse()];
   c.P.poly(L, poly);
   return { L, T, inner };
 }

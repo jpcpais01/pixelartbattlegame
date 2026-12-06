@@ -44,7 +44,11 @@ export function featured(day = today()): Cosmetic[] {
   const heroes = COSMETICS.filter((c) => c.kind === 'hero' && c.rarity === 'legendary');
   const augs = COSMETICS.filter((c) => c.kind === 'aug');
   const pick = <T,>(a: T[]) => a.splice(Math.floor(r() * a.length), 1)[0];
-  return [pick(heroes), pick(heroes), pick(augs)];
+  // while hero skins are parked (roster rebuild) the three featured slots are all cinematics
+  const out: Cosmetic[] = [];
+  for (let i = 0; i < 2; i++) out.push(heroes.length ? pick(heroes) : pick(augs));
+  out.push(pick(augs));
+  return out.filter(Boolean);
 }
 
 /** probability of a legendary on the next pull */
@@ -65,6 +69,8 @@ function pullOne(feat: Cosmetic[]): PullResult {
   p.legendary = rarity === 'legendary' ? 0 : p.legendary + 1;
   p.epic = rarity === 'rare' ? p.epic + 1 : 0;
   profile.pulls++;
+  // nothing of this rarity in the catalogue (hero skins are parked): an epic becomes loot
+  if (rarity !== 'rare' && !COSMETICS.some((c) => c.rarity === rarity)) rarity = 'rare';
   if (rarity === 'rare') {
     const l = LOOT[Math.floor(rand() * LOOT.length)];
     const item: Loot = { ...l, id: 'loot:' + l.name, kind: 'loot', rarity: 'rare' };

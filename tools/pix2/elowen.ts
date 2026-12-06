@@ -7,14 +7,13 @@
  */
 import { sketch, type SketchOpts } from './sketch';
 import * as SRC from '../pix/mirelle';
-import { twoHand } from '../pix/humanoid';
 import type { AnimSpec } from './hero';
 import type { Hero2, Ctx } from './hero';
 import { type Mat, lerp2, add2 } from './paint';
 import { ramp, tones } from './color';
-import { E, track, type Pose, type V3, va, vs, vm, vn, vlerp, vcross } from './pose';
+import { type Pose, type V3, va, vs, vm, vn, vlerp, vcross } from './pose';
 import { at, ring, volume, facing, hull, plate } from './kit';
-import { body, squash, zOf, leg, arm, face, band, panel, runCycle, n, v3, type Dims } from './human';
+import { body, squash, zOf, leg, arm, face, band, panel, n, v3, type Dims } from './human';
 
 const M = {
   skin: { ramp: ramp('#f4cba6', { shift: 6, cool: 15, spread: 0.8 }) } as Mat,
@@ -47,69 +46,6 @@ const base: Pose = {
   aim: [0.2, -0.35, 1], bowU: [0.25, 1, 0.1], draw: 0, nock: 0, arrows: 1,
   sq: 1, blink: 0, ear: 0, glow: 0, mouth: 0,
 };
-
-const idle = track(base, [
-  { t: 0, p: { ear: 0 } },
-  { t: 0.3, p: { pel: [0, 20.1, 0.1], hR: [-7.1, 17.6, 3.2], hL: [7.6, 18.6, 5.2], ear: 1, lean: 5 }, e: E.io },
-  { t: 0.5, p: { pel: [0, 19.9, 0.2], hL: [7.6, 18.4, 5.3], ear: 0, lean: 5.5, blink: 1 }, e: E.io },
-  { t: 0.56, p: { blink: 0 }, e: E.step },
-  { t: 1, p: {}, e: E.io },
-], true);
-
-const run = track(base, runCycle({ pelY: 20.2, bounce: 2.2, lean: 15, stride: 8.5, lift: 6, swing: 4, hR: [-7.5, 18, 3], hL: [7.5, 19, 6], extra: (s) => ({ aim: [0.1, -0.5, 1], ear: Math.max(0, s) }) }).map((p, i) => ({ t: i / 8, p, e: E.lin })), true, 0.6);
-
-// attack: nock, draw to the cheek, loose with a snap of the bow hand, string hand flicks back
-const aimF: V3 = [0, 0.05, 1];
-const attack = track(base, [
-  { t: 0, p: {} },
-  { t: 0.18, p: { yaw: -30, hL: [6, 26, 9], aim: aimF, bowU: [0.1, 1, -0.05], hR: [-1, 26, 7], nock: 1, draw: 0.2, fL: [4, 0, 3.5], hYaw: 26 }, e: E.out },
-  { t: 0.45, p: { yaw: -48, lean: 0, hL: [5.5, 27, 12], aim: aimF, hR: [-3.5, 27.5, -1.5], nock: 1, draw: 1, hYaw: 44, hTilt: -3, sq: 0.98 }, e: E.io },
-  { t: 0.52, p: { yaw: -48, hR: [-3.6, 27.6, -1.7], draw: 1, nock: 1 }, e: E.io },
-  { t: 0.56, p: { yaw: -44, hL: [5.5, 27.8, 12.6], hR: [-7, 29, -4], draw: 0, nock: 0, sq: 1.02 }, e: E.out5 },
-  { t: 0.75, p: { yaw: -38, hL: [6, 26.5, 11], hR: [-8, 25, -2], hYaw: 36 }, e: E.out },
-  { t: 1, p: {}, e: E.io },
-], false, 0.5);
-
-// cast (Thornvolley): skip back, three arrows fanned on the string, loose
-const cast = track(base, [
-  { t: 0, p: {} },
-  { t: 0.2, p: { pel: [0, 22.5, -3], fR: [-4, 2, -4], fL: [4, 3, -1], lean: -4, yaw: -30, hL: [6, 27, 8], aim: [0, 0.1, 1], bowU: [0.8, 0.6, 0], hR: [-1, 27, 6], nock: 3, draw: 0.3, hYaw: 26, sq: 1.04 }, e: E.out },
-  { t: 0.38, p: { pel: [0, 19, -4], fR: [-4, 0, -6], fL: [4, 0, -2], lean: 6, yaw: -46, hL: [5.5, 25, 12], aim: [0, 0.1, 1], bowU: [0.85, 0.5, 0], hR: [-4, 25, -2], nock: 3, draw: 1, hYaw: 42, sq: 0.94 }, e: E.in },
-  { t: 0.56, p: { yaw: -46, hR: [-4.2, 25.2, -2.2], nock: 3, draw: 1, sq: 0.96 }, e: E.io },
-  { t: 0.6, p: { yaw: -42, hR: [-8, 27, -5], draw: 0, nock: 0, hL: [5.5, 25.6, 13], sq: 1.02, glow: 1 }, e: E.out5 },
-  { t: 1, p: { glow: 0 }, e: E.io },
-], false, 0.5);
-
-// special (Spirit Stag): spin up, drop to one knee, palm to the ground, then sweep the hand forward
-const special = track(base, [
-  { t: 0, p: {} },
-  { t: 0.22, p: { pel: [0, 22, 0], lean: -6, hR: [-4, 34, 4], hL: [8, 22, 2], hTilt: -14, glow: 0.5, mouth: 1, sq: 1.04 }, e: E.out },
-  { t: 0.45, p: { pel: [0, 12.5, 2], lean: 24, fR: [-4, 0, -6], fL: [4, 0, 6], tR: 50, hR: [-5, 1.5, 9], hL: [8, 14, 4], hTilt: 8, glow: 1, mouth: 0, sq: 0.94 }, e: E.in3 },
-  { t: 0.62, p: { pel: [0, 12.8, 2], lean: 22, hR: [-5, 1.5, 9.5], glow: 1 }, e: E.io },
-  { t: 0.78, p: { pel: [0, 16, 2], lean: 12, hR: [-6, 22, 14], hL: [8, 16, 2], glow: 1, hTilt: -4 }, e: E.back },
-  { t: 1, p: { glow: 0 }, e: E.io },
-], false, 0.5);
-
-const hit = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 20, -3], lean: -12, yaw: 10, hTilt: -14, hR: [-8, 20, 0], hL: [8, 21, 3], blink: 1, ear: 1, sq: 0.96 }, e: E.out3 },
-  { t: 1, p: {}, e: E.io },
-], false);
-
-const death = track(base, [
-  { t: 0, p: {} },
-  { t: 0.2, p: { pel: [0, 20, -3], lean: -14, hTilt: -16, blink: 1, ear: 1 }, e: E.out },
-  { t: 0.5, p: { pel: [0, 10, -1], lean: 20, roll: -8, fL: [5, 0, 3], fR: [-4, 0, -2], hR: [-8, 4, 6], hL: [8, 6, 8], aim: [0.6, -0.8, 0.3], blink: 1, sq: 0.95 }, e: E.in },
-  { t: 1, p: { pel: [0, 4, 4], lean: 80, roll: -10, fL: [5, 0, 0], fR: [-4, 0, -2], hR: [-10, 1.5, 12], hL: [8, 2, 14], aim: [1, 0, 0.2], bowU: [0, 0.05, 1], blink: 1, hTilt: 25 }, e: E.in },
-], false, 0.4);
-
-const victory = track(base, [
-  { t: 0, p: {} },
-  { t: 0.25, p: { pel: [0, 18, 0], lean: 10, sq: 0.94 }, e: E.out },
-  { t: 0.5, p: { pel: [0, 24.5, 0], fR: [-4, 3.5, -1], fL: [4, 4, 2], tR: 40, tL: 40, lean: -6, hL: [6, 36, 4], aim: [0, 1, 0.2], bowU: [1, 0, 0], hR: [-8, 26, 1], hTilt: -12, mouth: 1, ear: 1, sq: 1.06 }, e: E.back },
-  { t: 0.72, p: { pel: [0, 20.6, 0], fR: [-4, 0, -1], fL: [4, 0, 2.5], tR: 0, tL: 0, lean: -3, hL: [6, 34, 4], hR: [-8, 25, 1], mouth: 1, sq: 0.97 }, e: E.in },
-  { t: 1, p: { lean: -2, hL: [6, 33.5, 4.5], aim: [0, 1, 0.2], bowU: [1, 0, 0], hR: [-8, 24, 1], mouth: 1, ear: 0 }, e: E.io },
-], false);
 
 function draw(c: Ctx) {
   const p = c.pose;

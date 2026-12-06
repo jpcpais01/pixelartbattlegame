@@ -8,7 +8,7 @@ import { Rng } from './rng';
 import { hexX, hexZ, cellsInRadius, nearestCell, hd, reachOf, clampArena, DIR16, HEX_W, type P } from './hex';
 
 /** zone fx that mark lingering enemy ground (see Battle.hazards); taunt domes are left out on purpose */
-const HAZARDS = new Set(['healingRain', 'maelstrom', 'eventHorizon', 'grove', 'meteorImpact', 'eyeOfStorm', 'tidepool', 'plagueFlask', 'miasmaBloom', 'magmaCleave', 'duneCollapse']);
+const HAZARDS = new Set<string>([]);
 /** rotations tried when stepping out of a zone: straight out, then +-45 and +-90 degrees (cos, sin literals: no trig in the sim) */
 const DODGE_ROT: [number, number][] = [[1, 0], [0.7071, 0.7071], [0.7071, -0.7071], [0, 1], [0, -1]];
 import { KITS } from './kits';
@@ -56,7 +56,7 @@ export interface Status {
 
 /** damage-over-time statuses (value = damage per second, pulses every 0.5s) */
 /** body radius (world units) for heroes that are not the standard 0.38 */
-const RAD: Partial<Record<HeroId, number>> = { oakheart: 0.48, brakka: 0.46, drakhar: 0.46, korrin: 0.42, seren: 0.42, glim: 0.42, gorrum: 0.42, tobin: 0.4, pip: 0.32, fenn: 0.32 };
+const RAD: Partial<Record<HeroId, number>> = { grimmet: 0.46, tomo: 0.44, hilde: 0.4 };
 export const DOT_KINDS = new Set(['burn', 'bleed', 'poison']);
 /** minimum spacing between two elemental reactions on one unit */
 const REACT_GAP = sec(1.5);
@@ -187,7 +187,7 @@ export class Unit {
     return s;
   }
   get cc() {
-    return this.has('stun') || this.has('freeze') || this.has('knockup');
+    return this.has('stun') || this.has('freeze') || this.has('knockup') || this.has('sunk');
   }
   get targetable() {
     return this.alive && !this.has('untargetable');
@@ -739,7 +739,7 @@ export class Battle {
       u.special = 0;
       u.specialUsed++;
       const tid = kit.specialTarget ? kit.specialTarget(this, u) : this.pickTarget(u)?.uid ?? -1;
-      this.startAction(u, 'special', tid, u.def.specialTime, 0.6, true);
+      this.startAction(u, 'special', tid, u.def.specialTime, u.def.specialAt ?? 0.6, true);
       for (const h of u.onSpecial) h(this, u);
       return;
     }
@@ -747,7 +747,7 @@ export class Battle {
     if (u.mana >= u.stat('mana') && !u.has('silence') && this.enemies(u).length) {
       u.mana = 0;
       const tid = kit.castTarget ? kit.castTarget(this, u) : this.pickTarget(u)?.uid ?? -1;
-      this.startAction(u, 'cast', tid, u.def.castTime, 0.5, false);
+      this.startAction(u, 'cast', tid, u.def.castTime, u.def.castAt ?? 0.5, false);
       return;
     }
     // target

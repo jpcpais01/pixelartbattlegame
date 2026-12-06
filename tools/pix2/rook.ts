@@ -7,14 +7,13 @@
  */
 import { sketch, type SketchOpts } from './sketch';
 import * as SRC from '../pix/morwen';
-import { twoHand } from '../pix/humanoid';
 import type { AnimSpec } from './hero';
 import type { Hero2, Ctx } from './hero';
 import { type Mat, lerp2, add2 } from './paint';
 import { ramp, tones } from './color';
-import { E, track, type Pose, type V3, va, vs, vm, vn, vlerp, vcross } from './pose';
+import { type Pose, type V3, va, vs, vm, vn, vlerp, vcross } from './pose';
 import { at, ring, volume, facing, hull } from './kit';
-import { body, squash, zOf, leg, arm, band, runCycle, n, v3, type Dims } from './human';
+import { body, squash, zOf, leg, arm, band, n, v3, type Dims } from './human';
 
 const M = {
   burlap: { ramp: ramp('#c8a46a', { shift: 8, cool: 20 }) } as Mat,
@@ -43,64 +42,6 @@ const base: Pose = {
   hR: [-9, 20, 4], hL: [8, 21, 3],
   st: [0.1, 1, 0.15], lamp: 0.5, sq: 1, crow: 0, float: 0, hat: 0,
 };
-
-const idle = track(base, [
-  { t: 0, p: { roll: 4, hRoll: -12, crow: 0 } },
-  { t: 0.5, p: { roll: -3, hRoll: 8, pel: [0, 21.5, 0], hR: [-9, 19.5, 4.2], hL: [8, 20.5, 3.2], crow: 1, hat: 1 }, e: E.io },
-  { t: 1, p: { roll: 4, hRoll: -12, crow: 0 }, e: E.io },
-], true);
-
-const run = track(base, runCycle({ pelY: 21.5, bounce: 3, lean: 14, stride: 9, lift: 7, swing: 7, hR: [-9, 20, 3], hL: [8, 21, 4], extra: (s, cc) => ({ roll: cc * 7, hRoll: -cc * 12, hat: Math.abs(s), crow: Math.max(0, cc) }) }).map((p, i) => ({ t: i / 8, p, e: E.lin })), true, 0.6);
-
-// attack: swing the lantern staff forward; a cursed bolt flies from the lantern
-const attack = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { yaw: 25, lean: -4, hL: [5, 30, -6], st: [0.2, 0.6, -0.8], hRoll: 10, roll: -4, sq: 1.03 }, e: E.out },
-  { t: 0.5, p: { yaw: -15, lean: 16, hL: [6, 24, 13], st: [0, 0.3, 1], lamp: 1, hRoll: -8, roll: 6, sq: 0.97 }, e: E.in3 },
-  { t: 0.62, p: { yaw: -18, lean: 17, hL: [6, 23.5, 13.5], st: [0, 0.25, 1], lamp: 1 }, e: E.io },
-  { t: 1, p: { lamp: 0.5 }, e: E.io },
-], false, 0.6);
-
-// cast (Crow Swarm): arms flung wide, coat flaring, the crow bursts off
-const cast = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 20, 0], lean: 18, hR: [-6, 16, 6], hL: [5, 17, 6], st: [0.1, 0.7, 0.6], roll: 0, hRoll: 0, sq: 0.93 }, e: E.out },
-  { t: 0.5, p: { pel: [0, 25, 0], lean: -12, hR: [-17, 32, 1], hL: [16, 33, 1], st: [0.4, 1, 0], lamp: 1, hTilt: -18, crow: 2, sq: 1.08, hat: 1 }, e: E.back },
-  { t: 0.75, p: { pel: [0, 24.6, 0], lean: -10, hR: [-16.5, 31, 1.5], hL: [15.5, 32, 1.5], crow: 2, lamp: 1 }, e: E.io },
-  { t: 1, p: { crow: 0, lamp: 0.5 }, e: E.io },
-], false, 0.5);
-
-// special (Lantern of the Harvest Moon): he lifts off the ground, legs dangling, lantern raised high
-const special = track(base, [
-  { t: 0, p: {} },
-  { t: 0.2, p: { pel: [0, 20, 0], lean: 14, sq: 0.92, hL: [6, 22, 6] }, e: E.out },
-  { t: 0.45, p: { pel: [0, 32, 0], fR: [-3, 9, 2], fL: [3, 10, 3], tR: -50, tL: -50, lean: -6, hR: [-14, 34, 2], hL: [5, 50, 2], st: [0, 1, 0], lamp: 1, hTilt: -20, roll: 0, hRoll: 6, float: 1, crow: 2, sq: 1.05, hat: 1 }, e: E.out3 },
-  { t: 0.7, p: { pel: [0, 33, 0], fR: [-3.5, 10.5, 1], fL: [3.5, 11, 2.5], hR: [-14, 33, 2], hL: [5, 51, 2], lamp: 1, float: 1, crow: 2, hRoll: -6 }, e: E.io },
-  { t: 0.86, p: { pel: [0, 20, 0], fR: [-4, 0, 0], fL: [4, 0, 1], tR: 0, tL: 0, lean: 16, sq: 0.9, float: 0, lamp: 0.7, crow: 0 }, e: E.in },
-  { t: 1, p: { lamp: 0.5 }, e: E.out },
-], false, 0.5);
-
-const hit = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 21.5, -3], lean: -14, roll: -10, hRoll: 20, hTilt: -10, sq: 0.95, hat: 1 }, e: E.out3 },
-  { t: 1, p: {}, e: E.io },
-], false);
-
-// death: he collapses into a heap of straw and coat
-const death = track(base, [
-  { t: 0, p: {} },
-  { t: 0.25, p: { pel: [0, 21, -2], lean: -10, roll: 14, hRoll: 25, hat: 1 }, e: E.out },
-  { t: 0.6, p: { pel: [0, 8, 1], lean: 40, roll: 20, fR: [-6, 0, 3], fL: [5, 0, 5], hR: [-12, 3, 6], hL: [11, 3, 7], st: [0.9, 0.1, 0.3], hRoll: 30, lamp: 0.2, sq: 0.85 }, e: E.in },
-  { t: 1, p: { pel: [0, 4, 3], lean: 85, roll: 25, fR: [-7, 0, 2], fL: [6, 0, 4], hR: [-14, 1.5, 10], hL: [13, 1.5, 11], st: [1, 0, 0.1], hRoll: 35, lamp: 0, sq: 0.9 }, e: E.in },
-], false, 0.4);
-
-const victory = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 20, 0], lean: 12, hRoll: -20, sq: 0.94 }, e: E.out },
-  { t: 0.55, p: { pel: [0, 25, 0], fR: [-4, 3, 0], fL: [4, 3, 1], lean: -6, hR: [-14, 30, 1], hL: [7, 40, 2], st: [0, 1, 0], lamp: 1, hRoll: 14, crow: 2, hat: 1, sq: 1.05 }, e: E.back },
-  { t: 0.75, p: { pel: [0, 22, 0], fR: [-4, 0, 0], fL: [4, 0, 1], hRoll: -14, crow: 2 }, e: E.io },
-  { t: 1, p: { pel: [0, 22.4, 0], lean: -4, hR: [-14, 29, 1], hL: [7, 39, 2], hRoll: 10, crow: 1, lamp: 0.8 }, e: E.io },
-], false);
 
 /** straw tufts bursting from a point along a direction */
 function tuft(c: Ctx, z: number, o: V3, dir: V3, k = 1) {

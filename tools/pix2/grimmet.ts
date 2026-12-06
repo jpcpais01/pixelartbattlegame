@@ -7,14 +7,13 @@
  */
 import { sketch, type SketchOpts } from './sketch';
 import * as SRC from '../pix/glim';
-import { twoHand } from '../pix/humanoid';
 import type { AnimSpec } from './hero';
 import type { Hero2, Ctx } from './hero';
 import { type Mat, add2, lerp2 } from './paint';
 import { ramp, tones } from './color';
-import { E, track, type Pose, type V3, va, vs, vm, vn, vlerp } from './pose';
+import { type Pose, type V3, va, vs, vm, vn, vlerp } from './pose';
 import { at, ring, volume, facing, limb } from './kit';
-import { body, squash, zOf, runCycle, n, type Dims } from './human';
+import { body, squash, zOf, n, type Dims } from './human';
 
 const M = {
   stone: { ramp: ramp('#6c7488', { shift: 8, cool: 230, spread: 1.15 }) } as Mat,
@@ -38,64 +37,6 @@ const base: Pose = {
   hR: [-14, 10, 4], hL: [14, 10, 5],
   sq: 1, heart: 0.5, open: 0, eye: 1, glow: 0, sm: 0, orbit: 0,
 };
-
-const idle = track(base, [
-  { t: 0, p: {} },
-  { t: 0.5, p: { pel: [0, 17.8, 0], hR: [-14.4, 9.2, 4.2], hL: [14.4, 9.2, 5.2], lean: 16, heart: 1, sq: 0.98 }, e: E.io },
-  { t: 1, p: {}, e: E.io },
-], true);
-
-const run = track(base, runCycle({ pelY: 18, bounce: 2.2, lean: 22, stride: 7, lift: 4, swing: 6, hR: [-14, 9, 0], hL: [14, 9, 2], extra: (s, cc) => ({ roll: cc * 5, sq: 1 - Math.abs(cc) * 0.04, heart: 0.8 }) }).map((p, i) => ({ t: i / 8, p, e: E.lin })), true, 0.6);
-
-// attack: both fists rise overhead and hammer down
-const attack = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 19.4, -1.5], lean: -6, hR: [-5, 38, -2], hL: [5, 38, -2], sq: 1.04, eye: 1.2 }, e: E.out },
-  { t: 0.42, p: { pel: [0, 19.6, -1.6], lean: -8, hR: [-5, 39, -2.4], hL: [5, 39, -2.4] }, e: E.io },
-  { t: 0.52, p: { pel: [0, 15.5, 3], lean: 34, hR: [-4, 4, 15], hL: [4, 4, 15], sm: 1, sq: 0.9 }, e: E.in3 },
-  { t: 0.62, p: { pel: [0, 15, 3], lean: 36, hR: [-4, 2.5, 15.5], hL: [4, 2.5, 15.5], sm: 0, sq: 0.88 }, e: E.out },
-  { t: 1, p: {}, e: E.io },
-], false, 0.5);
-
-// cast (Forge Beam): rear back, the chest plates part, the furnace pours out
-const cast = track(base, [
-  { t: 0, p: {} },
-  { t: 0.25, p: { pel: [0, 19, -2], lean: -12, hR: [-17, 18, -2], hL: [17, 18, -2], open: 0.4, heart: 1.5, sq: 1.03 }, e: E.out },
-  { t: 0.4, p: { pel: [0, 18, 1], lean: 6, hR: [-16, 14, 3], hL: [16, 14, 3], open: 1, heart: 2, glow: 1, sq: 0.96 }, e: E.in },
-  { t: 0.8, p: { pel: [0, 17.6, 1.5], lean: 8, hR: [-16.4, 13.4, 3], hL: [16.4, 13.4, 3], open: 1, heart: 2, glow: 1 }, e: E.lin },
-  { t: 1, p: { open: 0, glow: 0 }, e: E.io },
-], false, 0.5);
-
-// special (Earthforge Slam): crouch, leap, both fists into the ground, runes flare
-const special = track(base, [
-  { t: 0, p: {} },
-  { t: 0.2, p: { pel: [0, 14, -1], lean: 26, hR: [-16, 6, -4], hL: [16, 6, -4], sq: 0.86, heart: 1.5, glow: 0.6 }, e: E.out },
-  { t: 0.42, p: { pel: [0, 37, 2], lean: -10, fR: [-5, 22, -2], fL: [5, 23, 1], hR: [-8, 52, -1], hL: [8, 52, -1], sq: 1.08, heart: 2, glow: 1 }, e: E.out },
-  { t: 0.54, p: { pel: [0, 36, 2.5], lean: -12, hR: [-8, 53, -1.6], hL: [8, 53, -1.6] }, e: E.io },
-  { t: 0.66, p: { pel: [0, 13, 4], lean: 40, fR: [-6, 0, -1.5], fL: [6, 0, 2], hR: [-5, 1, 16], hL: [5, 1, 16], sq: 0.84, sm: 1, glow: 1 }, e: E.in3 },
-  { t: 0.76, p: { pel: [0, 13.5, 4], lean: 38, hR: [-5, 1, 16.4], hL: [5, 1, 16.4], sq: 0.9, sm: 0, glow: 1, eye: 1.4 }, e: E.out },
-  { t: 1, p: { glow: 0, heart: 0.5 }, e: E.io },
-], false, 0.5);
-
-const hit = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 18, -2], lean: 4, hTilt: -10, eye: 0.3, sq: 0.97 }, e: E.out3 },
-  { t: 1, p: {}, e: E.io },
-], false);
-
-const death = track(base, [
-  { t: 0, p: {} },
-  { t: 0.25, p: { pel: [0, 17.6, -2], lean: 2, hTilt: -12, eye: 0.4, heart: 0.2 }, e: E.out },
-  { t: 0.6, p: { pel: [0, 11, 1], lean: 30, roll: 8, hR: [-15, 2, 6], hL: [14, 2, 8], eye: 0.1, heart: 0, sq: 0.92 }, e: E.in },
-  { t: 1, p: { pel: [0, 9, 3], lean: 50, roll: 10, fL: [6, 0, 0], fR: [-6, 0, -2], hR: [-16, 1.5, 9], hL: [15, 2, 11], eye: 0, heart: 0, sq: 0.88, hTilt: 20 }, e: E.in },
-], false, 0.4);
-
-const victory = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 19, 0], lean: 0, yaw: 0, hYaw: 0, hR: [-12, 16, 9], hL: [12, 16, 9], heart: 1.5 }, e: E.out },
-  { t: 0.5, p: { pel: [0, 19.2, 0], lean: -6, hR: [-16, 36, 2], hL: [16, 36, 2], heart: 2, glow: 0.6, eye: 1.3 }, e: E.back },
-  { t: 1, p: { pel: [0, 19, 0], lean: -4, yaw: 0, hR: [-16, 35, 2], hL: [16, 35, 2], heart: 1.6, glow: 0.3 }, e: E.io },
-], false);
 
 function draw(c: Ctx) {
   const p = c.pose;

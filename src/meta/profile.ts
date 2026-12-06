@@ -44,7 +44,7 @@ export interface Profile {
 const KEY = 'aetherfall.profile.v1';
 
 function fresh(): Profile {
-  return { v: 1, gold: 1500, shards: 0, dust: 0, tickets: 0, owned: [], equip: {}, augEquip: {}, pity: { legendary: 0, epic: 0 }, pulls: 0, daily: '', welcome: false, history: [], seen: [], name: 'Commander', avatar: 'garrick', xp: 0, runs: 0, firsts: 0, best: 0 };
+  return { v: 1, gold: 1500, shards: 0, dust: 0, tickets: 0, owned: [], equip: {}, augEquip: {}, pity: { legendary: 0, epic: 0 }, pulls: 0, daily: '', welcome: false, history: [], seen: [], name: 'Commander', avatar: 'halvard', xp: 0, runs: 0, firsts: 0, best: 0 };
 }
 
 function load(): Profile {

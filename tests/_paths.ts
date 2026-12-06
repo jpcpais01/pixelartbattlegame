@@ -1,7 +1,7 @@
 import { Battle } from '../src/sim/battle';
 const specs: any[] = [];
-const A = [['garrick',3,5],['garrick',1,5],['sol',2,7],['mirelle',4,7],['valka',5,5]];
-const B = [['korrin',3,5],['lirael',1,5],['seren',5,5],['astra',2,7],['vex',4,7]];
+const A = [['halvard',3,5],['halvard',1,5],['rook',2,7],['elowen',4,7],['hilde',5,5]];
+const B = [['grimmet',3,5],['sayo',1,5],['sable',5,5],['lumi',2,7],['vesper',4,7]];
 let uid = 1;
 for (const [h,c,r] of A) specs.push({ uid: uid++, hero: h, star: 1, team: 0, col: c, row: r, augments: [] });
 for (const [h,c,r] of B) specs.push({ uid: uid++, hero: h, star: 1, team: 1, col: 6-(c as number), row: 7-(r as number), augments: [] });

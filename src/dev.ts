@@ -3,8 +3,8 @@
  * can be judged frame by frame.
  *
  *   ?lab                      random 5v5
- *   ?lab&a=garrick,vex&b=sol  explicit teams (team a = player side, bottom)
- *   &star=2                   star level for every unit (or a=garrick:3)
+ *   ?lab&a=halvard,sayo&b=rook  explicit teams (team a = player side, bottom)
+ *   &star=2                   star level for every unit (or a=halvard:3)
  *   &aug=starfall             give the first unit of team a this augment (comma list ok; @i picks unit i)
  *   &seed=7                   battle seed
  *   &speed=1                  playback speed

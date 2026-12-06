@@ -7,11 +7,11 @@
 import { type Hero2, type Ctx } from './hero';
 import { type Mat, type P2, lerp2, sub2, add2, mul2, norm2, perp2, len2 } from './paint';
 import { ramp, tones } from './color';
-import { follow, bipedRun } from './rig';
+import { follow,} from './rig';
 import { sketch } from './sketch';
 import * as GAR from '../pix/garrick';
 import { E, track, bend, type Pose, type V3, va, vs, vm, vn, vl, vlerp, vcross, rotYv } from './pose';
-import { frame, at, ring, volume, limb, plate, onPlate, plateFront, facing, hull, type Frame } from './kit';
+import { frame, at, ring, volume, limb, plate, onPlate, facing, hull, type Frame } from './kit';
 
 // ------------------------------------------------------------------ palette
 const M = {
@@ -54,42 +54,6 @@ const lerpPose = (a: Pose, b: Pose, k: number): Pose => {
   return o;
 };
 
-const idle0 = track(base, [
-  { t: 0, p: { pel: [0, 25.5, 0], br: 0, hR: [-10, 22, 5], hL: [8, 27, 8], yaw: 0, hipYaw: 0 } },
-  { t: 0.5, p: { pel: [0.4, 24.7, 0.2], br: 1, hR: [-10.2, 21.3, 5.2], hL: [8.2, 26.3, 8.2], lean: 7.5, yaw: -2, hipYaw: 1.5, hYaw: 2 }, e: E.io },
-  { t: 0.7, p: { blink: 1 }, e: E.step },
-  { t: 0.76, p: { blink: 0 }, e: E.step },
-  { t: 1, p: { pel: [0, 25.5, 0], br: 0, hR: [-10, 22, 5], hL: [8, 27, 8], yaw: 0, hipYaw: 0 }, e: E.io },
-], true);
-const idle = follow(idle0, [{ key: 'sw', k: 60, damp: 9 }, { key: 'hR', k: 90, damp: 12, mix: 0.6 }], 1.8, true);
-
-// run: the rig's biped gait (planted feet, toe roll, twist), sword arm swinging, shield held forward
-const run = follow(bipedRun({
-  base,
-  pelY: 25, stance: 4.6, stride: 20, lift: 7, bob: 2, lean: 24, twist: 10, hipTwist: 9,
-  hR: [-10.5, 22, 3], hL: [8, 26, 10], swing: 7, swingL: 0.25,
-  extra: (s) => ({ sw: [0.1, 0.45 + s * 0.12, 0.85], hTilt: -10, wind: 1 }),
-}), [{ key: 'sw', k: 220, damp: 14 }, { key: 'hL', k: 300, damp: 20, mix: 0.7 }], 0.62, true);
-
-// attack: a wide forehand cut — anticipation, whip, smear, follow-through, recover
-const attack0 = track(base, [
-  { t: 0, p: {} },
-  { t: 0.22, p: { pel: [0.5, 24.5, -1], yaw: -26, lean: 2, hR: [-12, 33, -4], sw: [-0.35, 0.75, -0.55], hL: [9, 27, 9], fL: [5.5, 0, 4.5], hYaw: 18, sq: 0.97 }, e: E.out },
-  { t: 0.3, p: { pel: [0.5, 24.2, -1.2], yaw: -29, lean: 1, hR: [-12.5, 34, -5], sw: [-0.4, 0.78, -0.48], hYaw: 20 }, e: E.io },
-  { t: 0.42, p: { pel: [0, 23.5, 2.5], yaw: 10, lean: 14, hR: [-2, 25, 14], sw: [0.55, 0.05, 0.85], sm: 1, fR: [-5.5, 0, -3], fL: [5.5, 0, 6], sq: 1.04 }, e: E.in },
-  { t: 0.5, p: { pel: [0, 23, 3], yaw: 24, lean: 15, hR: [9, 23, 11], sw: [0.95, -0.05, 0.05], sm: 1, hYaw: -18 }, e: E.lin },
-  { t: 0.62, p: { pel: [0, 23.2, 2.8], yaw: 28, lean: 13, hR: [11, 22.5, 6], sw: [0.75, -0.25, -0.6], sm: 0, sq: 0.97, hYaw: -20 }, e: E.out3 },
-  { t: 1, p: {}, e: E.io },
-], false, 0.7);
-
-// attack2: shield bash — tuck, lunge with the shield face, recoil
-const attack20 = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [-0.5, 24, -2], yaw: 25, lean: 2, hL: [7, 28, 3], shN: [0.6, 0, 0.8], hR: [-10, 24, 0], fL: [5.5, 0, 1], sq: 0.96 }, e: E.out },
-  { t: 0.46, p: { pel: [0, 23.2, 5], yaw: -12, lean: 18, hL: [4, 29, 17], shN: [0, 0.1, 1], hR: [-10, 23, -2], fL: [5.5, 0, 9], fR: [-5.5, 0, -4], sq: 1.05 }, e: E.in3 },
-  { t: 0.58, p: { pel: [0, 23.4, 4.4], yaw: -10, lean: 16, hL: [4.5, 29, 15.5], shN: [0, 0.1, 1], fL: [5.5, 0, 8.5], fR: [-5.5, 0, -3.5], sq: 0.97 }, e: E.out },
-  { t: 1, p: {}, e: E.io },
-], false, 0.6);
 
 // cast (Aegis Slam): lift the shield high, slam it rim-first into the ground
 const cast0 = track(base, [
@@ -101,45 +65,8 @@ const cast0 = track(base, [
   { t: 1, p: { glow: 0 }, e: E.io },
 ], false, 0.6);
 
-// special (Oath of the Wall): raise the sword to the sky, then drive it into the ground before him
-const special0 = track(base, [
-  { t: 0, p: {} },
-  { t: 0.18, p: { pel: [0, 24, -1], lean: 0, hR: [-7, 30, 4], sw: [0, 1, 0.1], hL: [8, 27, 6], sq: 0.97 }, e: E.out },
-  { t: 0.42, p: { pel: [0, 26.5, 0], lean: -5, yaw: 0, hR: [-4, 52, 2], sw: [0.05, 1, 0.05], hL: [9, 30, 6], hTilt: -14, sq: 1.04, glow: 1, mouth: 1 }, e: E.out3 },
-  { t: 0.56, p: { pel: [0, 26.7, 0], lean: -6, hR: [-4, 53, 2], glow: 1, mouth: 1 }, e: E.io },
-  { t: 0.68, p: { pel: [0, 17, 4], lean: 26, yaw: 0, hR: [-2, 16, 11], sw: [0, -1, 0.05], hL: [9, 22, 7], fL: [6, 0, 7], fR: [-6, 0, -4], hTilt: 6, sq: 0.9, glow: 1, mouth: 0, sm: 1 }, e: E.in3 },
-  { t: 0.82, p: { pel: [0, 18, 3.6], lean: 23, hR: [-2, 17, 11], sw: [0, -1, 0.05], sq: 0.95, glow: 0.7, sm: 0 }, e: E.out },
-  { t: 1, p: { glow: 0 }, e: E.io },
-], false, 0.6);
-
-const hit = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 24.5, -3], lean: -10, yaw: 8, hTilt: -12, hR: [-11, 24, 0], hL: [8, 28, 4], sq: 0.97, blink: 1 }, e: E.out3 },
-  { t: 1, p: {}, e: E.io },
-], false);
-
-const death = track(base, [
-  { t: 0, p: {} },
-  { t: 0.18, p: { pel: [0, 24, -3], lean: -12, hTilt: -15, blink: 1, hR: [-12, 25, -1] }, e: E.out },
-  { t: 0.45, p: { pel: [0, 13, -1], lean: 18, roll: 6, fL: [6, 0, 4], fR: [-6, 0, -1], hR: [-12, 6, 6], sw: [-0.6, -0.1, 0.8], hL: [8, 12, 9], shN: [0.2, 0.9, 0.3], blink: 1, sq: 0.95 }, e: E.in },
-  { t: 0.62, p: { pel: [0, 12, 0], lean: 30, roll: 8, blink: 1, hTilt: 20, sq: 0.92 }, e: E.out },
-  { t: 1, p: { pel: [0, 7, 5], lean: 75, roll: 10, fL: [6, 0, 1], fR: [-6, 0, -3], hR: [-14, 2, 12], hL: [10, 3, 15], sw: [-0.9, 0, 0.3], shN: [0, 1, 0.05], shU: [0, 0, 1], blink: 1, hTilt: 25, sq: 1 }, e: E.in },
-], false, 0.4);
-
-const victory0 = track(base, [
-  { t: 0, p: {} },
-  { t: 0.25, p: { pel: [0, 23, 0], lean: 10, hR: [-9, 20, 6], sq: 0.94 }, e: E.out },
-  { t: 0.5, p: { pel: [0, 26.8, 0], lean: -5, hR: [-6, 50, 0], sw: [0, 1, -0.1], hL: [9, 29, 7], hTilt: -12, sq: 1.05, mouth: 1, glow: 0.5 }, e: E.back },
-  { t: 1, p: { pel: [0, 26.2, 0], lean: -4, hR: [-6.5, 49, 0.5], sw: [0.05, 1, -0.05], hL: [9, 28.5, 7], hTilt: -10, mouth: 1, glow: 0.3 }, e: E.io },
-], false);
-
 const F = (k: number, d: number) => [{ key: 'sw', k, damp: d }, { key: 'hR', k: k * 1.6, damp: d * 1.3, mix: 0.7 }, { key: 'hL', k: k * 1.4, damp: d * 1.2, mix: 0.6 }, { key: 'hYaw', k: k * 0.8, damp: d }];
-const attack = follow(attack0, F(520, 26), 0.8, false);
-const attack2 = follow(attack20, F(520, 26), 0.8, false);
 const cast = follow(cast0, F(420, 24), 0.9, false);
-const special = follow(special0, F(380, 22), 1.4, false);
-const victory = follow(victory0, F(260, 16), 1.2, false);
-
 // ------------------------------------------------------------------ drawing
 const P2V = (c: Ctx, p: V3) => c.pr(p);
 
@@ -249,7 +176,7 @@ function draw(c: Ctx) {
   volume(c, skirt, [ring(Fp, 3, 7.5, 5.8), ring(Fp, -6, 8.8, 6.8)]);
   // cuirass
   const C = c.L('cuirass', M.steel, tz, { form: 'metal' });
-  const torsoPts = volume(c, C, [ring(Fc, -3, 6.6, 5), ring(Fc, 3, 8.4, 6), ring(Fc, 7, 9, 6.3), ring(Fc, 9.6, 6.2, 4.4)]);
+  volume(c, C, [ring(Fc, -3, 6.6, 5), ring(Fc, 3, 8.4, 6), ring(Fc, 7, 9, 6.3), ring(Fc, 9.6, 6.2, 4.4)]);
   // cuirass details: centre ridge, plackart line, armpit gussets, rivets
   if (front > -0.25) {
     const ridgeT = c.pr(at(Fc, 0, 9.2, 4.8)), ridgeB = c.pr(at(Fc, 0, -2.5, 5.6));

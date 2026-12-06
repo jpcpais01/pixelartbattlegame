@@ -7,12 +7,11 @@
  */
 import { sketch, type SketchOpts } from './sketch';
 import * as SRC from '../pix/astra';
-import { twoHand } from '../pix/humanoid';
 import type { AnimSpec } from './hero';
 import type { Hero2, Ctx } from './hero';
 import { type Mat, add2 } from './paint';
 import { ramp, tones } from './color';
-import { E, track, type Pose, type V3, va, vs, vm, vn, vlerp } from './pose';
+import { type Pose, type V3, va, vs, vm, vn, vlerp } from './pose';
 import { at, ring, volume, facing } from './kit';
 import { body, squash, zOf, arm, n, v3, type Dims } from './human';
 
@@ -40,65 +39,6 @@ const base: Pose = {
   hR: [-6, 27, 5], hL: [5, 25, 4],
   st: [0.1, 1, 0.1], sq: 1, blink: 1, pulse: 0, glow: 0, stream: 0, spread: 0, orb: 0,
 };
-
-const idle = track(base, [
-  { t: 0, p: { pulse: 0 } },
-  { t: 0.35, p: { pel: [0, 25.6, 0], pulse: 1, hR: [-6, 28.4, 5], hL: [5, 26.4, 4] }, e: E.out },
-  { t: 1, p: { pel: [0, 24, 0], pulse: 0 }, e: E.io },
-], true);
-
-const run = track(base, [
-  { t: 0, p: { pel: [0, 24, 0], lean: 18, stream: 1, pulse: 0, hR: [-6, 24, 0], hL: [5, 23, 0], st: [0.1, 0.4, -1] } },
-  { t: 0.4, p: { pel: [0, 25.5, 0.5], lean: 20, stream: 1, pulse: 1, hR: [-6, 25, 0.5], hL: [5, 24, 0.5] }, e: E.out },
-  { t: 1, p: { pel: [0, 24, 0], lean: 18, stream: 1, pulse: 0 }, e: E.io },
-], true);
-
-// attack: a flick of the staff, the pearl flares and a bubble bolt leaves it
-const attack = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { yaw: -26, lean: -4, hR: [-8, 32, -2], st: [-0.2, 0.9, -0.5], pulse: 0.5, hYaw: 20 }, e: E.out },
-  { t: 0.5, p: { yaw: 10, lean: 10, hR: [-3, 28, 10], st: [0, 0.5, 1], orb: 1, pulse: 1, hYaw: -4 }, e: E.in3 },
-  { t: 0.62, p: { hR: [-3, 27.6, 10.4], orb: 0.6 }, e: E.io },
-  { t: 1, p: { orb: 0, pulse: 0 }, e: E.io },
-], false, 0.6);
-
-// cast (Tidal Lullaby): both hands rise, the bell swells and pulses a lullaby wave
-const cast = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 26, 0], yaw: 0, hYaw: 0, lean: -4, hR: [-7, 34, 3], hL: [7, 34, 3], st: [0, 1, 0], pulse: 1.6, glow: 1, spread: 0.4 }, e: E.out },
-  { t: 0.5, p: { pel: [0, 25, 0.5], hR: [-9, 31, 7], hL: [9, 31, 7], pulse: 0, glow: 1, spread: 0.8, orb: 1 }, e: E.in },
-  { t: 0.65, p: { pulse: 1.4, spread: 0.6 }, e: E.out },
-  { t: 1, p: { pulse: 0, glow: 0, spread: 0, orb: 0 }, e: E.io },
-], false, 0.5);
-
-// special (Abyssal Bloom): rise, the tentacles bloom out in a ring, the bell blazes
-const special = track(base, [
-  { t: 0, p: {} },
-  { t: 0.2, p: { pel: [0, 22, 0], sq: 0.92, pulse: 0, spread: 0, glow: 0.5 }, e: E.out },
-  { t: 0.45, p: { pel: [0, 34, 0], yaw: 0, hYaw: 0, lean: -6, sq: 1.08, hR: [-10, 44, 2], hL: [10, 44, 2], st: [-0.3, 1, 0], pulse: 2, spread: 1, glow: 1, blink: 0 }, e: E.out },
-  { t: 0.7, p: { pel: [0, 35, 0], pulse: 1, spread: 1, glow: 1, orb: 1 }, e: E.io },
-  { t: 0.85, p: { pel: [0, 26, 0], sq: 0.95, hR: [-6, 29, 5], hL: [5, 27, 4], st: [0.1, 1, 0.1], pulse: 1.4, spread: 0.3, glow: 0.6, blink: 1 }, e: E.in },
-  { t: 1, p: { pel: [0, 24, 0], pulse: 0, spread: 0, glow: 0, orb: 0 }, e: E.io },
-], false, 0.5);
-
-const hit = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 23, -3], lean: -12, hTilt: -12, sq: 0.9, pulse: 0, blink: 0 }, e: E.out3 },
-  { t: 1, p: {}, e: E.io },
-], false);
-
-const death = track(base, [
-  { t: 0, p: {} },
-  { t: 0.25, p: { pel: [0, 22, -2], lean: -10, hTilt: -10, blink: 0, pulse: 1.4 }, e: E.out },
-  { t: 1, p: { pel: [0, 6, 2], lean: 70, roll: 10, hTilt: 20, sq: 0.8, hR: [-9, 5, 6], hL: [8, 5, 8], st: [-1, 0.1, 0.4], spread: 0.6, pulse: 0, blink: 1 }, e: E.in },
-], false, 0.4);
-
-const victory = track(base, [
-  { t: 0, p: {} },
-  { t: 0.35, p: { pel: [0, 28, 0], yaw: 0, hYaw: 0, lean: 0, hR: [-7, 33, 4], hL: [6, 31, 6], st: [0, 1, 0], pulse: 1.5, spread: 0.5, glow: 0.6, blink: 0, hTilt: -6 }, e: E.out },
-  { t: 0.7, p: { pel: [0, 29, 0], pulse: 0.2, spread: 0.3, roll: 8 }, e: E.io },
-  { t: 1, p: { pel: [0, 28, 0], pulse: 1, spread: 0.4, roll: -4, glow: 0.3, hTilt: -6 }, e: E.io },
-], false);
 
 function draw(c: Ctx) {
   const p = c.pose;

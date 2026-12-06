@@ -12,9 +12,9 @@ import type { AnimSpec } from './hero';
 import type { Hero2, Ctx } from './hero';
 import { type Mat, lerp2, add2 } from './paint';
 import { ramp, tones } from './color';
-import { E, track, type Pose, type V3, va, vs, vm, vn, vlerp, vcross } from './pose';
+import { type Pose, type V3, va, vs, vm, vn, vlerp, vcross } from './pose';
 import { at, ring, volume, facing, hull } from './kit';
-import { body, squash, zOf, leg, arm, face, band, runCycle, n, v3, type Dims } from './human';
+import { body, squash, zOf, leg, arm, face, band, n, v3, type Dims } from './human';
 
 const M = {
   skin: { ramp: ramp('#f2c09a', { shift: 6, cool: 12, spread: 0.85 }) } as Mat,
@@ -43,75 +43,6 @@ const base: Pose = {
   hR: [-6, 17, 2], hL: [4, 20, 9],
   aim: [0.15, 0.25, 1], flash: 0, sq: 1, blink: 0, mouth: 0, fuse: 0,
 };
-
-const idle = track(base, [
-  { t: 0, p: {} },
-  { t: 0.5, p: { pel: [0, 14.4, 0.2], hR: [-6, 16.4, 2.2], hL: [4, 19.4, 9.2], lean: 7.5, aim: [0.15, 0.2, 1] }, e: E.io },
-  { t: 0.62, p: { blink: 1 }, e: E.step },
-  { t: 0.68, p: { blink: 0 }, e: E.step },
-  { t: 1, p: {}, e: E.io },
-], true);
-
-const run = track(base, runCycle({ pelY: 15, bounce: 1.8, lean: 10, stride: 6, lift: 4, swing: 1.5, hR: [-6, 17, 2], hL: [4, 20, 9], extra: (s, cc) => ({ roll: cc * 5, aim: [0.15, 0.3 + s * 0.05, 1] }) }).map((p, i) => ({ t: i / 8, p, e: E.lin })), true, 0.5);
-
-// attack: shoulder the cannon, BOOM, recoil kicks her back a step, settle
-const aimS: V3 = [0, 0.02, 1];
-const attack = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { hR: [-4, 22, -1], hL: [2, 22, 7], aim: aimS, lean: 2, yaw: -8, hYaw: 6, sq: 0.97 }, e: E.out },
-  { t: 0.44, p: { hR: [-4, 22, -1.2], hL: [2, 22.2, 7], aim: aimS }, e: E.io },
-  { t: 0.5, p: { pel: [0, 15.5, -2.5], hR: [-4, 24, -4], hL: [2, 25, 3.5], aim: [0, 0.35, 1], lean: -10, hTilt: -10, flash: 1, sq: 1.05, blink: 1, mouth: 1 }, e: E.out5 },
-  { t: 0.58, p: { flash: 1 }, e: E.io },
-  { t: 0.64, p: { pel: [0, 15, -2], hR: [-4, 22.5, -2.5], hL: [2, 23, 5], aim: [0, 0.18, 1], lean: -4, flash: 0, sq: 0.97, blink: 0, mouth: 0 }, e: E.out },
-  { t: 1, p: {}, e: E.io },
-], false, 0.5);
-
-// cast (Grapeshot): plant wide, brace, a huge blast that slides her back
-const cast = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 13, -1], fR: [-6.5, 0, -4], fL: [6.5, 0, 4], lean: 16, hR: [-4, 18, 1], hL: [2, 19, 8], aim: [0, -0.05, 1], sq: 0.93, mouth: 1 }, e: E.out },
-  { t: 0.46, p: { pel: [0, 13, -1.2], lean: 18, sq: 0.92, mouth: 1 }, e: E.io },
-  { t: 0.52, p: { pel: [0, 14.5, -6], fR: [-6.5, 0, -7], fL: [6.5, 0, 0.5], lean: -8, hR: [-4, 22, -4], hL: [2, 24, 3], aim: [0, 0.45, 1], hTilt: -12, flash: 1, sq: 1.06, blink: 1 }, e: E.out5 },
-  { t: 0.7, p: { pel: [0, 14.6, -5], lean: -2, aim: [0, 0.2, 1], hR: [-4, 20, -2], hL: [2, 21, 5.5], flash: 0, sq: 0.98, blink: 0, mouth: 0 }, e: E.out },
-  { t: 1, p: {}, e: E.io },
-], false, 0.5);
-
-// special (Big Bertha): slam the cannon down as a mortar, light it, three thumping shots
-const mortar = (k: number, fl: number): Pose => ({ pel: [0, 11.5 - k * 0.8, 0], lean: 22, fR: [-6.5, 0, -3], fL: [6.5, 0, 3], hR: [-3, 9 + k, 6], hL: [3, 10 + k, 8], aim: [0, 1, 0.12], flash: fl, sq: 0.92 + k * 0.04, mouth: fl });
-const special = track(base, [
-  { t: 0, p: {} },
-  { t: 0.15, p: { pel: [0, 17, 0], lean: -4, hR: [-4, 28, 1], hL: [3, 30, 5], aim: [0, 1, -0.2], sq: 1.05, mouth: 1 }, e: E.out },
-  { t: 0.28, p: { ...mortar(0, 0), sq: 0.88 }, e: E.in3 },
-  { t: 0.38, p: { ...mortar(0, 0), fuse: 1, hR: [-7, 14, 4] }, e: E.io },
-  { t: 0.46, p: { ...mortar(1, 1), fuse: 0 }, e: E.out5 },
-  { t: 0.56, p: mortar(0, 0), e: E.out },
-  { t: 0.62, p: mortar(1, 1), e: E.out5 },
-  { t: 0.72, p: mortar(0, 0), e: E.out },
-  { t: 0.78, p: mortar(1, 1), e: E.out5 },
-  { t: 0.88, p: mortar(0, 0), e: E.out },
-  { t: 1, p: {}, e: E.io },
-], false, 0.3);
-
-const hit = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 14.5, -2.5], lean: -12, yaw: 10, hTilt: -14, blink: 1, sq: 0.95 }, e: E.out3 },
-  { t: 1, p: {}, e: E.io },
-], false);
-
-const death = track(base, [
-  { t: 0, p: {} },
-  { t: 0.2, p: { pel: [0, 14.5, -3], lean: -16, hTilt: -18, blink: 1, mouth: 1 }, e: E.out },
-  { t: 0.5, p: { pel: [0, 8, -2], lean: -30, roll: 8, hR: [-7, 6, 0], hL: [6, 7, 3], aim: [0.5, 0.2, 0.8], blink: 1, sq: 0.95 }, e: E.in },
-  { t: 1, p: { pel: [0, 4, -5], lean: -78, roll: 6, fL: [5, 0, 1], fR: [-5, 0, -1], hR: [-10, 2, -6], hL: [9, 2, -4], aim: [0.9, 0, 0.3], blink: 1, hTilt: -20 }, e: E.in },
-], false, 0.4);
-
-const victory = track(base, [
-  { t: 0, p: {} },
-  { t: 0.25, p: { pel: [0, 12.5, 0], lean: 12, sq: 0.92 }, e: E.out },
-  { t: 0.5, p: { pel: [0, 19, 0], fR: [-5, 3, -1], fL: [5, 3.5, 2], lean: -8, hR: [-5, 30, 1], hL: [4, 31, 3], aim: [0.1, 1, 0.1], hTilt: -14, mouth: 1, sq: 1.06, flash: 1 }, e: E.back },
-  { t: 0.7, p: { pel: [0, 15, 0], fR: [-5, 0, -1.5], fL: [5, 0, 2.5], hR: [-5, 28, 1], hL: [4, 29, 3], mouth: 1, sq: 0.95, flash: 0 }, e: E.in },
-  { t: 1, p: { lean: -4, hR: [-5, 27.5, 1], hL: [4, 28.5, 3], aim: [0.1, 1, 0.1], mouth: 1 }, e: E.io },
-], false);
 
 function draw(c: Ctx) {
   const p = c.pose;
@@ -229,7 +160,6 @@ function draw(c: Ctx) {
   // ---------------------------------------------------------------- the hand cannon
   const gun = () => {
     const A = vn(v3(p, 'aim'));
-    const g = vlerp(B.hR, B.hL, 0.5);
     const up = vn(vcross(vcross(A, [0, 1, 0]), A).every((x) => Math.abs(x) < 1e-4) ? [0, 0, -1] : vcross(vcross(A, [0, 1, 0]), A));
     const stock = va(B.hR, va(vm(A, -4), vm(up, -1.2)));
     const breech = va(B.hR, vm(A, 1.5));

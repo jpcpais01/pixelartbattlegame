@@ -14,7 +14,7 @@ import { type Mat, add2, lerp2 } from './paint';
 import { ramp, tones } from './color';
 import { E, track, type Pose, type V3, va, vs, vm, vn, vlerp, vcross } from './pose';
 import { at, ring, volume, facing, hull } from './kit';
-import { body, squash, zOf, arm, band, runCycle, smearArc, n, v3, type Dims } from './human';
+import { body, squash, zOf, arm, band, smearArc, n, v3, type Dims } from './human';
 
 const M = {
   robe: { ramp: ramp('#262844', { shift: 9, cool: 250, spread: 1.4 }) } as Mat,
@@ -41,25 +41,6 @@ const base: Pose = {
   br: [0.25, 1, 0.35], sm: 0, lash: 0, sink: 0, sq: 1, glow: 0, eye: 1,
 };
 
-const idle = track(base, [
-  { t: 0, p: {} },
-  { t: 0.5, p: { pel: [0, 19.4, 0.2], hR: [-5, 16.4, 7.2], hL: [2, 20.4, 8.2], lean: 10, lash: 0.15 }, e: E.io },
-  { t: 1, p: {}, e: E.io },
-], true);
-
-const run = track(base, runCycle({ pelY: 19.6, bounce: 0.8, lean: 28, stride: 8, lift: 3, swing: 2, hR: [-6, 14, -6], hL: [4, 16, 2], extra: (s) => ({ br: [0.1, 0.25, -1], hYaw: 0, lash: 0.3 + s * 0.1 }) }).map((p, i) => ({ t: i / 8, p, e: E.lin })), true, 0.6);
-
-// attack: a sweeping horizontal brush stroke
-const attack = track(base, [
-  { t: 0, p: {} },
-  { t: 0.26, p: { pel: [0, 19.4, -1], yaw: -40, lean: 6, hR: [-9, 20, -2], hL: [-5, 21, 1], br: [-1, 0.2, -0.3], hYaw: 30, sq: 0.97 }, e: E.out },
-  { t: 0.36, p: { pel: [0, 19.2, -1.2], yaw: -42, hR: [-9.4, 20, -2.4], hL: [-5.4, 21, 0.8] }, e: E.io },
-  { t: 0.46, p: { pel: [0, 19.8, 3], yaw: 0, lean: 14, hR: [-2, 18, 12], hL: [2, 18.5, 10], br: [0, 0.05, 1], sm: 1, fL: [3.6, 0, 5], sq: 1.03 }, e: E.in },
-  { t: 0.56, p: { pel: [0, 19.6, 3.4], yaw: 32, lean: 12, hR: [8, 18, 8], hL: [6, 18.5, 6], br: [1, 0.05, 0.2], sm: 1, hYaw: -14 }, e: E.lin },
-  { t: 0.7, p: { pel: [0, 19.4, 3], yaw: 36, hR: [8.4, 17.6, 7], hL: [6, 18, 5], br: [1, -0.1, -0.2], sm: 0, sq: 0.98 }, e: E.out3 },
-  { t: 1, p: {}, e: E.io },
-], false, 0.6);
-
 // cast (Ink Lash): the tendrils whip forward while the brush paints a sigil
 const cast = track(base, [
   { t: 0, p: {} },
@@ -67,17 +48,6 @@ const cast = track(base, [
   { t: 0.45, p: { pel: [0, 19, 2], lean: 18, hR: [-3, 15, 12], hL: [3, 16, 11], br: [0, -0.3, 1], lash: 1.3, glow: 1, sm: 1, sq: 0.96 }, e: E.in3 },
   { t: 0.62, p: { lash: 1.1, sm: 0, glow: 1 }, e: E.out },
   { t: 1, p: { lash: 0, glow: 0 }, e: E.io },
-], false, 0.5);
-
-// special (Abyssal Calligraphy): melts into a pool of ink, then bursts up mid-stroke
-const special = track(base, [
-  { t: 0, p: {} },
-  { t: 0.15, p: { pel: [0, 21, 0], lean: -6, hR: [-6, 30, 4], hL: [6, 30, 4], br: [0, 1, 0], glow: 1, sq: 1.04 }, e: E.out },
-  { t: 0.4, p: { sink: 1, sq: 0.6, pel: [0, 12, 0], glow: 1, eye: 1.5 }, e: E.in },
-  { t: 0.62, p: { sink: 1, sq: 0.55 }, e: E.lin },
-  { t: 0.74, p: { sink: 0, sq: 1.12, pel: [0, 24, 2], lean: 20, yaw: -30, hR: [-8, 30, 4], hL: [-4, 30, 6], br: [-0.4, 1, -0.3], glow: 1 }, e: E.out },
-  { t: 0.84, p: { sq: 0.95, pel: [0, 19, 3], yaw: 30, lean: 16, hR: [6, 14, 12], hL: [4, 15, 10], br: [0.5, -0.6, 1], sm: 1 }, e: E.in3 },
-  { t: 1, p: { sm: 0, glow: 0, eye: 1 }, e: E.out },
 ], false, 0.5);
 
 const hit = track(base, [
@@ -91,13 +61,6 @@ const death = track(base, [
   { t: 0.25, p: { pel: [0, 19, -2], lean: -10, hTilt: -14, eye: 0.4 }, e: E.out },
   { t: 1, p: { sink: 1, sq: 0.5, pel: [0, 10, 0], eye: 0, lean: 20, hR: [-8, 6, 6], hL: [6, 6, 7], br: [-1, 0, 0.2] }, e: E.in },
 ], false, 0.4);
-
-const victory = track(base, [
-  { t: 0, p: {} },
-  { t: 0.35, p: { pel: [0, 20.5, 0], yaw: 0, lean: 0, hYaw: 0, hR: [-3, 24, 8], hL: [3, 23, 8], br: [0, 1, 0.1], lash: 0.6, glow: 0.4 }, e: E.out },
-  { t: 0.6, p: { hR: [-2, 23, 9], br: [0.6, 0.6, 0.6], sm: 1, hTilt: -6 }, e: E.io },
-  { t: 1, p: { pel: [0, 20.4, 0], yaw: 0, hR: [-3, 22, 8], hL: [3, 22, 8], br: [0.4, 1, 0.2], sm: 0, lash: 0.4, hTilt: -6, glow: 0.2 }, e: E.io },
-], false);
 
 function draw(c: Ctx) {
   const p = c.pose;

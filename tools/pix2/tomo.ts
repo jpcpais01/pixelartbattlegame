@@ -7,14 +7,13 @@
  */
 import { sketch, type SketchOpts } from './sketch';
 import * as SRC from '../pix/tobin';
-import { twoHand } from '../pix/humanoid';
 import type { AnimSpec } from './hero';
 import type { Hero2, Ctx } from './hero';
 import { type Mat, add2 } from './paint';
 import { ramp, tones } from './color';
-import { E, track, type Pose, type V3, va, vs, vm, vn, vlerp } from './pose';
+import { type Pose, va, vs, vm, vn, vlerp } from './pose';
 import { at, ring, volume, facing, limb, type Frame } from './kit';
-import { body, squash, zOf, arm, band, runCycle, n, v3, type Dims } from './human';
+import { body, squash, zOf, arm, band, n, v3, type Dims } from './human';
 
 const M = {
   skin: { ramp: ramp('#8aa47e', { shift: 9, cool: 120, spread: 1.1 }) } as Mat,
@@ -43,66 +42,6 @@ const base: Pose = {
   hR: [-10, 17, 6], hL: [6, 15, 7],
   st: [0.05, 1, 0.12], sq: 1, blink: 0, tuck: 0, ring: 0, glow: 0, lamp: 0.6,
 };
-
-const idle = track(base, [
-  { t: 0, p: {} },
-  { t: 0.5, p: { pel: [0, 13.1, 0.2], hL: [6, 14.4, 7.2], lean: 18, hTilt: -2, ring: 0.3 }, e: E.io },
-  { t: 0.72, p: { blink: 1 }, e: E.step },
-  { t: 0.8, p: { blink: 0 }, e: E.step },
-  { t: 1, p: {}, e: E.io },
-], true);
-
-const run = track(base, runCycle({ pelY: 13.2, bounce: 1.4, lean: 22, stride: 6, lift: 3.5, swing: 3, hR: [-10, 16, 4], hL: [6, 14, 6], extra: (s, cc) => ({ roll: cc * 6, st: [0.05, 1, 0.3], ring: Math.abs(s) }) }).map((p, i) => ({ t: i / 8, p, e: E.lin })), true, 0.6);
-
-// attack: a two-handed thrust of the staff's bell head
-const attack = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 13.2, -1.5], yaw: -20, lean: 6, hR: [-6, 20, -2], hL: [-1, 19, 1], st: [0, 0.35, 1], sq: 0.96 }, e: E.out },
-  { t: 0.48, p: { pel: [0, 13.6, 2.5], yaw: 6, lean: 24, hR: [-3, 17, 10], hL: [1, 17, 13], st: [0, 0.15, 1], ring: 1, sq: 1.03, fL: [5, 0, 4.5] }, e: E.in3 },
-  { t: 0.6, p: { pel: [0, 13.6, 2.6], hR: [-3, 17, 10.4], hL: [1, 17, 13.4], ring: 0.6 }, e: E.io },
-  { t: 1, p: { ring: 0 }, e: E.io },
-], false, 0.6);
-
-// cast (Temple Bell): lift the staff high and strike its foot on the ground
-const cast = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 14.4, 0], lean: 2, yaw: 0, hYaw: 0, hR: [-5, 30, 6], hL: [3, 25, 7], st: [0, 1, 0], ring: 1, glow: 0.5, sq: 1.03 }, e: E.out },
-  { t: 0.46, p: { pel: [0, 12, 1], lean: 20, hR: [-5, 14, 9], hL: [3, 12, 9], st: [0, 1, 0.05], ring: 1, glow: 1, sq: 0.9 }, e: E.in3 },
-  { t: 0.7, p: { pel: [0, 12.6, 1], lean: 16, ring: 0.6, glow: 1, sq: 0.97 }, e: E.out },
-  { t: 1, p: { ring: 0, glow: 0 }, e: E.io },
-], false, 0.6);
-
-// special (Sanctuary Shell): tuck into the shell, the shell's shrine flares, then pop back out
-const special = track(base, [
-  { t: 0, p: {} },
-  { t: 0.15, p: { pel: [0, 14, 0], lean: 4, hR: [-6, 24, 6], hL: [6, 24, 6], st: [0, 1, 0], glow: 0.6, ring: 1 }, e: E.out },
-  { t: 0.32, p: { tuck: 1, pel: [0, 9, 0], lean: 10, yaw: 0, hYaw: 0, sq: 0.94, glow: 1, lamp: 2 }, e: E.in },
-  { t: 0.7, p: { tuck: 1, pel: [0, 8.6, 0], sq: 0.92, glow: 1, lamp: 2.4 }, e: E.lin },
-  { t: 0.84, p: { tuck: 0, pel: [0, 14.6, 0], lean: 0, sq: 1.06, hR: [-9, 22, 4], hL: [9, 22, 4], glow: 0.6, lamp: 1.2 }, e: E.out },
-  { t: 1, p: { glow: 0, lamp: 0.6 }, e: E.io },
-], false, 0.5);
-
-const hit = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 13, -2.4], lean: 4, hTilt: -14, blink: 1, sq: 0.96 }, e: E.out3 },
-  { t: 1, p: {}, e: E.io },
-], false);
-
-// death: topples back onto the shell, rocks, still
-const death = track(base, [
-  { t: 0, p: {} },
-  { t: 0.25, p: { pel: [0, 13, -2], lean: -6, hTilt: -14, blink: 1 }, e: E.out },
-  { t: 0.6, p: { pel: [0, 8, -3], lean: -60, fR: [-5, 3, 3], fL: [5, 4, 5], hR: [-10, 12, 2], hL: [10, 12, 2], blink: 1, lamp: 0 }, e: E.in },
-  { t: 0.8, p: { pel: [0, 8.4, -3.4], lean: -70, roll: 6, fR: [-5, 6, 4], fL: [5, 5, 6] }, e: E.out },
-  { t: 1, p: { pel: [0, 8, -3.2], lean: -66, roll: 0, fR: [-5, 5, 4], fL: [5, 5, 5.5], blink: 1, lamp: 0 }, e: E.io },
-], false, 0.4);
-
-const victory = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 14, 0], lean: 4, yaw: 0, hYaw: 0, hL: [2, 21, 7], ring: 1 }, e: E.out },
-  { t: 0.55, p: { hR: [-9, 26, 5], st: [0.2, 1, 0], hTilt: 6, blink: 1, ring: 1, glow: 0.4 }, e: E.io },
-  { t: 1, p: { pel: [0, 14, 0], hR: [-9, 25, 5], hL: [2, 21, 7], st: [0.1, 1, 0], hTilt: 8, blink: 1, ring: 0.4, glow: 0.2 }, e: E.io },
-], false);
 
 function draw(c: Ctx) {
   const p = c.pose;

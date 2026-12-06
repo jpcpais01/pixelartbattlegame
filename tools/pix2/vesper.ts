@@ -7,14 +7,13 @@
  */
 import { sketch, type SketchOpts } from './sketch';
 import * as SRC from '../pix/nyra';
-import { twoHand } from '../pix/humanoid';
 import type { AnimSpec } from './hero';
 import type { Hero2, Ctx } from './hero';
 import { type Mat, add2 } from './paint';
 import { ramp, tones } from './color';
-import { E, track, type Pose, type V3, va, vs, vm, vn, vlerp, vcross } from './pose';
+import { type Pose, type V3, va, vs, vm, vn, vlerp, vcross } from './pose';
 import { at, ring, volume, facing } from './kit';
-import { body, squash, zOf, leg, arm, face, band, runCycle, smearArc, n, v3, type Dims } from './human';
+import { body, squash, zOf, leg, arm, face, band, smearArc, n, v3, type Dims } from './human';
 
 const M = {
   skin: { ramp: ramp('#e8c8d8', { shift: 8, cool: 280, spread: 0.8 }) } as Mat,
@@ -45,73 +44,6 @@ const base: Pose = {
   gl: [-0.25, 1, 0.35], glN: [0, 0, 1], spin: 0, sm: 0, thrown: 0, throwP: [0, 20, 20],
   sq: 1, blink: 0, flap: 0.55, ant: 0, glow: 0, lift: 0,
 };
-
-const idle = track(base, [
-  { t: 0, p: {} },
-  { t: 0.25, p: { flap: 0.35, ant: 1 }, e: E.io },
-  { t: 0.5, p: { pel: [0, 19.9, 0.2], hR: [-7, 15.4, 3.2], hL: [6, 13.6, 2.2], flap: 0.6, lean: 7.5 }, e: E.io },
-  { t: 0.7, p: { blink: 1, flap: 0.4 }, e: E.step },
-  { t: 0.76, p: { blink: 0 }, e: E.step },
-  { t: 1, p: { flap: 0.55, ant: 0 }, e: E.io },
-], true);
-
-const run = track(base, runCycle({ pelY: 20, bounce: 1.4, lean: 24, stride: 9.5, lift: 5, swing: 4, hR: [-6, 15, -4], hL: [5, 16, 2], extra: (s) => ({ gl: [0, 0.3, -1], glN: [1, 0, 0], flap: 1.05 + s * 0.08, ant: 1, hYaw: 0 }) }).map((p, i) => ({ t: i / 8, p, e: E.lin })), true, 0.6);
-
-// attack: wind the glaive behind, hurl it spinning, catch it on its way back
-const attack = track(base, [
-  { t: 0, p: {} },
-  { t: 0.22, p: { pel: [0, 19.6, -1], yaw: -34, lean: 2, hR: [-8, 22, -5], gl: [0, 0.6, -0.8], glN: [1, 0, 0], hYaw: 30, flap: 0.3, sq: 0.97 }, e: E.out },
-  { t: 0.32, p: { pel: [0, 19.4, -1.2], yaw: -36, hR: [-8.4, 22.4, -5.6] }, e: E.io },
-  { t: 0.42, p: { pel: [0, 20.4, 2.5], yaw: 24, lean: 12, hR: [-1, 20, 12], gl: [0, 0.2, 1], glN: [0, 1, 0], sm: 1, fL: [4.2, 0, 5.5], sq: 1.03, flap: 0.8 }, e: E.in },
-  { t: 0.5, p: { pel: [0, 20.2, 3], yaw: 30, hR: [0, 18, 13], thrown: 1, throwP: [0, 20, 24], spin: 0.5, sm: 0 }, e: E.step },
-  { t: 0.62, p: { throwP: [0, 21, 48], spin: 1 }, e: E.out },
-  { t: 0.8, p: { pel: [0, 20.4, 1], yaw: 8, hR: [-4, 19, 10], throwP: [0, 20, 14], spin: 1.6, flap: 0.5 }, e: E.in },
-  { t: 0.86, p: { thrown: 0, hR: [-5, 18, 8], gl: [0, 0.8, 0.5], glN: [0, 0, 1], spin: 0 }, e: E.step },
-  { t: 1, p: {}, e: E.io },
-], false, 0.6);
-
-// cast (Moth Dance): a wing-beat hop and a spinning pirouette with the glaive held out
-const cast = track(base, [
-  { t: 0, p: {} },
-  { t: 0.2, p: { pel: [0, 17, 0], lean: 14, sq: 0.9, flap: 0.1, hR: [-8, 13, 2], hL: [7, 13, 2] }, e: E.out },
-  { t: 0.36, p: { pel: [0, 25, 1], lean: 4, sq: 1.06, flap: 1.2, fR: [-3, 4, -1], fL: [3, 5, 1], hR: [-14, 22, 0], gl: [-1, 0.1, 0], glN: [0, 1, 0], sm: 1, yaw: 40, glow: 1 }, e: E.out },
-  { t: 0.52, p: { pel: [0, 26, 1], yaw: 220, flap: 0.2, hR: [-14, 22, 0], sm: 1, glow: 1 }, e: E.lin },
-  { t: 0.68, p: { pel: [0, 24, 0.5], yaw: 400, flap: 1.2, sm: 1, glow: 1 }, e: E.lin },
-  { t: 0.8, p: { pel: [0, 18, 0], yaw: 352, lean: 12, sq: 0.92, flap: 0.5, fR: [-4, 0, -1.5], fL: [4.2, 0, 2.5], hR: [-8, 15, 4], gl: [0, 1, 0.2], glN: [0, 0, 1], sm: 0, glow: 0.4 }, e: E.in },
-  { t: 1, p: { yaw: 352, glow: 0 }, e: E.io },
-], false, 0.5);
-
-// special (Eclipse Glaive): rise on the wings, the glaive orbits overhead, then she points it down
-const special = track(base, [
-  { t: 0, p: {} },
-  { t: 0.18, p: { pel: [0, 18, 0], lean: 12, sq: 0.9, flap: 0.05, glow: 0.5 }, e: E.out },
-  { t: 0.34, p: { pel: [0, 30, 0], lean: -4, yaw: 0, hYaw: 0, sq: 1.05, flap: 1.25, fR: [-3, 9, -2], fL: [3, 10, 0], hR: [-5, 42, 3], hL: [5, 41, 3], gl: [0, 0, 1], glN: [0, 1, 0], ant: 1, glow: 1, lift: 1 }, e: E.out },
-  { t: 0.5, p: { flap: 0.2, hR: [-5, 43, 3], spin: 0.6, glow: 1, blink: 1 }, e: E.io },
-  { t: 0.66, p: { flap: 1.25, spin: 1.2, blink: 0 }, e: E.io },
-  { t: 0.78, p: { pel: [0, 26, 2], lean: 18, hR: [-3, 24, 14], gl: [0, -0.4, 1], glN: [1, 0, 0], sm: 1, spin: 1.2, flap: 0.6 }, e: E.in3 },
-  { t: 0.9, p: { pel: [0, 19, 0], lean: 10, sq: 0.92, fR: [-4, 0, -1.5], fL: [4.2, 0, 2.5], sm: 0, flap: 0.3, glow: 0.3, lift: 0 }, e: E.in },
-  { t: 1, p: { glow: 0 }, e: E.io },
-], false, 0.5);
-
-const hit = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 19.6, -3], lean: -10, hTilt: -14, blink: 1, flap: 0.05, ant: 1, sq: 0.96 }, e: E.out3 },
-  { t: 1, p: {}, e: E.io },
-], false);
-
-const death = track(base, [
-  { t: 0, p: {} },
-  { t: 0.22, p: { pel: [0, 19, -3], lean: -12, hTilt: -16, blink: 1, flap: 1.2 }, e: E.out },
-  { t: 0.55, p: { pel: [0, 9, 0], lean: 30, roll: 8, fL: [5, 0, 3], fR: [-4, 0, -3], hR: [-8, 3, 6], hL: [5, 4, 8], blink: 1, flap: 0.8, sq: 0.95 }, e: E.in },
-  { t: 1, p: { pel: [0, 4, 5], lean: 84, roll: 10, fL: [5, 0, 0], fR: [-4, 0, -2], hR: [-12, 1.5, 12], hL: [7, 2, 14], gl: [-1, 0, 0.3], glN: [0, 1, 0], blink: 1, hTilt: 25, flap: 1.3 }, e: E.in },
-], false, 0.4);
-
-const victory = track(base, [
-  { t: 0, p: {} },
-  { t: 0.3, p: { pel: [0, 21, 0], yaw: 0, lean: 0, hYaw: 0, flap: 1.1, ant: 1 }, e: E.out },
-  { t: 0.55, p: { pel: [0, 22, 0], yaw: 0, hR: [-7, 30, 2], hL: [6, 14, 4], gl: [0, 1, 0], glN: [0, 0, 1], hTilt: -6, flap: 0.3, spin: 0 }, e: E.back },
-  { t: 1, p: { pel: [0, 21.5, 0], yaw: 0, hR: [-7, 29, 2], hL: [6, 14, 4], gl: [0, 1, 0], hTilt: -8, flap: 0.9, ant: 0 }, e: E.io },
-], false);
 
 function draw(c: Ctx) {
   const p = c.pose;

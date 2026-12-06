@@ -1,738 +1,411 @@
 /**
  * Hero kits: passive, basic attack, ability (mana) and special (gauge, once
- * per battle). Visual choreography is driven by the fx names emitted here.
+ * per battle). Visual choreography is driven by the fx names emitted here
+ * (src/view/fx/heroes/<id>.ts). No trig in the sim: directions come from
+ * vectors, square roots and the DIR16 literals.
  */
 import type { Battle, Kit, Unit } from '../battle';
 import type { HeroId } from '../../data/heroes';
-import { ap, mag, spotBeside, enemiesOnSegment, pullToward, pushAlong, repeat } from './util';
-import { hd } from '../hex';
-import { WAVE3 } from './wave3';
+import { ap, mag, spotBeside, enemiesOnSegment, pushAlong, repeat } from './util';
+import { clampArena, type P } from '../hex';
 
 const SEC = 30;
 
-// ---------------------------------------------------------------- Garrick
-const garrick: Kit = {
+/** unit vector from a to b (falls back to the unit's facing) */
+function dirTo(u: Unit, x: number, z: number): [number, number] {
+  const dx = x - u.x, dz = z - u.z, l = Math.sqrt(dx * dx + dz * dz);
+  return l > 1e-4 ? [dx / l, dz / l] : [u.fx, u.fz];
+}
+
+/** a hit that is caught: the damage is handed back (called from onDamaged, before the death check) */
+function undo(self: Unit, amt: number) {
+  self.hp = Math.min(self.maxHp, self.hp + amt);
+}
+
+/** remove crowd control and damage over time */
+function cleanse(u: Unit) {
+  for (const k of ['stun', 'freeze', 'knockup', 'root', 'taunt', 'silence', 'slow', 'chill', 'burn', 'poison', 'bleed', 'mark', 'grievous']) u.statuses.delete(k);
+}
+
+// ---------------------------------------------------------------- Halvard (knight, Ironclad / Blademaster)
+const halvard: Kit = {
   init(b, u) {
-    u.onDamaged.push((b, self) => {
-      if (self.mem.vow || self.hp > self.maxHp * 0.5 || self.hp <= 0 || !self.alive) return;
-      self.mem.vow = 1;
-      b.shieldUnit(self, self.maxHp * self.v([0.2, 0.25, 0.35]), 4, self, 'vow');
-      b.fx('garrickVow', { u: self });
+    u.onDamaged.push((b, self, src, amt) => {
+      if (!src || src === self || src.team === self.team || !self.alive) return;
+      self.mem.oath = (self.mem.oath ?? 0) + 1;
+      if (self.mem.oath % 4) return;
+      undo(self, amt);
+      b.fx('oathParry', { u: self, target: src });
+      if (src.alive && b.wd(self, src) <= self.rad + src.rad + 0.7) {
+        const d = self.stat('ad') * 0.6 + self.v([30, 45, 70]);
+        b.schedule(4, () => { if (self.alive && src.alive) b.damage(self, src, d, 'phys', { tag: 'riposte' }); });
+      }
     });
   },
   attackVariant: (b, u) => ((u.attacks + 1) % 3 === 0 ? 1 : 0),
   attackHit(b, u, t) {
     b.damage(u, t, u.stat('ad'), 'phys', { attack: true });
     if (u.attacks % 3 === 0) {
-      b.status(t, 'stun', 0.6, 0, u.uid);
+      b.status(t, 'stun', 0.5, 0, u.uid);
       b.fx('shieldBash', { u, target: t });
     }
   },
+  cast(b, u) {
+    const dmg = mag(u, [120, 180, 290]);
+    b.fx('aegisSlam', { u, x: u.x, z: u.z, data: { r: 1.5 } });
+    for (const e of b.enemiesNear(u, u, 1.5)) {
+      b.damage(u, e, dmg, 'magic');
+      b.status(e, 'taunt', 1.5, 0, u.uid);
+    }
+    b.shieldUnit(u, mag(u, [200, 280, 420]), 4, u, 'aegis');
+  },
+  special(b, u) {
+    b.fx('oathOfTheWall', { u, x: u.x, z: u.z, data: { r: 2.5, dur: 4 } });
+    const sh = u.maxHp * 0.15;
+    for (const a of b.alliesNear(u, u, 2.5)) {
+      b.shieldUnit(a, sh, 4, u, 'oathwall');
+      b.buff(a, { stat: 'dr', add: 0.2, dur: 4, key: 'oathwall' });
+      if (a !== u) b.fx('oathBond', { u, target: a });
+    }
+    const dmg = mag(u, [150, 225, 360]);
+    for (const e of b.enemiesNear(u, u, 1.5)) {
+      b.damage(u, e, dmg, 'magic');
+      const [dx, dz] = dirTo(u, e.x, e.z);
+      pushAlong(b, e, dx, dz, 1.1, 0.3);
+    }
+  },
+};
+
+// ---------------------------------------------------------------- Elowen (antlered archer, Hunter / Oracle)
+/** rotations of +-20 degrees (cos, sin) for the three-arrow fan */
+const FAN: [number, number][] = [[1, 0], [0.9397, 0.342], [0.9397, -0.342]];
+const elowen: Kit = {
+  projectile: 'hazelArrow',
+  init(b, u) {
+    u.onAttackHit.push((b, self) => {
+      self.mem.bloom = (self.mem.bloom ?? 0) + 1;
+      if (self.mem.bloom % 4) return;
+      const a = b.lowestAlly(self);
+      if (!a || a.hp >= a.maxHp) return;
+      b.fx('heartwood', { u: self, target: a });
+      const amt = self.v([45, 65, 100]) * ap(self);
+      b.schedule(8, () => b.heal(a, amt, self));
+    });
+  },
   cast(b, u, a) {
     const t = b.byId.get(a.target) ?? b.pickTarget(u);
     if (!t) return;
-    const ax = u.x, az = u.z;
-    const c = spotBeside(b, t, u, true, u.rad, u);
-    b.moveTo(u, c.x, c.z, 'dash', 0.28);
-    const hits = enemiesOnSegment(b, u, ax, az, u.x, u.z, 0.85);
-    if (!hits.includes(t) && t.alive) hits.push(t);
-    b.fx('garrickCharge', { u, x: ax, z: az, data: { tx: u.x, tz: u.z } });
-    // values are fixed at cast time so echoes (reduced power) keep their reduced damage
-    const dmg = mag(u, [140, 210, 340]) + u.stat('ad') * 0.6;
-    b.schedule(6, () => {
-      for (const e of hits) {
-        b.damage(u, e, dmg, 'phys');
-        b.status(e, 'knockup', 0.75, 0, u.uid);
-      }
+    const [dx, dz] = dirTo(u, t.x, t.z);
+    const dmg = mag(u, [130, 195, 300]);
+    FAN.forEach(([c, s], i) => {
+      const fx = dx * c - dz * s, fz = dx * s + dz * c;
+      const ex = u.x + fx * 5, ez = u.z + fz * 5;
+      const hit = i === 0 ? t : enemiesOnSegment(b, u, u.x, u.z, ex, ez, 0.45).sort((p, q) => b.wd(u, p) - b.wd(u, q))[0];
+      const end = clampArena({ x: ex, z: ez });
+      b.projectile(u, hit ?? null, 'thornArrow', 15, (b, tt) => {
+        if (!tt) return;
+        b.damage(u, tt, dmg, 'magic');
+        b.status(tt, 'root', 1, 0, u.uid);
+      }, hit ? {} : { tx: end.x, tz: end.z });
     });
-    b.buff(u, { stat: 'armor', add: 30, dur: 4, key: 'bulwark' });
+  },
+  specialTarget(b, u) {
+    const c = b.bestCluster(u, 1.5);
+    u.mem.sx = c.x;
+    u.mem.sz = c.z;
+    return c.uid >= 0 ? c.uid : b.nearestEnemy(u)?.uid ?? -1;
   },
   special(b, u) {
-    const at = { x: u.x, z: u.z };
-    b.fx('sunDome', { u, x: u.x, z: u.z, data: { dur: 4, r: 2 } });
-    const dps = mag(u, [40, 60, 100]);
-    repeat(b, 8, 0.5, () => {
-      if (!u.alive) return;
-      for (const a of b.alliesNear(u, at, 2)) b.buff(a, { stat: 'dr', add: 0.35, dur: 0.55, key: 'dome' });
-      // enemies inside the dome stay taunted onto Garrick while they remain in it
-      for (const e of b.enemiesNear(u, at, 2)) {
-        b.status(e, 'taunt', 0.6, 0, u.uid);
-        b.damage(u, e, dps * 0.5, 'magic', { tag: 'dome' });
-      }
+    const t = { x: u.mem.sx ?? u.x, z: u.mem.sz ?? u.z };
+    const [dx, dz] = dirTo(u, t.x, t.z);
+    const len = Math.sqrt((t.x - u.x) ** 2 + (t.z - u.z) ** 2) + 2;
+    const sx = u.x - dx * 0.8, sz = u.z - dz * 0.8;
+    const end = clampArena({ x: u.x + dx * len, z: u.z + dz * len });
+    b.fx('spiritStag', { u, x: sx, z: sz, data: { tx: end.x, tz: end.z } });
+    const dmg = mag(u, [260, 390, 600]), heal = mag(u, [150, 225, 350]);
+    // the stag gallops at ~8 units/s: things it passes are struck in order
+    const when = (p: P) => 3 + Math.round(Math.sqrt((p.x - sx) ** 2 + (p.z - sz) ** 2) * 3.6);
+    for (const e of enemiesOnSegment(b, u, sx, sz, end.x, end.z, 0.85)) {
+      b.schedule(when(e), () => {
+        if (!e.alive) return;
+        b.damage(u, e, dmg, 'magic');
+        b.status(e, 'knockup', 0.6, 0, u.uid);
+      });
+    }
+    const w2 = 0.85 * 0.85, lx = end.x - sx, lz = end.z - sz, l2 = lx * lx + lz * lz || 1;
+    for (const a of b.allies(u)) {
+      const k = Math.max(0, Math.min(1, ((a.x - sx) * lx + (a.z - sz) * lz) / l2));
+      const px = sx + lx * k - a.x, pz = sz + lz * k - a.z;
+      if (px * px + pz * pz > w2 && a !== u) continue;
+      b.schedule(when(a), () => { if (a.alive) { b.heal(a, heal, u); b.fx('stagBlessing', { u, target: a }); } });
+    }
+  },
+};
+
+// ---------------------------------------------------------------- Rook (scarecrow, Arcanist / Hunter)
+const rook: Kit = {
+  projectile: 'lanternEmber',
+  attackHit(b, u, t) {
+    b.damage(u, t, u.stat('ad'), 'phys', { attack: true });
+    if (u.attacks % 3 === 0) {
+      b.fx('crowPeck', { u, target: t });
+      const dmg = mag(u, [40, 60, 90]);
+      b.schedule(9, () => {
+        if (!t.alive) return;
+        b.damage(u, t, dmg, 'magic', { tag: 'crow' });
+        b.status(t, 'mark', 3, 0.12, u.uid);
+      });
+    }
+  },
+  cast(b, u, a) {
+    const t = b.byId.get(a.target) ?? b.pickTarget(u);
+    if (!t) return;
+    b.fx('crowSwarm', { u, target: t, data: { dur: 1.5 } });
+    const dmg = mag(u, [170, 255, 400]) / 3;
+    b.status(t, 'silence', 1.5, 0, u.uid);
+    repeat(b, 3, 0.5, () => {
+      if (!t.alive) return;
+      for (const e of b.enemiesNear(u, t, 1)) b.damage(u, e, dmg, 'magic', { tag: 'crows' });
+    });
+  },
+  specialTarget(b, u) {
+    const c = b.bestCluster(u, 2.5);
+    u.mem.sx = c.x;
+    u.mem.sz = c.z;
+    return c.uid >= 0 ? c.uid : b.nearestEnemy(u)?.uid ?? -1;
+  },
+  special(b, u) {
+    const at = { x: u.mem.sx ?? u.x, z: u.mem.sz ?? u.z };
+    const hits = b.enemiesNear(u, at, 2.5).sort((p, q) => b.wd(at, p) - b.wd(at, q) || p.uid - q.uid);
+    b.fx('harvestMoon', { u, x: at.x, z: at.z, data: { n: hits.length } });
+    const dmg = mag(u, [200, 300, 480]), dps = mag(u, [40, 60, 90]);
+    hits.forEach((e, i) => {
+      b.schedule(10 + i * 3, () => {
+        if (!e.alive) return;
+        b.fx('crowDive', { u, target: e, data: { i } });
+        b.schedule(5, () => {
+          if (!e.alive) return;
+          b.damage(u, e, dmg, 'magic');
+          b.status(e, 'burn', 3, dps, u.uid);
+        });
+      });
     });
   },
 };
 
-// ---------------------------------------------------------------- Valka
-const valka: Kit = {
-  projectile: 'harpoon',
+// ---------------------------------------------------------------- Hilde (dwarf gunner, Ironclad / Hunter)
+const hilde: Kit = {
+  projectile: 'blunderShot',
   init(b, u) {
-    u.onDamaged.push((b, self, src) => {
-      if (!src) return;
-      if (self.mem.frostUntil > b.tick) b.status(src, 'chill', 2, 0, self.uid);
-      self.hitsTaken++;
-      if (self.hitsTaken % 4 === 0) {
-        const v = self.v([25, 35, 50]);
-        b.buff(self, { stat: 'armor', add: v, dur: 3, key: 'frostA' });
-        b.buff(self, { stat: 'mr', add: v, dur: 3, key: 'frostM' });
-        self.mem.frostUntil = b.tick + 3 * SEC;
-        b.fx('frostArmor', { u: self, data: { dur: 3 } });
+    u.onTick.push((b, self) => {
+      const still = b.tick - self.lastMoved >= 45 && !self.motion;
+      if (still && !self.mem.planted) {
+        self.mem.planted = 1;
+        const v = self.v([20, 30, 45]);
+        b.buff(self, { stat: 'armor', add: v, dur: -1, key: 'plantA' });
+        b.buff(self, { stat: 'mr', add: v, dur: -1, key: 'plantM' });
+        b.buff(self, { stat: 'as', mul: 1.15, dur: -1, key: 'plantS' });
+        b.fx('hildePlant', { u: self });
+      } else if (!still && self.mem.planted) {
+        self.mem.planted = 0;
+        self.buffs = self.buffs.filter((x) => x.key !== 'plantA' && x.key !== 'plantM' && x.key !== 'plantS');
       }
     });
   },
   attackHit(b, u, t) {
-    b.damage(u, t, u.stat('ad'), 'phys', { attack: true });
-    b.status(t, 'chill', 2, 0, u.uid);
+    const d = b.damage(u, t, u.stat('ad'), 'phys', { attack: true });
+    const near = b.enemiesNear(u, t, 0.8).filter((e) => e !== t);
+    for (const e of near) b.damage(u, e, d * 0.4, 'phys', { tag: 'x:splash' });
   },
-  castTarget: (b, u) => (b.farthestEnemy(u, 4) ?? b.pickTarget(u))?.uid ?? -1,
   cast(b, u, a) {
     const t = b.byId.get(a.target);
-    if (!t || !t.alive) return;
-    b.fx('hookChain', { u, target: t });
+    const [dx, dz] = dirTo(u, t?.x ?? a.tx, t?.z ?? a.tz);
+    b.fx('grapeshot', { u, x: u.x, z: u.z, data: { fx: dx, fz: dz } });
     const dmg = mag(u, [180, 270, 420]);
-    b.projectile(u, t, 'hook', 16, (b, tt) => {
-      if (!tt) return;
-      b.damage(u, tt, dmg, 'magic');
-      if (!tt.alive || !u.alive) return;
-      if (b.wd(u, tt) > u.rad + tt.rad + 0.4 && tt.ccImmune <= 0) {
-        const c = spotBeside(b, u, tt, false, tt.rad, tt);
-        b.moveTo(tt, c.x, c.z, 'pull', 0.35);
-      }
-      b.status(tt, 'stun', 1.35, 0, u.uid);
-      b.fx('hookYank', { u, target: tt });
-    });
-  },
-  special(b, u) {
-    const fx = u.fx, fz = u.fz;
-    b.fx('avalanche', { u, x: u.x, z: u.z, data: { fx, fz } });
     const hits = b.enemies(u).filter((e) => {
-      const dx = e.x - u.x, dz = e.z - u.z;
-      const d = Math.hypot(dx, dz);
-      return d <= 3.4 && (d < 0.5 || (dx * fx + dz * fz) / d > 0.45);
+      const ex = e.x - u.x, ez = e.z - u.z, d = Math.sqrt(ex * ex + ez * ez);
+      return d <= 3.4 && (d < 0.6 || (ex * dx + ez * dz) / d > 0.5);
     });
-    b.schedule(4, () => {
+    b.schedule(2, () => {
       for (const e of hits) {
-        b.damage(u, e, mag(u, [240, 360, 560]), 'magic');
-        b.status(e, 'freeze', 1.5, 0, u.uid);
+        if (!e.alive) continue;
+        b.damage(u, e, dmg, 'phys');
+        pushAlong(b, e, e.x - u.x, e.z - u.z, 0.9, 0.3);
       }
+    });
+    b.shove(u, -dx, -dz, 2.2);
+  },
+  specialTarget(b, u) {
+    const c = b.bestCluster(u, 1.2);
+    return c.uid >= 0 ? c.uid : b.nearestEnemy(u)?.uid ?? -1;
+  },
+  special(b, u, a) {
+    // three shells, one per beat of the volley (0.14 s apart), on the three densest spots
+    const picks: Unit[] = [];
+    const scored = b.enemies(u).map((e) => ({ e, n: b.enemiesNear(u, e, 1.2).length })).sort((p, q) => q.n - p.n || p.e.uid - q.e.uid);
+    const first = b.byId.get(a.target);
+    if (first?.alive) picks.push(first);
+    for (const s of scored) {
+      if (picks.length >= 3) break;
+      if (picks.some((p) => b.wd(p, s.e) < 1.2)) continue;
+      picks.push(s.e);
+    }
+    while (picks.length && picks.length < 3) picks.push(picks[picks.length % Math.max(1, picks.length)]);
+    const dmg = mag(u, [200, 300, 460]);
+    picks.forEach((t, i) => {
+      const at = { x: t.x, z: t.z };
+      b.schedule(i * 4, () => {
+        if (!u.alive) return;
+        b.projectile(u, null, 'mortarShell', 5, (b, _t, x, z) => {
+          b.fx('mortarBlast', { u, x, z, data: { r: 1.2, i } });
+          for (const e of b.enemiesNear(u, { x, z }, 1.2)) {
+            b.damage(u, e, dmg, 'magic');
+            b.status(e, 'stun', 1, 0, u.uid);
+          }
+        }, { tx: at.x + (i - 1) * 0.15, tz: at.z, minTime: 0.75, y: 1.4 });
+      });
     });
   },
 };
 
-// ---------------------------------------------------------------- Vex
-const vex: Kit = {
-  projectile: 'chakram',
+// ---------------------------------------------------------------- Sayo (fox ronin, Blademaster / Oracle)
+const sayo: Kit = {
+  init(b, u) {
+    u.mem.tal = u.v([2, 2, 3]);
+    u.onDamaged.push((b, self, src, amt) => {
+      if (!self.mem.tal || !src || src === self || amt <= self.maxHp * 0.1) return;
+      self.mem.tal--;
+      undo(self, amt);
+      b.fx('talisman', { u: self, data: { left: self.mem.tal } });
+    });
+  },
   attackVariant: (b, u) => ((u.attacks + 1) % 3 === 0 ? 1 : 0),
   attackHit(b, u, t) {
     b.damage(u, t, u.stat('ad'), 'phys', { attack: true });
     if (u.attacks % 3 === 0) {
-      const others = b.enemies(u).filter((e) => e !== t).sort((a, c) => hd(a, t) - hd(c, t) || a.uid - c.uid).slice(0, 2);
-      let prev = t;
-      others.forEach((e, i) => {
-        const from = prev;
-        b.schedule(2 + i * 3, () => {
-          b.fx('arc', { u: from, target: e });
-          b.damage(u, e, mag(u, [60, 90, 140]), 'magic', { tag: 'arc' });
-        });
-        prev = e;
-      });
+      b.fx('foxSpin', { u, x: u.x, z: u.z });
+      for (const e of b.enemiesNear(u, u, 1.2)) if (e !== t) b.damage(u, e, u.stat('ad') * 0.7, 'phys', { tag: 'spin' });
     }
   },
-  castTarget(b, u) {
-    const c = b.enemies(u).filter((e) => b.dist(u, e) <= 4).sort((a, c) => a.hp - c.hp || a.uid - c.uid)[0];
-    return (c ?? b.pickTarget(u))?.uid ?? -1;
-  },
-  castStart(b, u, a) {
-    const t = b.byId.get(a.target);
-    if (!t) return;
-    const c = spotBeside(b, t, u, true, u.rad, u);
-    b.fx('thunderBlinkOut', { u, x: u.x, z: u.z });
-    b.moveTo(u, c.x, c.z, 'blink', 0.12);
-    b.face(u, t.x, t.z);
-  },
-  cast(b, u, a) {
-    const t = b.byId.get(a.target);
-    b.buff(u, { stat: 'as', mul: 1.4, dur: 3, key: 'thunder' });
-    if (!t || !t.alive) return;
-    b.fx('thunderstep', { u, target: t });
-    b.damage(u, t, mag(u, [200, 300, 460]) + u.stat('ad') * 0.8, 'phys', { canCrit: true });
-  },
-  special(b, u, a) {
-    const first = b.byId.get(a.target) ?? b.nearestEnemy(u);
-    if (!first) return;
-    const chain: Unit[] = [first];
-    while (chain.length < 6) {
-      const last = chain[chain.length - 1];
-      const n = b.enemies(u).filter((e) => !chain.includes(e)).sort((x, y) => hd(x, last) - hd(y, last) || x.uid - y.uid)[0];
-      if (!n) break;
-      chain.push(n);
-    }
-    b.fx('stormwheel', { u, data: { n: chain.length } });
-    chain.forEach((e, i) => {
-      b.schedule(4 + i * 4, () => {
-        b.fx('stormwheelHit', { u: i === 0 ? u : chain[i - 1], target: e, data: { i } });
-        if (e.alive) b.damage(u, e, mag(u, [120, 180, 280]), 'magic', { tag: 'lightning' });
-      });
-    });
-  },
-};
-
-// ---------------------------------------------------------------- Mirelle
-const mirelle: Kit = {
-  projectile: 'tideArrow',
-  init(b, u) {
-    u.onAttackHit.push((b, self) => {
-      const a = b.lowestAlly(self);
-      if (a && a.hp < a.maxHp) {
-        b.heal(a, self.v([25, 35, 55]) * ap(self), self);
-        b.fx('tideHeal', { u: self, target: a });
-      }
-    });
-  },
-  castTarget: (b, u) => (b.lowestAlly(u) ?? u).uid,
-  cast(b, u, a) {
-    const t = b.byId.get(a.target) ?? u;
-    const at = { x: t.x, z: t.z };
-    b.fx('healingRain', { u, x: at.x, z: at.z, data: { dur: 3, r: 2 } });
-    const heal = mag(u, [220, 320, 480]) / 6, dmg = mag(u, [110, 160, 240]) / 6;
-    repeat(b, 6, 0.5, () => {
-      for (const x of b.alliesNear(u, at, 2)) b.heal(x, heal, u);
-      for (const e of b.enemiesNear(u, at, 2)) b.damage(u, e, dmg, 'magic', { tag: 'rain' });
-    });
-  },
-  specialTarget(b, u) {
-    const c = b.bestCluster(u, 2);
-    return (b.byId.get(c.uid) ?? b.nearestEnemy(u))?.uid ?? -1;
-  },
-  special(b, u, a) {
-    const t = b.byId.get(a.target) ?? b.nearestEnemy(u);
-    if (!t) return;
-    const x = t.x, z = t.z, at = { x, z };
-    const total = mag(u, [300, 450, 700]);
-    b.projectile(u, null, 'maelstromArrow', 14, () => {
-      b.fx('maelstrom', { u, x, z, data: { dur: 2, r: 2 } });
-      repeat(b, 5, 0.4, (i) => {
-        if (i % 2 === 0) for (const e of b.enemiesNear(u, at, 2)) pullToward(b, e, at, 0.3);
-        for (const e of b.enemiesNear(u, at, 2)) b.damage(u, e, total / 5, 'magic', { tag: 'maelstrom' });
-      });
-    }, { tx: x, tz: z, y: 1.2 });
-  },
-};
-
-// ---------------------------------------------------------------- Korrin
-const korrin: Kit = {
-  init(b, u) {
-    u.onCast.push((b, self) => {
-      self.mem.runes = Math.min(5, (self.mem.runes ?? 0) + 1);
-      const v = 12 * self.mem.runes;
-      b.buff(self, { stat: 'armor', add: v, dur: -1, key: 'runesA' });
-      b.buff(self, { stat: 'mr', add: v, dur: -1, key: 'runesM' });
-      b.fx('runicPlating', { u: self, data: { n: self.mem.runes } });
-    });
-  },
-  cast(b, u) {
-    b.fx('runeQuake', { u, x: u.x, z: u.z, data: { r: 1 } });
-    for (const e of b.enemiesNear(u, u, 1)) {
-      b.damage(u, e, mag(u, [180, 270, 420]), 'magic');
-      b.status(e, 'stun', 1, 0, u.uid);
-    }
-  },
-  specialTarget(b, u) {
-    const c = b.bestCluster(u, 2);
-    u.mem.lx = c.x;
-    u.mem.lz = c.z;
-    return c.uid;
-  },
-  specialStart(b, u, a) {
-    const c = spotBeside(b, { x: u.mem.lx ?? u.x, z: u.mem.lz ?? u.z }, u, false, u.rad, u);
-    b.moveTo(u, c.x, c.z, 'leap', (a.impact - a.start) / SEC, 2.6);
-  },
-  special(b, u) {
-    const at = { x: u.mem.lx ?? u.x, z: u.mem.lz ?? u.z };
-    b.fx('mountainsWrath', { u, x: at.x, z: at.z, data: { r: 2 } });
-    for (const e of b.enemiesNear(u, at, 2)) {
-      b.damage(u, e, mag(u, [340, 510, 800]), 'magic');
-      b.status(e, 'knockup', 1.25, 0, u.uid);
-    }
-  },
-};
-
-// ---------------------------------------------------------------- Lirael
-const lirael: Kit = {
-  init(b, u) {
-    b.buff(u, { stat: 'vamp', add: 0.2, dur: -1, key: 'sanguine' });
-    u.onHealed.push((b, self, _h, over) => {
-      if (over <= 1) return;
-      const cap = self.v([200, 300, 450]);
-      const cur = self.shields.find((s) => s.key === 'sanguine');
-      const amt = Math.min(cap, (cur?.amt ?? 0) + over);
-      self.shields = self.shields.filter((s) => s.key !== 'sanguine');
-      self.shields.push({ amt, until: b.tick + 6 * SEC, key: 'sanguine' });
-    });
-  },
-  cast(b, u) {
-    b.fx('crimsonWaltz', { u, x: u.x, z: u.z });
-    let total = 0;
-    for (const e of b.enemiesNear(u, u, 1)) total += b.damage(u, e, mag(u, [210, 310, 470]), 'magic');
-    if (total > 0) for (const a of b.alliesNear(u, u, 2)) {
-      b.heal(a, total * 0.4, u);
-      if (a !== u) b.fx('bloodLink', { u, target: a });
-    }
-  },
-  special(b, u) {
-    b.fx('bloodMoon', { u, data: { dur: 4 } });
-    let total = 0;
-    for (const e of b.enemies(u)) {
-      const tot = e.maxHp * 0.1 * Math.min(1.5, ap(u));
-      b.status(e, 'bleed', 4, tot / 4, u.uid);
-      total += tot;
-    }
-    repeat(b, 8, 0.5, () => {
-      const al = b.allies(u);
-      for (const a of al) b.heal(a, (total * 0.5) / 8 / Math.max(1, al.length), u);
-    });
-  },
-};
-
-// ---------------------------------------------------------------- Seren
-const seren: Kit = {
-  init(b, u) {
-    u.onCast.push((b, self) => { self.mem.rift = 3; });
-  },
-  attackHit(b, u, t) {
-    b.damage(u, t, u.stat('ad'), 'phys', { attack: true });
-    if (u.mem.rift > 0 && t.alive) {
-      u.mem.rift--;
-      b.damage(u, t, mag(u, [60, 90, 150]), 'magic', { tag: 'rift' });
-      b.fx('riftHit', { u, target: t });
-    }
-  },
-  castTarget: (b, u) => (b.farthestEnemy(u, 4) ?? b.pickTarget(u))?.uid ?? -1,
-  cast(b, u, a) {
-    const t = b.byId.get(a.target);
-    if (!t || !t.alive) return;
-    const ox = u.x, oz = u.z, oat = { x: u.x, z: u.z };
-    const c = spotBeside(b, t, u, true, u.rad, u);
-    b.moveTo(u, c.x, c.z, 'dash', 0.18);
-    b.fx('riftLunge', { u, target: t, x: ox, z: oz, data: { tx: u.x, tz: u.z } });
-    b.damage(u, t, mag(u, [340, 510, 900]), 'magic');
-    for (const e of enemiesOnSegment(b, u, ox, oz, u.x, u.z, 0.6)) if (e !== t) b.damage(u, e, mag(u, [100, 150, 260]), 'magic');
-    const burn = 30 * ap(u);
-    repeat(b, 4, 0.5, () => {
-      for (const e of b.enemiesNear(u, oat, 1)) b.damage(u, e, burn, 'magic', { tag: 'riftBurn' });
-    });
-  },
-  specialTarget(b, u) {
-    const c = b.bestCluster(u, 2);
-    u.mem.hx = c.x;
-    u.mem.hz = c.z;
-    return c.uid;
-  },
-  special(b, u) {
-    const at = { x: u.mem.hx ?? u.x, z: u.mem.hz ?? u.z };
-    b.fx('eventHorizon', { u, x: at.x, z: at.z, data: { dur: 1.5, r: 2 } });
-    repeat(b, 3, 0.5, () => {
-      for (const e of b.enemiesNear(u, at, 3)) pullToward(b, e, at, 0.35);
-    });
-    b.schedule(45, () => {
-      b.fx('horizonCollapse', { u, x: at.x, z: at.z, data: { r: 2 } });
-      for (const e of b.enemiesNear(u, at, 2)) b.damage(u, e, mag(u, [420, 650, 1100]), 'magic');
-    });
-  },
-};
-
-// ---------------------------------------------------------------- Oakheart
-const oakheart: Kit = {
-  init(b, u) {
-    u.onTick.push((b, self) => {
-      // pulses every 0.5s (one heal event instead of 15 tiny ones)
-      if (b.tick % 15 || b.tick - self.lastMoved <= 20 || self.hp >= self.maxHp) return;
-      b.heal(self, self.maxHp * self.v([0.02, 0.025, 0.03]) * 0.5, self);
-    });
-  },
-  cast(b, u) {
-    b.fx('thornwall', { u, x: u.x, z: u.z, data: { r: 2 } });
-    for (const e of b.enemiesNear(u, u, 2)) {
-      b.damage(u, e, mag(u, [190, 285, 440]), 'magic');
-      b.status(e, 'root', 1.5, 0, u.uid);
-    }
-    for (const a of b.alliesNear(u, u, 2)) b.shieldUnit(a, mag(u, [200, 300, 500]), 4, u, 'thorn');
-  },
-  special(b, u) {
-    const at = { x: u.x, z: u.z };
-    b.fx('grove', { u, x: u.x, z: u.z, data: { dur: 5, r: 3 } });
-    repeat(b, 10, 0.5, (i) => {
-      for (const a of b.alliesNear(u, at, 3)) b.heal(a, a.maxHp * 0.02, u);
-      if (i % 4 === 0) for (const e of b.enemiesNear(u, at, 3)) b.status(e, 'root', 1, 0, u.uid);
-    });
-  },
-};
-
-// ---------------------------------------------------------------- Sol
-const sol: Kit = {
-  projectile: (b, u, v) => (v === 1 ? 'fireball' : 'firebolt'),
-  attackVariant: (b, u) => ((u.attacks + 1) % 5 === 0 ? 1 : 0),
-  attackHit(b, u, t) {
-    b.damage(u, t, u.stat('ad'), 'phys', { attack: true });
-    b.status(t, 'burn', 3, t.maxHp * 0.02, u.uid);
-    if (u.attacks % 5 === 0) {
-      b.fx('fireBlast', { u, x: t.x, z: t.z, data: { r: 1 } });
-      for (const e of b.enemiesNear(u, t, 1)) b.damage(u, e, u.stat('ad') * 1.2 * ap(u), 'magic', { tag: 'fireball' });
-    }
-  },
-  cast(b, u) {
-    const pool = b.enemies(u);
-    const dmg = mag(u, [160, 240, 640]);
-    for (let i = 0; i < 5; i++) {
-      b.schedule(1 + i * 3, () => {
-        const live = pool.filter((e) => e.alive);
-        if (!live.length || !u.alive) return;
-        const t = live[b.rng.int(live.length)];
-        b.projectile(u, t, 'sunflare', 10, (b, tt, x, z) => {
-          b.fx('fireBlast', { u, x, z, data: { r: 0.6 } });
-          if (tt) {
-            b.damage(u, tt, dmg, 'magic');
-            for (const e of b.enemiesNear(u, tt, 1)) if (e !== tt) b.damage(u, e, dmg * 0.4, 'magic');
-          }
-        }, { data: { i } });
-      });
-    }
-  },
-  specialTarget(b, u) {
-    const c = b.bestCluster(u, 2);
-    u.mem.mx = c.x;
-    u.mem.mz = c.z;
-    return c.uid;
-  },
-  special(b, u) {
-    const x = u.mem.mx ?? u.x, z = u.mem.mz ?? u.z, at = { x, z };
-    b.fx('meteor', { u, x, z, data: { fall: 0.8, r: 2 } });
-    const dmg = mag(u, [650, 975, 2600]), burn = 60 * ap(u);
-    b.schedule(24, () => {
-      b.fx('meteorImpact', { u, x, z, data: { r: 2, dur: 3 } });
-      for (const e of b.enemiesNear(u, at, 2)) b.damage(u, e, dmg, 'magic');
-      repeat(b, 6, 0.5, () => {
-        for (const e of b.enemiesNear(u, at, 2)) b.status(e, 'burn', 1, burn, u.uid);
-      });
-    });
-  },
-};
-
-// ---------------------------------------------------------------- Astra
-const astra: Kit = {
-  projectile: 'starbolt',
-  init(b, u) {
-    u.mem.orbT = 30;
-    u.onTick.push((b, self) => {
-      if (b.tick < self.mem.orbT) return;
-      self.mem.orbT = b.tick + 2 * SEC;
-      const near = b.enemies(self).filter((e) => b.dist(self, e) <= 4);
-      for (let i = 0; i < 3 && near.length; i++) {
-        const t = near[b.rng.int(near.length)];
-        b.projectile(self, t, 'starOrb', 9, (b, tt) => {
-          if (tt) b.damage(self, tt, mag(self, [40, 60, 160]), 'magic', { tag: 'orb' });
-        }, { y: 1.6, data: { orb: i } });
-      }
-    });
-  },
-  cast(b, u) {
-    const al = b.allies(u).sort((a, c) => a.hp / a.maxHp - c.hp / c.maxHp || a.uid - c.uid).slice(0, 3);
-    for (const a of al) {
-      b.heal(a, mag(u, [230, 340, 900]), u);
-      b.buff(a, { stat: 'amp', mul: 1.2, dur: 4, key: 'starlight' });
-      b.fx('starlight', { u, target: a });
-    }
-  },
-  special(b, u) {
-    b.fx('supernova', { u, x: u.x, z: u.z });
-    b.schedule(6, () => {
-      for (const e of b.enemies(u)) {
-        b.damage(u, e, mag(u, [340, 500, 1600]), 'magic', { tag: 'supernova' });
-        b.status(e, 'stun', 1, 0, u.uid);
-      }
-      for (const a of b.allies(u)) b.heal(a, a.maxHp * 0.25, u);
-    });
-  },
-};
-
-// ---------------------------------------------------------------- Pip
-/** the enemy with the most enemies around it, skipping already-chosen spots */
-function clusterTargets(b: Battle, u: Unit, n: number, r: number): Unit[] {
-  const out: Unit[] = [];
-  const pool = b.enemies(u);
-  for (let i = 0; i < n && pool.length; i++) {
-    let best: Unit | null = null, bs = -1;
-    for (const e of pool) {
-      const s = b.enemiesNear(u, e, r).filter((x) => !out.includes(x)).length * 10 - b.dist(u, e) * 0.5;
-      if (s > bs) { bs = s; best = e; }
-    }
-    if (!best) break;
-    out.push(best);
-  }
-  while (out.length < n && out.length) out.push(out[out.length - 1]);
-  return out;
-}
-
-const pip: Kit = {
-  projectile: (b, u, v) => (v === 1 ? 'stickyBomb' : 'bomb'),
-  attackVariant: (b, u) => ((u.attacks + 1) % 4 === 0 ? 1 : 0),
-  attackHit(b, u, t) {
-    b.damage(u, t, u.stat('ad'), 'phys', { attack: true });
-    if (u.attacks % 4 === 0) {
-      b.fx('bombBlast', { u, x: t.x, z: t.z, data: { r: 1, big: 0 } });
-      for (const e of b.enemiesNear(u, t, 1)) b.damage(u, e, mag(u, [55, 85, 130]), 'magic', { tag: 'overclock' });
-    }
-  },
-  cast(b, u) {
-    const ts = clusterTargets(b, u, 3, 1);
-    const dmg = mag(u, [100, 150, 240]);
-    ts.forEach((t, i) => {
-      b.schedule(i * 5, () => {
-        if (!u.alive) return;
-        const x = t.x, z = t.z;
-        b.projectile(u, null, 'barrageBomb', 8, (b) => {
-          b.fx('bombBlast', { u, x, z, data: { r: 1, big: i === 2 ? 1 : 0 } });
-          for (const e of b.enemiesNear(u, { x, z }, 1)) {
-            b.damage(u, e, dmg, 'magic');
-            if (i === 2) b.status(e, 'stun', 0.75, 0, u.uid);
-          }
-        }, { tx: x, tz: z, y: 1.1, data: { i }, minTime: 0.45 });
-      });
-    });
-  },
-  specialTarget(b, u) {
-    const c = b.bestCluster(u, 2);
-    u.mem.bx = c.x;
-    u.mem.bz = c.z;
-    return c.uid;
-  },
-  special(b, u) {
-    const x = u.mem.bx ?? u.x, z = u.mem.bz ?? u.z, at = { x, z };
-    const dmg = mag(u, [300, 450, 700]);
-    b.projectile(u, null, 'bigBomb', 6, (b) => {
-      b.fx('bigBombFuse', { u, x, z, data: { fuse: 1, r: 2 } });
-      b.schedule(30, () => {
-        b.fx('bigBoom', { u, x, z, data: { r: 2 } });
-        for (const e of b.enemiesNear(u, at, 2)) {
-          b.damage(u, e, dmg, 'magic');
-          const dx = e.x - x, dz = e.z - z;
-          pushAlong(b, e, dx || 0.01, dz, 1.3, 0.4);
-          b.status(e, 'knockup', 0.5, 0, u.uid);
-        }
-      });
-    }, { tx: x, tz: z, y: 1.2, minTime: 0.6 });
-  },
-};
-
-// ---------------------------------------------------------------- Kira
-const kira: Kit = {
-  attackVariant: (b, u) => u.attacks % 3,
-  init(b, u) {
-    u.onAttack.push((b, self) => {
-      const n = Math.min(8, (self.mem.flow ?? 0) + 1);
-      if (n === self.mem.flow) return;
-      self.mem.flow = n;
-      b.buff(self, { stat: 'as', mul: 1 + 0.06 * n, dur: -1, key: 'flow' });
-      if (n === 8) b.fx('kiraFlowMax', { u: self });
-    });
-  },
-  cast(b, u) {
-    b.fx('cycloneKick', { u, x: u.x, z: u.z, data: { r: 1 } });
-    const dmg = mag(u, [150, 225, 350]) + u.stat('ad') * 0.6;
-    for (const e of b.enemiesNear(u, u, 1)) {
-      b.damage(u, e, dmg, 'phys');
-      pushAlong(b, e, e.x - u.x || 0.01, e.z - u.z, 0.9, 0.3);
-    }
-    b.shieldUnit(u, mag(u, [120, 180, 280]), 4, u, 'cyclone');
-  },
-  specialTarget(b, u) {
-    const c = b.bestCluster(u, 1.5);
-    u.mem.tx = c.x;
-    u.mem.tz = c.z;
-    return c.uid;
-  },
-  special(b, u) {
-    const at = { x: u.mem.tx ?? u.x, z: u.mem.tz ?? u.z };
-    b.fx('eyeOfStorm', { u, x: at.x, z: at.z, data: { dur: 3, r: 2 } });
-    const dmg = mag(u, [60, 90, 140]);
-    repeat(b, 6, 0.5, () => {
-      for (const e of b.enemiesNear(u, at, 2.5)) {
-        pullToward(b, e, at, 0.35, 0.7, 0.3);
-        b.damage(u, e, dmg, 'magic', { tag: 'storm' });
-      }
-    });
-    b.schedule(90, () => {
-      b.fx('stormRelease', { u, x: at.x, z: at.z, data: { r: 2 } });
-      for (const e of b.enemiesNear(u, at, 2)) b.status(e, 'knockup', 1, 0, u.uid);
-    });
-  },
-};
-
-// ---------------------------------------------------------------- Morwen
-const morwen: Kit = {
-  projectile: 'raven',
-  init(b, u) {
-    u.mem.scan = 0;
-    u.onTick.push((b, self) => {
-      const from = self.mem.scan;
-      self.mem.scan = b.tick;
-      for (const e of b.units) {
-        if (e.team === self.team || e.alive || e.deadAt <= from || e.deadAt > b.tick) continue;
-        if (b.dist(self, e) > 3.3) continue;
-        b.heal(self, self.maxHp * 0.1, self);
-        self.mana = Math.min(self.stat('mana'), self.mana + 20);
-        b.fx('graveHarvest', { u: self, x: e.x, z: e.z });
-      }
-    });
-  },
-  cast(b, u) {
-    const ts = b.enemies(u).sort((a, c) => c.stat('ad') * c.stat('as') - a.stat('ad') * a.stat('as') || a.uid - c.uid).slice(0, 2);
-    const per = mag(u, [200, 300, 450]) / 6;
-    for (const t of ts) {
-      b.fx('witherHex', { u, target: t, data: { dur: 3 } });
-      b.buff(t, { stat: 'amp', mul: 0.7, dur: 3, key: 'wither' });
-      repeat(b, 6, 0.5, () => { if (t.alive) b.damage(u, t, per, 'magic', { tag: 'wither' }); });
-    }
-  },
-  special(b, u) {
-    b.fx('nightOfRavens', { u, data: { dur: 1.4 } });
-    const dmg = mag(u, [250, 375, 600]);
-    const foes = b.enemies(u).slice().sort((a, c) => a.x - c.x || a.uid - c.uid);
-    let total = 0;
-    foes.forEach((e, i) => {
-      b.schedule(8 + Math.min(24, i * 2), () => {
-        if (!e.alive) return;
-        b.fx('ravenStrike', { u, target: e });
-        total += b.damage(u, e, dmg, 'magic', { tag: 'ravens' });
-        b.status(e, 'silence', 1.5, 0, u.uid);
-      });
-    });
-    b.schedule(36, () => {
-      const al = b.allies(u);
-      for (const a of al) {
-        b.heal(a, (total * 0.3) / Math.max(1, al.length), u);
-        b.fx('ravenMend', { u, target: a });
-      }
-    });
-  },
-};
-
-// ---------------------------------------------------------------- Brakka
-const brakka: Kit = {
-  attackVariant: (b, u) => u.attacks % 2,
-  init(b, u) {
-    const rage = (b: Battle, self: Unit) => {
-      const k = Math.round((1 - self.hp / self.maxHp) * 10) / 10;
-      if (k === self.mem.rage) return;
-      self.mem.rage = k;
-      b.buff(self, { stat: 'ad', mul: 1 + 0.5 * k, dur: -1, key: 'rage' });
-    };
-    u.onDamaged.push((b, self) => rage(b, self));
-    u.onHealed.push((b, self) => rage(b, self));
-  },
-  attackHit(b, u, t) {
-    const d = b.damage(u, t, u.stat('ad'), 'phys', { attack: true });
-    for (const e of b.enemiesNear(u, t, 1)) if (e !== t) b.damage(u, e, d * 0.5, 'phys', { tag: 'x:cleave' });
-  },
-  castTarget: (b, u) => (b.farthestEnemy(u, 3) ?? b.pickTarget(u))?.uid ?? -1,
   cast(b, u, a) {
     const t = b.byId.get(a.target) ?? b.pickTarget(u);
     if (!t) return;
     const ax = u.x, az = u.z;
-    const c = spotBeside(b, t, u, false, u.rad, u);
-    b.moveTo(u, c.x, c.z, 'dash', 0.3);
-    b.face(u, t.x, t.z);
-    const hits = enemiesOnSegment(b, u, ax, az, u.x, u.z, 0.8).filter((e) => e !== t);
-    b.fx('goreCharge', { u, target: t, x: ax, z: az, data: { tx: u.x, tz: u.z } });
-    const dmg = mag(u, [250, 375, 600]) + u.stat('ad');
-    b.schedule(7, () => {
-      for (const e of hits) b.status(e, 'knockup', 0.5, 0, u.uid);
-      if (!t.alive) return;
-      b.fx('goreHit', { u, target: t });
-      b.damage(u, t, dmg, 'phys');
-      b.status(t, 'stun', 1.25, 0, u.uid);
+    const c = spotBeside(b, t, u, true, u.rad, u);
+    b.moveTo(u, c.x, c.z, 'dash', 0.2);
+    const hits = enemiesOnSegment(b, u, ax, az, c.x, c.z, 0.8);
+    if (!hits.includes(t) && t.alive) hits.push(t);
+    b.fx('foxfireDraw', { u, x: ax, z: az, data: { tx: c.x, tz: c.z } });
+    const dmg = mag(u, [200, 300, 480]) + u.stat('ad'), dps = mag(u, [30, 45, 70]);
+    b.schedule(6, () => {
+      let dealt = 0;
+      for (const e of hits) {
+        if (!e.alive) continue;
+        dealt += b.damage(u, e, dmg, 'phys');
+        b.status(e, 'burn', 2, dps, u.uid);
+      }
+      if (dealt > 0) b.heal(u, dealt * 0.25, u);
     });
   },
-  specialTarget(b, u) {
-    const c = b.bestCluster(u, 2);
-    u.mem.lx = c.x;
-    u.mem.lz = c.z;
-    return c.uid;
-  },
-  specialStart(b, u, a) {
-    const c = spotBeside(b, { x: u.mem.lx ?? u.x, z: u.mem.lz ?? u.z }, u, false, u.rad, u);
-    b.moveTo(u, c.x, c.z, 'leap', (a.impact - a.start) / SEC, 3);
-  },
   special(b, u) {
-    const at = { x: u.x, z: u.z };
-    b.fx('earthshaker', { u, x: at.x, z: at.z, data: { r: 2 } });
-    const dmg = mag(u, [400, 600, 1000]) + u.stat('ad') * 1.5;
-    for (const e of b.enemiesNear(u, at, 2)) {
-      b.damage(u, e, dmg, 'phys');
-      b.status(e, 'stun', 1.5, 0, u.uid);
+    const near = b.enemies(u).filter((e) => b.dist(u, e) <= 4).sort((p, q) => b.wd(u, p) - b.wd(u, q) || p.uid - q.uid).slice(0, 5);
+    b.fx('kitsuneBloom', { u, data: { n: 9 } });
+    b.buff(u, { stat: 'as', mul: 1.3, dur: 4, key: 'kitsune' });
+    if (!near.length) return;
+    const dmg = mag(u, [90, 135, 210]);
+    for (let i = 0; i < 9; i++) {
+      const e = near[i % near.length];
+      b.schedule(8 + i * 3, () => {
+        if (!u.alive) return;
+        const t = e.alive ? e : b.nearestEnemy(u);
+        if (!t) return;
+        b.projectile(u, t, 'foxWisp', 8, (b, tt) => { if (tt) b.damage(u, tt, dmg, 'magic', { tag: 'wisp' }); }, { data: { i }, y: 1.2 });
+      });
     }
-    b.buff(u, { stat: 'dr', add: 0.4, dur: 4, key: 'earthshaker' });
   },
 };
 
-// ---------------------------------------------------------------- Nyra
-const nyra: Kit = {
-  projectile: 'sunlance',
+// ---------------------------------------------------------------- Tomo (shrine tortoise, Ironclad / Oracle)
+const tomo: Kit = {
   init(b, u) {
-    u.mem.aegisT = 6;
-    u.onTick.push((b, self) => {
-      if (b.tick < self.mem.aegisT) return;
-      self.mem.aegisT = b.tick + 8 * SEC;
-      const amt = mag(self, [150, 225, 600]);
-      b.shieldUnit(self, amt, 6, self, 'aegis');
-      b.fx('aegisWings', { u: self, target: self });
-      const a = b.lowestAlly(self, self);
-      if (a) {
-        b.shieldUnit(a, amt, 6, self, 'aegis');
-        b.fx('aegisWings', { u: self, target: a });
-      }
+    u.onDamaged.push((b, self) => {
+      if (self.mem.shell || !self.alive || self.hp > self.maxHp * 0.4) return;
+      self.mem.shell = 1;
+      b.buff(self, { stat: 'dr', add: 0.8, dur: 2, key: 'shellUp' });
+      b.fx('shellUp', { u: self, data: { dur: 2 } });
+      const per = (self.maxHp * self.v([0.15, 0.2, 0.3])) / 4;
+      repeat(b, 4, 0.5, () => { if (self.alive) b.heal(self, per, self); });
     });
   },
-  attackHit(b, u, t) {
-    const d = b.damage(u, t, u.stat('ad'), 'phys', { attack: true });
-    const dx = t.x - u.x, dz = t.z - u.z, l = Math.hypot(dx, dz) || 1;
-    const behind = enemiesOnSegment(b, u, t.x, t.z, t.x + (dx / l) * 1.6, t.z + (dz / l) * 1.6, 0.6).filter((e) => e !== t)[0];
-    if (behind) {
-      b.fx('lancePierce', { u: t, target: behind });
-      b.damage(u, behind, d * 0.5, 'phys', { tag: 'x:pierce' });
+  cast(b, u) {
+    b.fx('templeBell', { u, x: u.x, z: u.z, data: { r: 2 } });
+    const heal = mag(u, [150, 220, 350]), dmg = mag(u, [80, 120, 190]);
+    for (const a of b.alliesNear(u, u, 2)) {
+      b.heal(a, heal, u);
+      b.buff(a, { stat: 'armor', add: 25, dur: 4, key: 'bell' });
+      if (a !== u) b.fx('bellBlessing', { u, target: a });
+    }
+    for (const e of b.enemiesNear(u, u, 1.5)) {
+      b.damage(u, e, dmg, 'magic');
+      b.status(e, 'stun', 1, 0, u.uid);
     }
   },
-  castTarget(b, u) {
-    // aim down the line that skewers the most enemies
-    let best: Unit | null = null, bn = -1;
-    for (const e of b.enemies(u)) {
-      if (b.dist(u, e) > 5) continue;
-      const dx = e.x - u.x, dz = e.z - u.z, l = Math.hypot(dx, dz) || 1;
-      const n = enemiesOnSegment(b, u, u.x, u.z, u.x + (dx / l) * 6, u.z + (dz / l) * 6, 0.6).length;
-      if (n > bn) { bn = n; best = e; }
-    }
-    return (best ?? b.pickTarget(u))?.uid ?? -1;
+  special(b, u) {
+    const at = { x: u.x, z: u.z };
+    b.fx('sanctuaryShell', { u, x: at.x, z: at.z, data: { r: 2, dur: 4 } });
+    repeat(b, 8, 0.5, () => {
+      for (const a of b.alliesNear(u, at, 2)) b.buff(a, { stat: 'dr', add: 0.3, dur: 0.55, key: 'sanctuary' });
+    });
+    b.schedule(4 * SEC, () => {
+      b.fx('sanctuaryBloom', { u, x: at.x, z: at.z, data: { r: 2 } });
+      for (const a of b.alliesNear(u, at, 2)) b.heal(a, a.maxHp * 0.2, u);
+    });
+  },
+};
+
+// ---------------------------------------------------------------- Vesper (moth huntress, Blademaster / Hunter)
+function dust(b: Battle, u: Unit, e: Unit, n: number) {
+  if (!e.alive) return;
+  e.mem.dust = (e.mem.dust ?? 0) + n;
+  if (e.mem.dust < 4) return;
+  e.mem.dust = 0;
+  b.status(e, 'poison', 3, mag(u, [60, 90, 140]), u.uid);
+  b.fx('dustBloom', { u, target: e });
+}
+const vesper: Kit = {
+  projectile: 'glaive',
+  attackHit(b, u, t) {
+    b.damage(u, t, u.stat('ad'), 'phys', { attack: true });
+    dust(b, u, t, 1);
   },
   cast(b, u, a) {
-    const t = b.byId.get(a.target);
+    const t = b.byId.get(a.target) ?? b.pickTarget(u);
     if (!t) return;
-    const dx = t.x - u.x, dz = t.z - u.z, l = Math.hypot(dx, dz) || 1;
-    const ex = u.x + (dx / l) * 6, ez = u.z + (dz / l) * 6;
-    b.fx('judgementSpear', { u, x: u.x, z: u.z, data: { tx: ex, tz: ez } });
-    const dmg = mag(u, [300, 450, 1200]);
-    const hits = enemiesOnSegment(b, u, u.x, u.z, ex, ez, 0.65);
-    hits.sort((p, q) => b.wd(u, p) - b.wd(u, q));
-    hits.forEach((e) => {
-      b.schedule(Math.round(b.wd(u, e) * 1.6), () => {
-        if (!e.alive) return;
-        b.damage(u, e, dmg, 'magic');
-        b.status(e, 'stun', 0.5, 0, u.uid);
+    const chain: Unit[] = [t];
+    while (chain.length < 4) {
+      const last = chain[chain.length - 1];
+      const n = b.enemies(u).filter((e) => !chain.includes(e) && b.wd(e, last) <= 3).sort((p, q) => b.wd(p, last) - b.wd(q, last) || p.uid - q.uid)[0];
+      if (!n) break;
+      chain.push(n);
+    }
+    const dmg = mag(u, [160, 240, 380]) + u.stat('ad') * 0.5;
+    b.projectile(u, t, 'glaiveBig', 15, () => {
+      chain.forEach((e, i) => {
+        b.schedule(i * 5, () => {
+          if (i > 0) b.fx('ricochet', { u: chain[i - 1], target: e, data: { i } });
+          b.schedule(i > 0 ? 4 : 0, () => {
+            if (!e.alive) return;
+            b.damage(u, e, dmg, 'phys');
+            dust(b, u, e, 2);
+          });
+        });
       });
+      b.schedule(chain.length * 5 + 4, () => b.fx('glaiveReturn', { u, target: chain[chain.length - 1] }));
     });
   },
   specialTarget(b, u) {
-    const t = b.enemies(u).sort((a, c) => a.hp - c.hp || a.uid - c.uid)[0];
-    return (t ?? b.nearestEnemy(u))?.uid ?? -1;
+    const c = b.bestCluster(u, 1.5);
+    return c.uid >= 0 ? c.uid : b.nearestEnemy(u)?.uid ?? -1;
   },
   specialStart(b, u, a) {
     b.status(u, 'untargetable', (a.impact - a.start) / SEC, 0, u.uid);
@@ -741,22 +414,185 @@ const nyra: Kit = {
     u.mem.dx = t.x;
     u.mem.dz = t.z;
     const c = spotBeside(b, t, u, false, u.rad, u);
+    b.fx('eclipseRise', { u, x: t.x, z: t.z });
     b.moveTo(u, c.x, c.z, 'leap', (a.impact - a.start) / SEC, 4.5);
   },
   special(b, u) {
     const at = { x: u.mem.dx ?? u.x, z: u.mem.dz ?? u.z };
-    b.fx('valkyrieDescent', { u, x: at.x, z: at.z, data: { r: 1.5 } });
-    const dmg = mag(u, [620, 930, 2500]);
+    b.fx('eclipseDive', { u, x: at.x, z: at.z, data: { r: 1.5 } });
+    const dmg = mag(u, [380, 570, 1700]);
     for (const e of b.enemiesNear(u, at, 1.5)) {
       b.damage(u, e, dmg, 'magic');
       b.status(e, 'knockup', 0.75, 0, u.uid);
-    }
-    for (const a of b.alliesNear(u, u, 3)) {
-      b.heal(a, a.maxHp * 0.2, u);
-      b.buff(a, { stat: 'as', mul: 1.3, dur: 4, key: 'valkyrie' });
-      if (a !== u) b.fx('valkyrieBlessing', { u, target: a });
+      dust(b, u, e, 4);
     }
   },
 };
 
-export const KITS: Record<HeroId, Kit> = { garrick, valka, vex, mirelle, korrin, lirael, seren, oakheart, sol, astra, pip, kira, morwen, brakka, nyra, ...WAVE3 };
+// ---------------------------------------------------------------- Grimmet (rune golem, Ironclad / Arcanist)
+const grimmet: Kit = {
+  init(b, u) {
+    u.mem.heat = 0;
+    u.onDamaged.push((b, self, src, amt) => {
+      if (!src || src === self) return;
+      const cap = self.v([300, 450, 1200]);
+      const was = self.mem.heat;
+      self.mem.heat = Math.min(cap, was + amt * 0.3);
+      // the furnace reports each quarter it fills (drives the chest glow)
+      if (Math.floor((self.mem.heat / cap) * 4) > Math.floor((was / cap) * 4)) b.fx('furnaceStoke', { u: self, data: { k: self.mem.heat / cap } });
+    });
+  },
+  cast(b, u, a) {
+    const t = b.byId.get(a.target);
+    const [dx, dz] = dirTo(u, t?.x ?? a.tx, t?.z ?? a.tz);
+    const end = clampArena({ x: u.x + dx * 3.8, z: u.z + dz * 3.8 });
+    const heat = u.mem.echoing ? 0 : u.mem.heat;
+    if (!u.mem.echoing) u.mem.heat = 0;
+    const cap = u.v([300, 450, 1200]);
+    b.fx('forgeBeam', { u, x: u.x, z: u.z, data: { tx: end.x, tz: end.z, heat: heat / cap } });
+    const dmg = mag(u, [220, 330, 520]) + heat;
+    const hits = enemiesOnSegment(b, u, u.x, u.z, end.x, end.z, 0.6);
+    for (const e of hits) b.schedule(2 + Math.round(b.wd(u, e) * 1.2), () => { if (e.alive) b.damage(u, e, dmg, 'magic'); });
+  },
+  special(b, u) {
+    b.fx('earthforge', { u, x: u.x, z: u.z, data: { r: 2 } });
+    const dmg = mag(u, [300, 450, 1300]);
+    const hits = b.enemiesNear(u, u, 2);
+    for (const e of hits) {
+      b.schedule(Math.round(b.wd(u, e) * 2), () => {
+        if (!e.alive) return;
+        b.damage(u, e, dmg, 'magic');
+        b.status(e, 'knockup', 1, 0, u.uid);
+      });
+    }
+    b.buff(u, { stat: 'armor', add: 40, dur: 5, key: 'earthforgeA' });
+    b.buff(u, { stat: 'mr', add: 40, dur: 5, key: 'earthforgeM' });
+  },
+};
+
+// ---------------------------------------------------------------- Sable (ink wraith, Blademaster / Arcanist)
+function inkBorn(b: Battle, self: Unit) {
+  self.mem.inked = 1;
+  cleanse(self);
+  self.action = null;
+  b.status(self, 'untargetable', 1, 0, self.uid);
+  b.status(self, 'sunk', 1, 0, self.uid);
+  b.fx('inkSink', { u: self, x: self.x, z: self.z });
+  b.schedule(SEC, () => {
+    if (!self.alive) return;
+    const far = b.enemies(self).filter((e) => b.dist(self, e) <= 4).sort((p, q) => b.wd(self, q) - b.wd(self, p) || p.uid - q.uid)[0] ?? b.nearestEnemy(self);
+    const ox = self.x, oz = self.z;
+    if (far) {
+      const c = spotBeside(b, far, self, true, self.rad, self);
+      b.moveTo(self, c.x, c.z, 'blink', 0.08);
+      b.face(self, far.x, far.z);
+      self.target = far.uid;
+    }
+    b.fx('inkRise', { u: self, x: ox, z: oz });
+  });
+}
+const sable: Kit = {
+  init(b, u) {
+    u.onDamaged.push((b, self) => {
+      if (self.mem.inked || !self.alive || self.hp <= 0 || self.hp > self.maxHp * 0.3) return;
+      inkBorn(b, self);
+    });
+    u.beforeDeath.push((b, self) => {
+      if (self.mem.inked) return false;
+      self.hp = 1;
+      inkBorn(b, self);
+      return true;
+    });
+  },
+  cast(b, u) {
+    const hits = b.enemiesNear(u, u, 1.5).slice(0, 6);
+    b.fx('inkLash', { u, x: u.x, z: u.z, data: { n: hits.length } });
+    const dmg = mag(u, [180, 270, 700]) + u.stat('ad') * 0.6;
+    hits.forEach((e, i) => {
+      b.fx('inkTendril', { u, target: e, data: { i } });
+      b.schedule(4 + (i % 4), () => {
+        if (!e.alive) return;
+        b.damage(u, e, dmg, 'phys');
+        b.status(e, 'slow', 2, 0.3, u.uid);
+      });
+    });
+  },
+  specialTarget(b, u) {
+    return b.enemies(u).sort((p, q) => p.hp - q.hp || p.uid - q.uid)[0]?.uid ?? -1;
+  },
+  special(b, u) {
+    const ts = b.enemies(u).filter((e) => e.targetable).sort((p, q) => p.hp - q.hp || p.uid - q.uid).slice(0, 5);
+    if (!ts.length) return;
+    const dmg = mag(u, [280, 420, 1300]) + u.stat('ad');
+    const gap = 7;
+    b.status(u, 'untargetable', (ts.length * gap + 10) / SEC, 0, u.uid);
+    b.fx('abyssalCalligraphy', { u, data: { n: ts.length, gap } });
+    const dealt = new Map<Unit, number>();
+    ts.forEach((t, i) => {
+      b.schedule(i * gap, () => {
+        if (!u.alive || !t.alive) return;
+        const ox = u.x, oz = u.z;
+        const c = spotBeside(b, t, u, true, u.rad, u);
+        b.moveTo(u, c.x, c.z, 'blink', 0.06);
+        b.face(u, t.x, t.z);
+        b.fx('calligraphyStroke', { u, target: t, x: ox, z: oz, data: { i } });
+        dealt.set(t, b.damage(u, t, dmg, 'phys', { canCrit: true }));
+      });
+    });
+    b.schedule(ts.length * gap + 8, () => {
+      if (!u.alive) return;
+      b.fx('calligraphyBurst', { u, data: { n: dealt.size } });
+      for (const [t, d] of dealt) if (t.alive) { b.fx('inkBurst', { u, target: t }); b.damage(u, t, d * 0.3, 'true', { tag: 'x:ink' }); }
+    });
+  },
+};
+
+// ---------------------------------------------------------------- Lumi (jellyfish sage, Arcanist / Oracle)
+const lumi: Kit = {
+  projectile: 'pearlBolt',
+  init(b, u) {
+    u.mem.pulseT = 2 * SEC;
+    u.onTick.push((b, self) => {
+      if (b.tick < self.mem.pulseT) return;
+      self.mem.pulseT = b.tick + 3 * SEC;
+      const a = b.lowestAlly(self);
+      if (!a) return;
+      b.fx('biolume', { u: self, target: a });
+      b.heal(a, self.v([45, 70, 200]) * ap(self), self);
+      a.mana = Math.min(a.stat('mana'), a.mana + 8);
+    });
+  },
+  castTarget(b, u) {
+    // the most dangerous enemy in range: highest attack damage, then the nearest
+    const c = b.enemies(u).filter((e) => b.dist(u, e) <= 5).sort((p, q) => q.stat('ad') * q.stat('as') - p.stat('ad') * p.stat('as') || p.uid - q.uid)[0];
+    return (c ?? b.pickTarget(u))?.uid ?? -1;
+  },
+  cast(b, u, a) {
+    const t = b.byId.get(a.target);
+    if (!t || !t.alive) return;
+    b.fx('lullabyCast', { u, target: t });
+    const dmg = mag(u, [250, 375, 1100]);
+    b.projectile(u, t, 'lullabyBubble', 7, (b, tt) => {
+      if (!tt) return;
+      b.fx('lullabySeal', { u, target: tt, data: { dur: 1.5 } });
+      b.damage(u, tt, dmg, 'magic');
+      b.status(tt, 'freeze', 1.5, 0, u.uid);
+      for (const e of b.enemiesNear(u, tt, 1.2)) if (e !== tt) b.status(e, 'chill', 2, 0, u.uid);
+    }, { minTime: 0.4 });
+  },
+  special(b, u) {
+    b.fx('abyssalBloom', { u, x: u.x, z: u.z });
+    const dmg = mag(u, [280, 420, 1250]);
+    // the wave rolls out from Lumi: farther units are touched a little later
+    for (const e of b.enemies(u)) {
+      b.schedule(6 + Math.round(b.wd(u, e) * 2.5), () => {
+        if (!e.alive) return;
+        b.damage(u, e, dmg, 'magic');
+        b.status(e, 'chill', 3, 0, u.uid);
+      });
+    }
+    for (const a of b.allies(u)) b.schedule(6 + Math.round(b.wd(u, a) * 2.5), () => { if (a.alive) { b.heal(a, a.maxHp * 0.2, u); b.fx('bloomMend', { u, target: a }); } });
+  },
+};
+
+export const KITS: Record<HeroId, Kit> = { halvard, elowen, rook, hilde, sayo, tomo, vesper, grimmet, sable, lumi };
