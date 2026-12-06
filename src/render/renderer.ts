@@ -8,7 +8,7 @@
  *   6. overlay pass in screen pixels (bars, numbers)
  */
 import { type GL, Program, type Tex, type FBO, emptyTex, makeFBO } from './gl';
-import { QUAD_VS, GBUF_FS, GBUF_SPRITE_FS, FX_FS, BLOOM_MIX_FS, FULL_VS, LIGHT_FS, BRIGHT_FS, GLOW_FS, BLUR_FS, COMPOSITE_FS, OVERLAY_FS } from './shaders';
+import { QUAD_VS, GBUF_FS, GBUF_SPRITE_FS, FX_FS, BLOOM_MIX_FS, FULL_VS, LIGHT_FS, BRIGHT_FS, GLOW_FS, BLUR_FS, COPY_FS, COMPOSITE_FS, OVERLAY_FS } from './shaders';
 import { PX } from './proj';
 
 export const FLOATS = 28;
@@ -184,6 +184,8 @@ export class Renderer {
   /** G-buffer program for plain sprites and solid squares (no shape library: far fewer registers) */
   gSprite: Program;
   bloomMix: Program;
+  /** one bilinear tap: the bloom downsamples (the blur kernel at zero offset summed the same texel 5 times) */
+  copyProg: Program;
   fxProg: Program;
   lightProg: Program;
   brightProg: Program;
@@ -230,6 +232,7 @@ export class Renderer {
     this.gProg = new Program(gl, QUAD_VS, GBUF_FS, 'gbuf');
     this.gSprite = new Program(gl, QUAD_VS, GBUF_SPRITE_FS, 'gbufSprite');
     this.bloomMix = new Program(gl, FULL_VS, BLOOM_MIX_FS, 'bloomMix');
+    this.copyProg = new Program(gl, FULL_VS, COPY_FS, 'copy');
     this.gProg.use().i1('uColor', 0).i1('uNrm', 1);
     this.gSprite.use().i1('uColor', 0).i1('uNrm', 1);
     this.fxProg = new Program(gl, QUAD_VS, FX_FS, 'fx');
@@ -491,9 +494,9 @@ export class Renderer {
       pass(this.blurProg, t.tex[0], a, (p) => p.f2('uDir', 0, 1 / a.h));
     };
     blur(this.b1, this.b1t);
-    pass(this.blurProg, this.b1.tex[0], this.b2, (p) => p.f2('uDir', 0, 0));
+    pass(this.copyProg, this.b1.tex[0], this.b2);
     blur(this.b2, this.b2t);
-    pass(this.blurProg, this.b2.tex[0], this.b3, (p) => p.f2('uDir', 0, 0));
+    pass(this.copyProg, this.b2.tex[0], this.b3);
     blur(this.b3, this.b3t);
     // fold the three bloom levels into one half-res texture: the full-res composite then reads one tap, not three
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.b1t.fb);
