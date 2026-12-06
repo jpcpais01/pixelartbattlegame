@@ -14,6 +14,7 @@ import { Kind } from '../render/renderer';
 import { sfx } from '../audio/sfx';
 import { settings } from './settings';
 import { hexc } from '../view/vfx';
+import { installMetaStyle } from './meta';
 import type { Callouts } from './typer';
 
 // ------------------------------------------------------------------ result banner
@@ -278,6 +279,7 @@ export interface RunStats {
 function runRewardChip(g: Game, stats: RunStats, place: number) {
   const gold = runReward({ wins: stats.wins, place, players: g.players.length, rounds: g.round });
   earn('gold', gold);
+  installMetaStyle(); // the store's stylesheet styles this strip (direct ?play links never opened the menu)
   return h('div', { class: 'go-reward' }, icon('coin'), h('b', { class: 'mono' }, `+${gold}`), h('span', { class: 'mini dim' }, 'GOLD FOR THE STORE'));
 }
 
