@@ -549,9 +549,58 @@ def battle():
                   {'drums': -4.5, 'str': 7, 'choir': 5, 'bass': 3.5, 'lead': 1.5, 'taiko': 1})
 
 
+# ============================================================================= RAIN BED (stormy rounds)
+
+def rain(d=16.0):
+    """steady rain on stone: hiss, a soft low wash, thousands of tiny drop ticks, a few nearby plinks; seamless"""
+    n = int(d * SR)
+    t = np.arange(n) / SR
+    out = np.zeros((2, n))
+    for ch in range(2):
+        hiss = lp(bp(RNG.standard_normal(n), 900, 9000), 7000) * (0.85 + 0.15 * np.sin(2 * np.pi * t / d * 3 + ch))
+        wash = lp(np.cumsum(RNG.standard_normal(n)) * 0.02, 500)
+        wash -= lp(wash, 30)
+        out[ch] = hiss / np.max(np.abs(hiss)) * 0.35 + wash / (np.max(np.abs(wash)) + 1e-9) * 0.25
+    # drop ticks: short filtered clicks at random times, panned
+    m = int(d * 220)
+    for _ in range(m):
+        i = RNG.integers(0, n - 400)
+        f = RNG.uniform(1800, 7000)
+        L = int(RNG.uniform(0.002, 0.006) * SR)
+        tt = np.arange(L) / SR
+        c = np.sin(2 * np.pi * f * tt * (1 - 0.3 * tt / tt[-1])) * np.exp(-tt / (L / SR / 3))
+        pn = RNG.uniform(-1, 1)
+        a = RNG.uniform(0.03, 0.12)
+        out[0, i:i + L] += c * a * np.sqrt((1 - pn) / 2)
+        out[1, i:i + L] += c * a * np.sqrt((1 + pn) / 2)
+    # a few nearby plinks (drips off the arch and the lanterns)
+    for _ in range(int(d * 1.5)):
+        i = RNG.integers(0, n - 8000)
+        f = RNG.uniform(900, 1700)
+        tt = np.arange(6000) / SR
+        c = np.sin(2 * np.pi * f * (1 + 0.6 * np.exp(-tt / 0.01)) * tt) * np.exp(-tt / 0.03) * 0.12
+        pn = RNG.uniform(-0.7, 0.7)
+        out[0, i:i + 6000] += c * np.sqrt((1 - pn) / 2)
+        out[1, i:i + 6000] += c * np.sqrt((1 + pn) / 2)
+    xf = int(2.0 * SR)
+    ramp = np.linspace(0, 1, xf)
+    head = out[:, :xf] * ramp + out[:, -xf:] * (1 - ramp)
+    loop = np.concatenate([head, out[:, xf:-xf]], axis=1)
+    loop = loop / np.max(np.abs(loop)) * 0.85
+    from scipy.io import wavfile
+    wavfile.write('/tmp/rain.wav', SR, (loop.T * 32767).astype(np.int16))
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', '/tmp/rain.wav', '-c:a', 'libmp3lame', '-b:a', '96k', 'public/audio/rain.mp3'], check=True)
+    print('rain', os.path.getsize('public/audio/rain.mp3') // 1024, 'KB', f'rms {20 * np.log10(np.sqrt(np.mean(loop ** 2))):.1f} dB')
+
+
 if __name__ == '__main__':
     os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
     which = sys.argv[1:] or ['calm', 'battle']
+    if 'rain' in which:
+        rain()
+        which = [w for w in which if w != 'rain']
+        if not which:
+            sys.exit(0)
     meta = {}
     if os.path.exists('src/gen/music.json'):
         meta = json.load(open('src/gen/music.json'))

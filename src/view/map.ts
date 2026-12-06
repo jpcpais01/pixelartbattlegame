@@ -17,7 +17,7 @@ import { texFromImage, loadImage, type Tex } from '../render/gl';
 import { PPU, GROUND, HEIGHT, PX } from '../render/proj';
 
 /** time-of-day state the stage feeds the map (0 = day .. 1 = deep night) */
-export const mapEnv = { night: 0 };
+export const mapEnv = { night: 0, rain: 0 };
 import type { FxOut } from './vfx';
 import { hexX, hexZ, BENCH_Z, BENCH, benchX, COLS, ROWS, HEX_W } from '../sim/hex';
 import META from '../gen/map/map.json';
@@ -496,7 +496,7 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
       }
 
       // ---- butterflies flutter over the meadows by day (they settle away as night falls)
-      const dayK = 1 - mapEnv.night;
+      const dayK = (1 - mapEnv.night) * (1 - mapEnv.rain);
       if (dayK > 0.15) for (let i = 0; i < flies.length; i++) {
         const f = flies[i];
         const ph = f.ph + 2.1;
@@ -514,9 +514,38 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
         out.fx.push({ i: { x: Math.round(sx), y: Math.round(sy) - 1, w: 1, h: 3, kind: Kind.Square, col: [0.2, 0.15, 0.2, dayK], depth: dep - 0.0001 } });
       }
 
+      // ---- rain on stormy rounds: slanted streaks that land at scattered depths and splash
+      const rain = mapEnv.rain;
+      if (rain > 0.02) {
+        const N = Math.round(360 * rain * Math.min(2, (iw * ih) / (450 * 975)));
+        const ra = 0.62 * Math.min(1, rain * 1.4) * (1 - mapEnv.night * 0.25);
+        for (let i = 0; i < N; i++) {
+          const sp = 560 + hh(i * 3 + 1) * 180;
+          const land = ih * (0.06 + hh(i * 7 + 2) * 0.96);
+          const fall = (land + 40) / sp;
+          const P = fall + 0.14;
+          const tt = t + hh(i * 11 + 5) * P;
+          const cyc = Math.floor(tt / P);
+          const tc = tt - cyc * P;
+          const x0 = Math.round(hh(i * 13 + cyc * 17.3) * (iw + 40) - 20);
+          if (tc < fall) {
+            const y = Math.round(-40 + tc * sp);
+            const x = x0 - Math.round((land - y) * 0.2);
+            if (y < -8 || x < -4 || x > iw + 4) continue;
+            // one 1x10 streak per drop (it travels on the wind slant); a single quad keeps 300+ drops cheap
+            out.fx.push({ i: { x, y: y - 10, w: 1, h: 10, kind: Kind.Square, col: [0.8, 0.88, 1, ra], depth: 0.02 } });
+          } else {
+            // splash: a short flat flick that widens and fades
+            const k = (tc - fall) / 0.14;
+            const ly = Math.round(land), sp2 = 1 + Math.round(k * 2);
+            out.fx.push({ i: { x: x0 - sp2, y: ly - 1 - Math.round(Math.sin(k * 3.1) * 1.5), w: sp2 * 2 + 1, h: 1, kind: Kind.Square, col: [0.85, 0.92, 1, ra * (1 - k) * 0.8], depth: 0.02 } });
+          }
+        }
+      }
+
       // ---- birds: a small flock crosses the upper sky now and then
       birdT -= dt;
-      if (!birdRun && birdT <= 0) birdRun = { y: 0.1 + rnd() * 0.12, dir: rnd() < 0.5 ? 1 : -1, t0: t, n: 3 + Math.floor(rnd() * 3) };
+      if (!birdRun && birdT <= 0 && mapEnv.rain < 0.3) birdRun = { y: 0.1 + rnd() * 0.12, dir: rnd() < 0.5 ? 1 : -1, t0: t, n: 3 + Math.floor(rnd() * 3) };
       if (birdRun) {
         const el = t - birdRun.t0;
         const bx = birdRun.dir > 0 ? -20 + el * 20 : iw + 20 - el * 20;

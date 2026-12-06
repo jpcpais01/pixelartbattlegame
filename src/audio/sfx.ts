@@ -29,6 +29,8 @@ let loading = false;
 let pan = 0;
 let ambGain: GainNode | null = null;
 let ambWant = 0;
+let rainGain: GainNode | null = null;
+let rainWant = 0;
 const lastVariant = new Map<string, number>();
 const voices = new Map<string, number>();
 let total = 0;
@@ -206,7 +208,12 @@ export const sfx = {
     if (a && !ambGain) sfx.ambience(1);
     music.refresh();
   },
-  setMuted(m: boolean) { muted = m; if (ambGain) sfx.ambience(ambWant); music.refresh(); },
+  setMuted(m: boolean) {
+    muted = m;
+    if (ambGain) sfx.ambience(ambWant);
+    if (rainGain && ac) rainGain.gain.setTargetAtTime(muted ? 0 : rainWant * 0.3, ac.currentTime, 0.3);
+    music.refresh();
+  },
   get muted() { return muted; },
   play(name: string, vol = 1, pitch = 1) {
     // recording hook (tools/shot/rec-audio.mjs): log instead of needing a live audio device
@@ -251,6 +258,31 @@ export const sfx = {
     }
     ambGain.gain.cancelScheduledValues(a.currentTime);
     ambGain.gain.setTargetAtTime(muted ? 0 : ambWant * 0.22, a.currentTime, 0.6);
+  },
+  /** rain bed for stormy rounds, `level` 0..1 (loaded on first need) */
+  weather(level: number) {
+    const lv = Math.round(level * 20) / 20;
+    if (lv === rainWant) return;
+    rainWant = lv;
+    const a = ctx();
+    if (!a || !master) return;
+    if (!rainGain) {
+      if (lv <= 0) return;
+      rainGain = a.createGain();
+      rainGain.gain.value = 0;
+      rainGain.connect(master);
+      void fetch('/audio/rain.mp3').then((r) => r.arrayBuffer()).then((b) => a.decodeAudioData(b)).then((buf) => {
+        const src = a.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        src.loopStart = 0.02;
+        src.loopEnd = buf.duration - 0.03;
+        src.connect(rainGain!);
+        src.start();
+      }).catch(() => undefined);
+    }
+    rainGain.gain.cancelScheduledValues(a.currentTime);
+    rainGain.gain.setTargetAtTime(muted ? 0 : rainWant * 0.3, a.currentTime, 0.8);
   },
   /** stereo position for the next sounds (-1 left .. 1 right); set by the stage per event */
   setPan(p: number) { pan = Math.max(-1, Math.min(1, p)); },
