@@ -178,7 +178,7 @@ export function cosArt(item: Cosmetic | Loot | { kind: 'default'; hero: string }
 }
 
 export const AUG_ICON: Record<string, string> = {
-  heavensVerdict: 'sword', dragonCovenant: 'dragon', blackSun: 'eclipse', myriadEdge: 'swords', starfall: 'star', phoenix: 'phoenix', chrono: 'clock', leviathan: 'wave',
+  heavensVerdict: 'sword', dragonCovenant: 'dragon', blackSun: 'eclipse', myriadEdge: 'swords', starfall: 'star', phoenix: 'phoenix', chrono: 'clock', leviathan: 'wave', worldTree: 'wings', stormKing: 'bolt', abyssalRift: 'eclipse',
 };
 
 /** a hero (or skin) animating in place from its battle atlas: idle, attack, special, victory */
@@ -405,3 +405,78 @@ export class Hub {
 }
 
 export { p };
+
+// ------------------------------------------------------------------ live battle preview
+/**
+ * "Watch in battle": a full-screen overlay running a small live battle in the
+ * effects lab (an iframe on `?lab&preview&wear=<id>`) where the cosmetic is
+ * worn. The lab page wears it in memory only (its profile is read-only), and
+ * the previewed unit fires its ability and special early, so a hero skin's
+ * kit, or a cutscene skin's whole cinematic, shows within a few seconds.
+ */
+export function previewBattle(c: Cosmetic, host: HTMLElement = document.getElementById('ui') ?? document.body) {
+  const ids = Object.keys(HEROES);
+  let seed = 0;
+  for (const ch of c.id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const pickFrom = (pool: string[], n: number) => {
+    const out: string[] = [];
+    let s = seed || 1;
+    while (out.length < n && pool.length) { s = (s * 1103515245 + 12345) >>> 0; out.push(pool.splice(s % pool.length, 1)[0]); }
+    return out;
+  };
+  const lead = c.kind === 'hero' ? c.hero : 'garrick';
+  const rest = ids.filter((i) => i !== lead);
+  const allies = pickFrom(rest, 2), foes = pickFrom(rest, 3);
+  const q = new URLSearchParams({ a: [lead, ...allies].join(','), b: foes.join(','), wear: c.id, seed: String(3 + (seed % 50)), spread: '' });
+  if (c.kind === 'aug') q.set('aug', `${c.aug}@0`);
+  const src = `${location.pathname}?lab&preview&${q.toString().replace(/=(&|$)/g, '$1')}`;
+  installPreviewStyle();
+  const frame = h('iframe', { class: 'pv-frame', src, title: 'Battle preview' }) as HTMLIFrameElement;
+  const veil = h('div', { class: 'pv-veil' }, h('div', { class: 'pv-spin' }), h('span', { class: 'mini dim' }, 'SUMMONING THE ARENA'));
+  frame.addEventListener('load', () => setTimeout(() => veil.classList.add('off'), 600));
+  const close = () => {
+    sfx.play('click', 0.6, 0.8);
+    wrap.classList.remove('in');
+    setTimeout(() => wrap.remove(), 240);
+  };
+  const wrap = h('div', { class: 'pv-wrap', style: `--pc:${c.color}` },
+    frame, veil,
+    h('div', { class: 'pv-top' },
+      h('div', { class: 'pv-id' }, rarityTag(c.rarity), h('b', null, c.name),
+        h('span', { class: 'mini dim' }, c.kind === 'hero' ? HEROES[c.hero].name.toUpperCase() + ' · LIVE PREVIEW' : (AUG_NAMES[c.aug] ?? c.aug).toUpperCase() + ' · CUTSCENE PREVIEW')),
+      h('button', { class: 'btn icon-btn pv-x', onclick: close }, '✕')),
+    h('div', { class: 'pv-hint mini' }, c.kind === 'hero' ? 'THE SKIN\'S SPECIAL FIRES IN A FEW SECONDS' : 'THE CUTSCENE ERUPTS A FEW SECONDS INTO THE FIGHT'));
+  host.appendChild(wrap);
+  requestAnimationFrame(() => wrap.classList.add('in'));
+  return close;
+}
+
+/** small "watch in battle" button */
+export function previewBtn(c: Cosmetic, label = 'Watch in battle') {
+  return h('button', { class: 'btn pv-btn', onclick: (e: Event) => { e.stopPropagation(); sfx.play('click'); previewBattle(c); } }, icon('play', { scale: 1 }), h('span', { class: 'mini' }, label.toUpperCase()));
+}
+
+let pvStyled = false;
+function installPreviewStyle() {
+  if (pvStyled) return;
+  pvStyled = true;
+  const P = (n: number) => `calc(var(--px) * ${n})`;
+  const st = document.createElement('style');
+  st.textContent = `
+.pv-wrap{position:fixed;inset:0;z-index:80;background:#07060d;pointer-events:auto;opacity:0;transform:scale(1.04);transition:opacity .22s,transform .22s}
+.pv-wrap.in{opacity:1;transform:none}
+.pv-frame{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+.pv-veil{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${P(6)};background:radial-gradient(ellipse at 50% 45%,color-mix(in srgb,var(--pc) 25%,#120e22),#07060d 70%);transition:opacity .5s}
+.pv-veil.off{opacity:0;pointer-events:none}
+.pv-spin{width:${P(14)};height:${P(14)};background:var(--pc);box-shadow:0 0 ${P(10)} var(--pc);animation:pvspin 1s steps(8) infinite}
+@keyframes pvspin{to{transform:rotate(360deg)}}
+.pv-top{position:absolute;left:0;right:0;top:0;display:flex;align-items:flex-start;justify-content:space-between;gap:${P(4)};padding:calc(env(safe-area-inset-top) + ${P(5)}) ${P(5)} ${P(14)};background:linear-gradient(180deg,rgba(7,6,13,.92),rgba(7,6,13,.6) 60%,rgba(7,6,13,0));pointer-events:none}
+.pv-id{display:flex;flex-direction:column;align-items:flex-start;gap:${P(1)}}
+.pv-id b{font-family:'Aether',monospace;font-size:${P(14)};line-height:${P(14)};color:#fff;text-shadow:0 ${P(1)} 0 var(--ink),0 0 ${P(6)} var(--pc)}
+.pv-x{pointer-events:auto;min-width:${P(24)};min-height:${P(24)};padding:0;font-size:${P(12)}}
+.pv-hint{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + ${P(8)});text-align:center;color:#d8d0ff;text-shadow:0 ${P(1)} 0 var(--ink);pointer-events:none;animation:pvhint 4s 1 forwards}
+@keyframes pvhint{0%,70%{opacity:1}100%{opacity:0}}
+.pv-btn{gap:${P(3)};min-height:${P(22)};padding:0 ${P(6)}}
+`;
+  document.head.appendChild(st);
+}

@@ -147,4 +147,5 @@ export const cosmeticOwner = (c: Cosmetic) => (c.kind === 'hero' ? HEROES[c.hero
 export const AUG_NAMES: Record<string, string> = {
   heavensVerdict: "Heaven's Verdict", dragonCovenant: "Dragon's Covenant", blackSun: 'Black Sun', myriadEdge: 'Blade Tempest',
   starfall: 'Falling Stars', phoenix: 'Phoenix', chrono: 'Chrono Fracture', leviathan: "Leviathan's Wake",
+  worldTree: 'Bloom of the World Tree', stormKing: 'Wrath of the Storm King', abyssalRift: 'Abyssal Rift',
 };

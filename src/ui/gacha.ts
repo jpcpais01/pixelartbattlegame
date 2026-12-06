@@ -17,12 +17,12 @@ import { h, clear, U } from './core';
 import { icon } from './icons';
 import { sfx } from '../audio/sfx';
 import { buzz } from './settings';
-import { profile, onProfile } from '../meta/profile';
+import { profile, onProfile, owns } from '../meta/profile';
 import { pull, canPull, featured, legendaryChance, COST, RATES, PITY, DUPE_DUST, type PullResult, type Loot } from '../meta/gacha';
 import { RARITY, type Cosmetic, type Rarity } from '../data/skins';
 import { HEROES } from '../data/heroes';
-import { cosArt, heroAnim, rarityTag, price, cosName, dialog, fmt, curIcon, type Hub, type HubTabImpl } from './meta';
-import { COSMETIC } from '../data/skins';
+import { cosArt, heroAnim, rarityTag, price, cosName, dialog, fmt, curIcon, previewBattle, type Hub, type HubTabImpl } from './meta';
+import { COSMETIC, COSMETICS } from '../data/skins';
 import { loadSkin } from '../render/sprites';
 import { SummonScene, cardBack, cardFrame } from './summonScene';
 
@@ -42,15 +42,34 @@ export const summonTab: HubTabImpl = {
       bannerFx(),
       h('div', { class: 'gb-side l' }, cosArt(others[0], 56, 66)),
       h('div', { class: 'gb-side r' }, cosArt(others[1], 56, 66)),
-      h('div', { class: 'gb-hero' }, heroAnim(hero.id, 130, 128, { scale: 2, dir: 1, seq: ['idle', 'victory', 'idle', 'special'] }).el),
+      h('button', { class: 'gb-hero', onclick: () => { sfx.play('click'); previewBattle(hero); } }, heroAnim(hero.id, 130, 128, { scale: 2, dir: 1, seq: ['idle', 'victory', 'idle', 'special'] }).el),
       h('div', { class: 'gb-text' },
         h('div', { class: 'gb-kick mini' }, 'FEATURED TODAY · RESETS IN ' + `${Math.floor(left / 60)}H ${left % 60}M`),
         h('b', { class: 'gb-title' }, 'Celestial Summons'),
         h('div', { class: 'gb-feat' }, rarityTag('legendary'), h('b', null, cosName(hero)))));
     const chance = legendaryChance();
+    // pity meters: legendary track with the soft-pity mark, epic as ten pips
+    const lp = profile.pity.legendary, ep = profile.pity.epic;
     const pity = h('div', { class: 'gb-pity' },
-      h('div', { class: 'mini dim' }, `LEGENDARY GUARANTEED IN ${PITY.hard - profile.pity.legendary} · EPIC IN ${Math.max(1, PITY.epic - profile.pity.epic)}`),
-      h('div', { class: 'gb-bar' }, h('i', { style: `width:${Math.round((profile.pity.legendary / PITY.hard) * 100)}%` }), chance > RATES.legendary ? h('em', { class: 'mini' }, `${Math.round(chance * 100)}%`) : null));
+      h('div', { class: 'gb-prow' },
+        h('span', { class: 'mini', style: `color:${RARITY.legendary.glow}` }, 'LEGENDARY'),
+        h('div', { class: 'gb-bar' + (lp >= PITY.soft ? ' hot' : '') },
+          h('i', { style: `width:${Math.round((lp / PITY.hard) * 100)}%` }),
+          h('u', { style: `left:${Math.round((PITY.soft / PITY.hard) * 100)}%` }),
+          chance > RATES.legendary ? h('em', { class: 'mini' }, `${Math.round(chance * 100)}%`) : null),
+        h('b', { class: 'mini' }, `${PITY.hard - lp}`)),
+      h('div', { class: 'gb-prow' },
+        h('span', { class: 'mini', style: `color:${RARITY.epic.glow}` }, 'EPIC'),
+        h('div', { class: 'gb-pips' }, Array.from({ length: PITY.epic }, (_, i) => h('i', { class: i < ep ? 'on' : i === PITY.epic - 1 ? 'goal' : '' }))),
+        h('b', { class: 'mini' }, `${Math.max(1, PITY.epic - ep)}`)),
+      h('div', { class: 'mini dim gb-pnote' }, `GUARANTEED LEGENDARY IN ${PITY.hard - lp} · EPIC OR BETTER IN ${Math.max(1, PITY.epic - ep)}`));
+    // today's rate-up: tap any to watch it in a live battle
+    const rateUp = h('div', { class: 'gb-feats' }, feat.map((c) => h('button', { class: `mt-card r-legendary gb-fc`, onclick: () => { sfx.play('click'); previewBattle(c); } },
+      h('div', { class: 'art' }, cosArt(c, 74, 92)),
+      owns(c.id) ? h('div', { class: 'own mini' }, 'OWNED') : null,
+      h('i', { class: 'gb-play' }, icon('play')),
+      h('div', { class: 'nm mini' }, c.name.toUpperCase()),
+      h('div', { class: 'sub mini dim' }, c.kind === 'hero' ? HEROES[c.hero].name.toUpperCase() : 'CUTSCENE'))));
     const go = (n: 1 | 10, pay: 'shards' | 'ticket') => {
       if (!canPull(n, pay)) {
         sfx.play('click', 1, 0.6);
@@ -71,7 +90,10 @@ export const summonTab: HubTabImpl = {
         h('b', null, 'Summon ×10'), profile.tickets >= 10 ? price('ticket', 10) : price('shards', COST.ten)));
     const rates = h('button', { class: 'gb-rates mini', onclick: () => { sfx.play('click'); ratesDialog(hub); } },
       h('span', { style: `color:${RARITY.legendary.glow}` }, `LEGENDARY ${RATES.legendary * 100}%`), h('span', { style: `color:${RARITY.epic.glow}` }, `EPIC ${RATES.epic * 100}%`), h('span', { style: `color:${RARITY.rare.glow}` }, `RARE ${Math.round((1 - RATES.legendary - RATES.epic) * 100)}%`), icon('info'));
-    body.append(banner, rates, pity, btns, h('div', { class: 'mini dim gb-note' }, `A 10-SUMMON ALWAYS HOLDS AN EPIC OR BETTER · TICKETS: ${profile.tickets}`));
+    body.append(banner, rates, btns, h('div', { class: 'mini dim gb-note' }, `A 10-SUMMON ALWAYS HOLDS AN EPIC OR BETTER · TICKETS: ${profile.tickets}`),
+      h('div', { class: 'mt-sec mini' }, h('b', null, 'RATE-UP TODAY'), h('span', null, 'TAP TO WATCH IN BATTLE')), rateUp,
+      h('div', { class: 'mt-sec mini' }, h('b', null, 'PITY')), pity,
+      poolStrip());
     if (profile.history.length) {
       body.append(h('div', { class: 'mt-sec mini' }, h('b', null, 'RECENT SUMMONS')));
       body.append(h('div', { class: 'gb-hist' }, profile.history.slice(0, 12).map((r) => {
@@ -82,6 +104,22 @@ export const summonTab: HubTabImpl = {
     }
   },
 };
+
+/** everything in the pool, drifting past in two marquee rows (legendaries, then epics); owned ones are ticked */
+function poolStrip() {
+  const row = (r: 'legendary' | 'epic', dir: number) => {
+    const items = COSMETICS.filter((c) => c.rarity === r);
+    const tile = (c: Cosmetic) => h('button', { class: `gb-pt r-${r}` + (owns(c.id) ? ' own' : ''), title: c.name, onclick: () => { sfx.play('click'); previewBattle(c); } },
+      cosArt(c, 40, 40), owns(c.id) ? h('i', { class: 'gb-tick' }, '✓') : null);
+    // the track holds the list twice so the loop is seamless
+    return h('div', { class: 'gb-mq' }, h('div', { class: 'gb-mq-t', style: `animation-duration:${items.length * 2.4}s;animation-direction:${dir > 0 ? 'normal' : 'reverse'}` }, [...items, ...items].map(tile)));
+  };
+  const all = COSMETICS.filter((c) => c.rarity !== 'rare');
+  const have = all.filter((c) => owns(c.id)).length;
+  return h('div', { class: 'gb-pool' },
+    h('div', { class: 'mt-sec mini' }, h('b', null, 'IN THE POOL'), h('span', null, `${have}/${all.length} OWNED · TAP TO WATCH`)),
+    row('legendary', 1), row('epic', -1));
+}
 
 function ratesDialog(hub: Hub) {
   dialog(hub.el, (close) => [
@@ -532,7 +570,7 @@ function installGachaStyle() {
   styled = true;
   const el = document.createElement('style');
   el.textContent = `
-.gb-banner{position:relative;height:${P(178)};margin-top:${P(4)};overflow:hidden;background:radial-gradient(ellipse 70% 55% at 50% 70%,color-mix(in srgb,var(--bc2) 40%,#1a1236),#0e0a22 75%);box-shadow:inset 0 0 0 ${P(1)} var(--ink),inset 0 0 0 ${P(2)} color-mix(in srgb,var(--bc) 70%,#000),inset 0 0 0 ${P(3)} var(--ink)}
+.gb-banner{position:relative;height:${P(228)};margin-top:${P(4)};overflow:hidden;background:radial-gradient(ellipse 70% 55% at 50% 70%,color-mix(in srgb,var(--bc2) 40%,#1a1236),#0e0a22 75%);box-shadow:inset 0 0 0 ${P(1)} var(--ink),inset 0 0 0 ${P(2)} color-mix(in srgb,var(--bc) 70%,#000),inset 0 0 0 ${P(3)} var(--ink)}
 .gb-fx{position:absolute;inset:0;width:100%;height:100%}
 .gb-hero{position:absolute;left:50%;bottom:${P(40)};transform:translateX(-50%)}
 .gb-side{position:absolute;bottom:${P(66)};display:flex;flex-direction:column;align-items:center;gap:${P(1)};opacity:.92}
@@ -545,7 +583,33 @@ function installGachaStyle() {
 .gb-title{font-family:'Aether Rune','Aether',monospace;font-size:${P(20)};line-height:${P(20)};color:#fff0b0;text-shadow:0 ${P(1)} 0 var(--ink),0 0 ${P(8)} rgba(255,180,58,.7)}
 .gb-feat{display:flex;align-items:center;gap:${P(3)}}
 .gb-rates{pointer-events:auto;display:flex;justify-content:center;align-items:center;gap:${P(6)};width:100%;margin-top:${P(5)}}
-.gb-pity{display:flex;flex-direction:column;align-items:center;gap:${P(2)};margin-top:${P(5)}}
+.gb-pity{display:flex;flex-direction:column;gap:${P(4)};padding:${P(5)} ${P(6)};background:#120e22;box-shadow:inset 0 0 0 ${P(1)} var(--ink),inset 0 0 0 ${P(2)} #2a2250}
+.gb-prow{display:grid;grid-template-columns:${P(46)} 1fr ${P(16)};align-items:center;gap:${P(4)}}
+.gb-prow>b{text-align:right;color:#fff}
+.gb-pnote{text-align:center}
+.gb-bar u{position:absolute;top:${P(-2)};bottom:${P(-2)};width:${P(1)};background:#fff0a8;box-shadow:0 0 ${P(3)} #ffb43a}
+.gb-bar.hot i{animation:gbhot .8s ease-in-out infinite alternate}
+@keyframes gbhot{to{filter:brightness(1.5)}}
+.gb-pips{display:flex;gap:${P(2)}}
+.gb-pips i{flex:1;height:${P(6)};background:#0d0a18;box-shadow:inset 0 0 0 ${P(1)} #3b3170}
+.gb-pips i.on{background:linear-gradient(180deg,#e0a8ff,#a04aff);box-shadow:inset 0 0 0 ${P(1)} var(--ink)}
+.gb-pips i.goal{box-shadow:inset 0 0 0 ${P(1)} #c46bff,0 0 ${P(4)} #c46bff}
+.gb-feats{display:grid;grid-template-columns:repeat(3,1fr);gap:${P(4)}}
+.gb-fc{position:relative;display:flex;flex-direction:column;align-items:center;gap:${P(1)};padding-bottom:${P(4)};cursor:pointer}
+.gb-fc .art canvas{display:block}
+.gb-fc .nm{color:#fff0c0;text-align:center;line-height:1.2;padding:0 ${P(2)}}
+.gb-fc .sub{text-align:center}
+.gb-fc .own{position:absolute;top:${P(3)};right:${P(3)};color:#9affc0}
+.gb-play{position:absolute;left:50%;top:${P(44)};transform:translate(-50%,-50%);display:grid;place-items:center;width:${P(18)};height:${P(18)};background:rgba(7,6,13,.65);box-shadow:inset 0 0 0 ${P(1)} #ffe08a;opacity:.85}
+.gb-pool{margin-bottom:${P(6)}}
+.gb-mq{overflow:hidden;margin:0 ${P(-6)};padding:${P(2)} 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.gb-mq-t{display:flex;gap:${P(3)};width:max-content;animation:gbmq linear infinite}
+@keyframes gbmq{to{transform:translateX(-50%)}}
+.gb-pt{position:relative;border:0;padding:0;background:none;cursor:pointer;box-shadow:0 0 0 ${P(1)} var(--ink),0 0 0 ${P(2)} var(--hc);margin:${P(2)}}
+.gb-pt.r-legendary{--hc:#ffb43a}.gb-pt.r-epic{--hc:#c46bff}
+.gb-pt:not(.own) canvas{filter:saturate(.75) brightness(.85)}
+.gb-tick{position:absolute;right:${P(1)};bottom:${P(1)};display:grid;place-items:center;width:${P(9)};height:${P(9)};font-style:normal;font-size:${P(8)};color:#fff;background:#2a8a4a;box-shadow:0 0 0 ${P(1)} var(--ink)}
+.gb-hero{border:0;padding:0;background:none;cursor:pointer;pointer-events:auto}
 .gb-bar{position:relative;width:100%;height:${P(6)};background:#0d0a18;box-shadow:inset 0 0 0 ${P(1)} #3b3170}
 .gb-bar i{display:block;height:100%;background:linear-gradient(90deg,#c46bff,#ffb43a);box-shadow:inset 0 0 0 ${P(1)} var(--ink)}
 .gb-bar em{position:absolute;right:${P(2)};top:${P(-1)};font-style:normal;color:#fff0a8}

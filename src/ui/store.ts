@@ -8,7 +8,7 @@ import { sfx } from '../audio/sfx';
 import { profile, saveProfile, spend, owns, grant, dailyReady, claimDaily, claimWelcome, DAILY, WELCOME, today, type Currency } from '../meta/profile';
 import { HERO_SKINS, AUG_SKINS, RARITY, type Cosmetic } from '../data/skins';
 import { featured } from '../meta/gacha';
-import { cosArt, price, rarityTag, cosName, burstText, dialog, fmt, curIcon, type Hub, type HubTabImpl } from './meta';
+import { cosArt, price, rarityTag, cosName, burstText, dialog, fmt, curIcon, previewBtn, type Hub, type HubTabImpl } from './meta';
 
 export const SKIN_PRICE = { shards: { epic: 980, legendary: 1980 }, dust: { epic: 300, legendary: 900 } } as const;
 
@@ -38,6 +38,7 @@ function buySkin(c: Cosmetic, cur: Currency, n: number, hub: Hub, from: HTMLElem
     rarityTag(c.rarity),
     h('b', null, cosName(c)),
     h('span', { class: 'dim' }, c.line),
+    previewBtn(c),
     h('div', { class: 'row' },
       h('button', { class: 'btn wide', onclick: () => { sfx.play('click', 0.6, 0.8); close(); } }, 'Cancel'),
       h('button', { class: 'btn gold wide' + (profile[cur] < n ? ' off' : ''), onclick: () => {
