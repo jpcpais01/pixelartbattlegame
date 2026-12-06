@@ -116,8 +116,14 @@ const fx: HeroFx = {
         draw: (out) => {
           const k = t / dur;
           const a = Math.min(1, t / 0.3) * (k > 0.85 ? 1 - (k - 0.85) / 0.15 : 1);
-          put(out, 'fx', Kind.Disc, x, z, 0.015, R * 1.1, R * 1.1 * 0.383, S2, S3, { a: a * 0.3, p1: 2, bias: -40 });
-          put(out, 'add', Kind.Vortex, x, z, 0.02, R * 1.05, R * 1.05 * 0.383, S1, S3, { rot: t * 1.5, p1: 6, p2: 0.3, a: a * 0.3, inten: 0.5, bias: -35 });
+          put(out, 'fx', Kind.Disc, x, z, 0.015, R * 1.1, R * 1.1 * 0.383, S2, S3, { a: a * 0.18, p1: 2, bias: -40 });
+          put(out, 'add', Kind.Vortex, x, z, 0.02, R * 1.05, R * 1.05 * 0.383, S1, S3, { rot: t * 1.2, p1: 7, p2: 1.4, p3: 0.7, a: a * 0.35, inten: 0.5, bias: -35 });
+          // ripples rolling out from the staff
+          for (let i = 0; i < 3; i++) {
+            const q = (t * 0.6 + i / 3) % 1;
+            const w = R * (0.15 + 0.9 * q);
+            put(out, 'add', Kind.Ring, x, z, 0.025, w, w * 0.383, S0, S1, { p1: 1, a: a * (1 - q) * 0.7, inten: 0.8, bias: -32 });
+          }
           put(out, 'add', Kind.Ring, x, z, 0.03, R * 1.1, R * 1.1 * 0.383, S0, S2, { p1: 1, a: a * (0.6 + 0.2 * Math.sin(t * 5)), inten: 0.9, bias: -30 });
           // caustic sparkles drifting over the surface
           for (let i = 0; i < 8; i++) {
