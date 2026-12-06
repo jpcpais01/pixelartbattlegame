@@ -281,6 +281,9 @@ function css() {
 .card-name{white-space:nowrap;overflow:hidden;text-shadow:0 ${P(1)} 0 var(--ink)}
 .card-cost{position:absolute;right:${P(2)};top:${P(2)};z-index:4;min-width:${P(9)};height:${P(9)};display:grid;place-items:center;font-weight:700;color:#3a1e08;background:var(--gold);box-shadow:0 0 0 ${P(1)} var(--ink),inset 0 ${P(1)} 0 #fff0b0,inset 0 ${P(-1)} 0 #c47a1c;line-height:${P(9)}}
 .card-cls{position:absolute;left:${P(1)};top:${P(1)};display:flex;flex-direction:column;gap:0}
+.card-cls .cc{display:block;line-height:0}
+.card-cls .cc.hot{background:color-mix(in srgb,var(--cc) 30%,#100c1e);box-shadow:0 0 0 ${P(1)} var(--cc),0 0 ${P(4)} var(--cc);animation:clshot 1.2s steps(6) infinite}
+@keyframes clshot{50%{box-shadow:0 0 0 ${P(1)} var(--cc),0 0 ${P(1)} var(--cc)}}
 .card-copies{position:absolute;left:0;right:0;bottom:${P(16)};z-index:4;display:flex;justify-content:center}
 .copies{display:flex;align-items:center;gap:${P(2)}}
 .copies i{width:${P(4)};height:${P(4)};transform:rotate(45deg);background:#2a2250;box-shadow:0 0 0 ${P(1)} var(--ink)}

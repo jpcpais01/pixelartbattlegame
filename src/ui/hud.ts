@@ -441,7 +441,7 @@ export class Hud {
         const d = HEROES[hero];
         const port = heroCanvas(hero, m.cardW - 4, m.cardH - 4 - 12, { full: true });
         const el = h('div', { class: `card c${d.cost}`, 'data-slot': String(i), style: `--tc:${costColor(d.cost)};--hc:${d.color}` },
-          h('div', { class: 'card-art' }, port, h('span', { class: 'card-cls' }, d.classes.map((c) => icon(CLASSES[c].icon, { mini: true, color: CLASSES[c].color })))),
+          h('div', { class: 'card-art' }, port, h('span', { class: 'card-cls' }, d.classes.map((c) => h('span', { class: 'cc', 'data-c': c, style: `--cc:${CLASSES[c].color}` }, icon(CLASSES[c].icon, { mini: true, color: CLASSES[c].color }))))),
           h('span', { class: 'card-cost' }, String(d.cost)),
           h('div', { class: 'card-copies' }),
           h('div', { class: 'card-foot' }, h('span', { class: 'card-name' }, d.name)),
@@ -451,8 +451,9 @@ export class Hud {
         this.shopEl.appendChild(el);
       });
     }
-    // live state: affordability + copies + fusion readiness
+    // live state: affordability + copies + fusion readiness + synergy nudges
     const owned = g.units(me);
+    const counts = g.classCountsOf(me);
     this.shopEl.querySelectorAll<HTMLElement>('.card[data-slot]').forEach((el) => {
       const i = Number(el.dataset.slot);
       const hero = me.shop[i];
@@ -461,6 +462,11 @@ export class Hud {
       const c2 = owned.filter((u) => u.hero === hero && u.star === 2).length;
       const fuse = c1 >= 2;
       el.classList.toggle('poor', me.gold < HEROES[hero].cost);
+      // a class icon lights up when fielding this hero would complete that class's next bonus (3, 5 or 7)
+      el.querySelectorAll<HTMLElement>('.cc').forEach((ic) => {
+        const n = counts[ic.dataset.c as ClassId] ?? 0;
+        ic.classList.toggle('hot', n >= 2 && BREAKS.includes(n + 1));
+      });
       el.classList.toggle('fuse', fuse);
       el.classList.toggle('fuse3', fuse && c2 >= 2);
       const cp = el.querySelector('.card-copies')!;
