@@ -16,8 +16,10 @@ const S: HeroSkins = { hero: 'lirael', M, skins: [
     const moon = glow(['#3a5a9a', '#8ac4ff', '#dff2ff', '#ffffff', '#ffffff'], 2, 0.8, '#1a2a5a');
     const silk = cloth(['#0a1028', '#18244a', '#2a3a72', '#4a62a8', '#8aa8e0']);
     cloak(cv, silk, cloth(['#1a2a5a', '#3a5a9a', '#8ac4ff', '#dff2ff', '#ffffff']), { len: 0.75, w0: 0.12, w1: 0.3 });
-    helmWings(cv, cloth(['#3a4a6a', '#6a82a8', '#b4c8e8', '#eef4ff', '#ffffff']), moon, { size: 0.15, y: 0.06 });
-    sunRays(cv, moon, c, { n: 7, r0: 0.16, r1: 0.26, w: 0.016, y: 0.08 });
+    helmWings(cv, cloth(['#3a4a6a', '#6a82a8', '#b4c8e8', '#eef4ff', '#ffffff']), moon, { size: 0.22, y: 0.06, n: 4 });
+    // a fan of moonlit blades behind her, like a dancer's folding fan
+    backFan(cv, metal(['#2a3a5a', '#5a7aa8', '#a8c8f0', '#e8f4ff', '#ffffff']), c, { n: 7, len: 0.3, spread: 140, w: 0.024, edge: moon, dist: 0.18 });
+    sunRays(cv, moon, c, { n: 9, r0: 0.18, r1: 0.32, w: 0.02, y: 0.08 });
     streamers(cv, moon, c, { n: 2, len: 0.45, w: 0.014, from: 'waist', spread: 0.5 });
  motes(cv, P, glow(['#3a5a9a', '#8ac4ff', '#dff2ff', '#ffffff', '#ffffff']), c, { n: 5, r: 0.32, tone: 3 }); } },
   { id: 'sakura', ink: '#2a0c1e', mats: {
