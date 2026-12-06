@@ -523,6 +523,9 @@ export class Stage {
             commonFx.mvp(this.ctx(), best.uid);
             const who = best.uid;
             setTimeout(() => { if (this.battle === b) this.word(who, 'MVP', [1, 0.85, 0.4]); }, 350);
+            // nobody on the winning side fell: a flawless win earns its own word over the MVP
+            const side = b.units.filter((u) => u.team === b.winner);
+            if (side.length >= 3 && side.every((u) => u.alive)) setTimeout(() => { if (this.battle === b) this.word(who, 'FLAWLESS', [0.62, 0.95, 1]); }, 700);
           }
         }
         // survivors hurl comets at the losers' camp: mine into the enemy gate, theirs down onto my dock
