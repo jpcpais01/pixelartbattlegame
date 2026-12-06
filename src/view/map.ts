@@ -490,9 +490,28 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
         const fy = 0.45 + Math.sin(t * 0.9 + f.ph) * 0.2;
         const sx = X(fx), sy = Y(fz, fy);
         if (!onScreen(sx, sy, 3)) continue;
-        const blink = Math.max(0, Math.sin(t * 1.7 + f.ph * 5));
+        const blink = Math.max(0, Math.sin(t * 1.7 + f.ph * 5)) * (0.25 + 0.75 * mapEnv.night);
         if (blink < 0.15) continue;
         out.add.push({ i: { x: sx - 1, y: sy - 1, w: 3, h: 3, kind: Kind.Glow, p1: 1, col: [1, 1, 0.6, 1], col2: [0.6, 0.8, 0.2, 1], inten: 0.75 * blink, depth: cam.depth(fz, 40) } });
+      }
+
+      // ---- butterflies flutter over the meadows by day (they settle away as night falls)
+      const dayK = 1 - mapEnv.night;
+      if (dayK > 0.15) for (let i = 0; i < flies.length; i++) {
+        const f = flies[i];
+        const ph = f.ph + 2.1;
+        const bx = f.x + Math.sin(t * 0.42 + ph) * 1.1 + Math.sin(t * 1.3 + ph * 3) * 0.15;
+        const bz = f.z + 0.6 + Math.sin(t * 0.31 + ph * 2) * 0.8;
+        const by = 0.35 + Math.abs(Math.sin(t * 2.6 + ph)) * 0.25;
+        const sx = X(bx), sy = Y(bz, by);
+        if (!onScreen(sx, sy, 4)) continue;
+        const flap = Math.sin(t * 22 + ph * 7) > 0 ? 3 : 1;
+        const pal: RGBA[] = [[1, 0.86, 0.35, dayK], [0.96, 0.62, 0.82, dayK], [0.62, 0.86, 1, dayK]];
+        const col = pal[i % 3];
+        const dep = cam.depth(bz, 40);
+        out.fx.push({ i: { x: Math.round(sx) - flap, y: Math.round(sy) - 1, w: flap, h: 3, kind: Kind.Square, col, depth: dep } });
+        out.fx.push({ i: { x: Math.round(sx) + 1, y: Math.round(sy) - 1, w: flap, h: 3, kind: Kind.Square, col, depth: dep } });
+        out.fx.push({ i: { x: Math.round(sx), y: Math.round(sy) - 1, w: 1, h: 3, kind: Kind.Square, col: [0.2, 0.15, 0.2, dayK], depth: dep - 0.0001 } });
       }
 
       // ---- birds: a small flock crosses the upper sky now and then
