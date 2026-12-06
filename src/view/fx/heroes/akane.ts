@@ -149,6 +149,16 @@ const fx: HeroFx = {
     c.sound(e.crit ? 'crit' : 'hit', e.crit ? 0.45 : 0.2, 1.4 + h1(e.t) * 0.2);
     return true;
   },
+  // ink beads gather on the blade and drip off its tip
+  idle(c, uid, dt) {
+    const acc = (idleT.get(uid) ?? 0) + dt;
+    if (acc < 0.7) { idleT.set(uid, acc); return; }
+    idleT.set(uid, h1(acc * 97 + uid) * 0.25);
+    const q = c.point(uid, 'tip');
+    if (q) c.vfx.burst({ x: q.x, z: q.z + 0.02, y: q.y, n: 1, speed: [0, 0.05], up: [-0.2, 0], life: [0.45, 0.6], size: [1, 2], colors: [INK, INK2, RED2], kind: 'square', gravity: 5, additive: false });
+  },
 };
+
+const idleT = new Map<number, number>();
 
 export default fx;

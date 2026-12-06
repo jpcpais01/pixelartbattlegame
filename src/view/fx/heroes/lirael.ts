@@ -248,7 +248,20 @@ const fx: HeroFx = {
     } else c.sound('hit', 0.28, 1 + h1(e.t) * 0.3);
     return true;
   },
+  // a faint crimson haze curls off the twin blades
+  idle(c, uid, dt) {
+    const acc = (idleT.get(uid) ?? 0) + dt;
+    if (acc < 0.32) { idleT.set(uid, acc); return; }
+    idleT.set(uid, 0);
+    const side = (flip.get(uid) ?? 0) ^ 1;
+    flip.set(uid, side);
+    const q = c.point(uid, side ? 'tipL' : 'tip');
+    if (q) c.vfx.burst({ x: q.x, z: q.z + 0.02, y: q.y, n: 1, speed: [0, 0.12], up: [0.25, 0.55], life: [0.45, 0.75], size: [1, 1], colors: [B3, B4, B2], kind: 'glow', inten: 1.1, drag: 1.2 });
+  },
 };
+
+const idleT = new Map<number, number>();
+const flip = new Map<number, number>();
 
 void head;
 void puff;
