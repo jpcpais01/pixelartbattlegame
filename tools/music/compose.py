@@ -592,14 +592,46 @@ def rain(d=16.0):
     print('rain', os.path.getsize('public/audio/rain.mp3') // 1024, 'KB', f'rms {20 * np.log10(np.sqrt(np.mean(loop ** 2))):.1f} dB')
 
 
+
+def wind(d=20.0):
+    """hushed winter wind for snow rounds: soft low rush that swells in slow gusts, a faint airy whistle
+    riding the gust peaks; seamless loop"""
+    n = int(d * SR)
+    t = np.arange(n) / SR
+    out = np.zeros((2, n))
+    # gust envelope: a few slow swells, whole cycles over the loop so it wraps
+    g = 0.55 + 0.25 * np.sin(2 * np.pi * t / d * 3 + 0.4) + 0.2 * np.sin(2 * np.pi * t / d * 7 + 1.9)
+    g = np.clip(g, 0.15, 1.0)
+    for ch in range(2):
+        gc = np.roll(g, int(ch * 0.35 * SR))
+        rush = bp(RNG.standard_normal(n), 120, 900)
+        rush = rush / np.max(np.abs(rush))
+        air = bp(RNG.standard_normal(n), 900, 3200)
+        air = air / np.max(np.abs(air))
+        # a thin whistle: narrow band noise around a slowly wandering pitch, only on strong gusts
+        whis = bp(RNG.standard_normal(n), 1500, 1700, order=3)
+        whis = whis / np.max(np.abs(whis))
+        out[ch] = rush * gc * 0.55 + air * gc ** 2 * 0.18 + whis * np.clip(gc - 0.7, 0, 1) * 0.5
+    xf = int(2.5 * SR)
+    ramp = np.linspace(0, 1, xf)
+    head = out[:, :xf] * ramp + out[:, -xf:] * (1 - ramp)
+    loop = np.concatenate([head, out[:, xf:-xf]], axis=1)
+    loop = loop / np.max(np.abs(loop)) * 0.8
+    from scipy.io import wavfile
+    wavfile.write('/tmp/wind.wav', SR, (loop.T * 32767).astype(np.int16))
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', '/tmp/wind.wav', '-c:a', 'libmp3lame', '-b:a', '80k', 'public/audio/wind.mp3'], check=True)
+    print('wind', os.path.getsize('public/audio/wind.mp3') // 1024, 'KB', f'rms {20 * np.log10(np.sqrt(np.mean(loop ** 2))):.1f} dB')
+
+
 if __name__ == '__main__':
     os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
     which = sys.argv[1:] or ['calm', 'battle']
-    if 'rain' in which:
-        rain()
-        which = [w for w in which if w != 'rain']
-        if not which:
-            sys.exit(0)
+    for amb, fn in (('rain', rain), ('wind', wind)):
+        if amb in which:
+            fn()
+            which = [w for w in which if w != amb]
+    if not which and len(sys.argv) > 1:
+        sys.exit(0)
     meta = {}
     if os.path.exists('src/gen/music.json'):
         meta = json.load(open('src/gen/music.json'))

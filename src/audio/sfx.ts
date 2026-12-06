@@ -31,8 +31,33 @@ let loading = false;
 let pan = 0;
 let ambGain: GainNode | null = null;
 let ambWant = 0;
-let rainGain: GainNode | null = null;
-let rainWant = 0;
+/** weather loops (rain on storm rounds, a hushed wind on snow rounds), each faded by its own level */
+interface WeatherLayer { url: string; vol: number; gain: GainNode | null; want: number }
+const WEATHER: WeatherLayer[] = [{ url: '/audio/rain.mp3', vol: 0.3, gain: null, want: 0 }, { url: '/audio/wind.mp3', vol: 0.22, gain: null, want: 0 }];
+function weatherLevel(l: WeatherLayer, lv: number, tc: number) {
+  if (lv === l.want && tc > 0.5) return;
+  l.want = lv;
+  const a = ctx();
+  if (!a || !master) return;
+  if (!l.gain) {
+    if (lv <= 0) return;
+    l.gain = a.createGain();
+    l.gain.gain.value = 0;
+    l.gain.connect(master);
+    const g = l.gain;
+    void fetch(l.url).then((r) => r.arrayBuffer()).then((b) => a.decodeAudioData(b)).then((buf) => {
+      const src = a.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.loopStart = 0.02;
+      src.loopEnd = buf.duration - 0.03;
+      src.connect(g);
+      src.start();
+    }).catch(() => undefined);
+  }
+  l.gain.gain.cancelScheduledValues(a.currentTime);
+  l.gain.gain.setTargetAtTime(muted ? 0 : l.want * l.vol * fxVol, a.currentTime, tc);
+}
 const lastVariant = new Map<string, number>();
 const voices = new Map<string, number>();
 let total = 0;
@@ -220,13 +245,13 @@ export const sfx = {
       verb.gain.setTargetAtTime(0.5 * fxVol, ac.currentTime, 0.05);
     }
     if (ambGain) sfx.ambience(ambWant);
-    if (rainGain && ac) rainGain.gain.setTargetAtTime(muted ? 0 : rainWant * 0.3 * fxVol, ac.currentTime, 0.3);
+    for (const l of WEATHER) if (l.gain) weatherLevel(l, l.want, 0.3);
     music.refresh();
   },
   setMuted(m: boolean) {
     muted = m;
     if (ambGain) sfx.ambience(ambWant);
-    if (rainGain && ac) rainGain.gain.setTargetAtTime(muted ? 0 : rainWant * 0.3 * fxVol, ac.currentTime, 0.3);
+    for (const l of WEATHER) if (l.gain) weatherLevel(l, l.want, 0.3);
     music.refresh();
   },
   get muted() { return muted; },
@@ -275,29 +300,9 @@ export const sfx = {
     ambGain.gain.setTargetAtTime(muted ? 0 : ambWant * 0.22 * fxVol, a.currentTime, 0.6);
   },
   /** rain bed for stormy rounds, `level` 0..1 (loaded on first need) */
-  weather(level: number) {
-    const lv = Math.round(level * 20) / 20;
-    if (lv === rainWant) return;
-    rainWant = lv;
-    const a = ctx();
-    if (!a || !master) return;
-    if (!rainGain) {
-      if (lv <= 0) return;
-      rainGain = a.createGain();
-      rainGain.gain.value = 0;
-      rainGain.connect(master);
-      void fetch('/audio/rain.mp3').then((r) => r.arrayBuffer()).then((b) => a.decodeAudioData(b)).then((buf) => {
-        const src = a.createBufferSource();
-        src.buffer = buf;
-        src.loop = true;
-        src.loopStart = 0.02;
-        src.loopEnd = buf.duration - 0.03;
-        src.connect(rainGain!);
-        src.start();
-      }).catch(() => undefined);
-    }
-    rainGain.gain.cancelScheduledValues(a.currentTime);
-    rainGain.gain.setTargetAtTime(muted ? 0 : rainWant * 0.3 * fxVol, a.currentTime, 0.8);
+  weather(rain: number, snow = 0) {
+    weatherLevel(WEATHER[0], Math.round(rain * 20) / 20, 0.8);
+    weatherLevel(WEATHER[1], Math.round(snow * 20) / 20, 0.8);
   },
   /** stereo position for the next sounds (-1 left .. 1 right); set by the stage per event */
   setPan(p: number) { pan = Math.max(-1, Math.min(1, p)); },
