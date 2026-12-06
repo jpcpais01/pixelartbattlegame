@@ -55,7 +55,10 @@ export const profile: Profile = load();
 const listeners = new Set<() => void>();
 export function onProfile(fn: () => void) { listeners.add(fn); return () => listeners.delete(fn); }
 
+/** debug/preview pages wear cosmetics in memory only and must never write the real profile */
+let readOnly = false;
 export function saveProfile() {
+  if (readOnly) { for (const f of [...listeners]) f(); return; }
   try { localStorage.setItem(KEY, JSON.stringify(profile)); } catch { /* quota or private mode */ }
   for (const f of [...listeners]) f();
 }
@@ -133,12 +136,21 @@ export function runReward(o: { wins: number; place: number; players: number; rou
 
 /**
  * Debug / recording: `?skins=epic|legendary` wears every hero skin of that
- * rarity and `&augskins` every legendary cinematic skin, for this page load
- * only (nothing is saved).
+ * rarity, `&augskins` every legendary cinematic skin and `&wear=id,id` just
+ * those cosmetics (the in-battle preview), for this page load only: the
+ * profile turns read-only so nothing is saved.
  */
 {
   const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
   const want = q?.get('skins');
+  const wear = q?.get('wear');
+  if (want || wear || q?.has('augskins')) readOnly = true;
+  if (wear) for (const id of wear.split(',')) {
+    const c = COSMETIC[id];
+    if (!c) continue;
+    grant(id);
+    if (c.kind === 'hero') profile.equip[c.hero] = id; else profile.augEquip[c.aug] = id;
+  }
   if (want || q?.has('augskins')) {
     if (want) for (const s of HERO_SKINS) if (s.rarity === want) { grant(s.id); profile.equip[s.hero] = s.id; }
     if (q?.has('augskins')) for (const s of AUG_SKINS) { grant(s.id); profile.augEquip[s.aug] = s.id; }

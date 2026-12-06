@@ -8,6 +8,8 @@
  *   &aug=starfall             give the first unit of team a this augment (comma list ok; @i picks unit i)
  *   &seed=7                   battle seed
  *   &speed=1                  playback speed
+ *   &preview                  in-app battle preview: only the teams' atlases load, unit 1 gets
+ *                             its ability and special early, titles use the rune font
  *
  * Recording hooks: window.__manual = true stops the RAF loop; call
  * window.__frame(dt) to advance and render exactly one frame.
@@ -19,6 +21,9 @@ import { Battle, type UnitSpec } from './sim/battle';
 import { HERO_IDS, type HeroId } from './data/heroes';
 import { Rng } from './sim/rng';
 import { classCounts } from './sim/traits';
+import { Callouts } from './ui/typer';
+import { installStyle } from './ui/style';
+import { HEROES } from './data/heroes';
 
 export async function runLab(canvas: HTMLCanvasElement) {
   const q = new URLSearchParams(location.search);
@@ -31,10 +36,7 @@ export async function runLab(canvas: HTMLCanvasElement) {
   };
   resize();
   addEventListener('resize', resize);
-  await loadSheets(r.gl, [...HERO_IDS]);
-  await stage.init();
-  stage.layout();
-
+  const preview = q.has('preview');
   const seed = Number(q.get('seed') ?? 7);
   const rng = new Rng(seed);
   const star = Number(q.get('star') ?? 1);
@@ -45,6 +47,9 @@ export async function runLab(canvas: HTMLCanvasElement) {
   const A = parse(q.get('a'), 5);
   const B = parse(q.get('b'), 5);
   const augs = (q.get('aug') ?? '').split(',').filter(Boolean);
+  await loadSheets(r.gl, q.has('a') && q.has('b') ? [...new Set([...A, ...B].map((u) => u.hero))] : [...HERO_IDS]);
+  await stage.init();
+  stage.layout();
 
   const make = () => {
     const specs: UnitSpec[] = [];
@@ -78,15 +83,37 @@ export async function runLab(canvas: HTMLCanvasElement) {
       stage.startBattle(battle);
     }, 2500);
   };
-  stage.onTitle = (n, s, c, d) => showTitle(n, s, c, d);
+  // preview: the game's own rune callouts (special names over the caster, typed cinematic titles)
+  let words: Callouts | null = null;
+  if (preview) {
+    installStyle();
+    words = new Callouts(document.getElementById('ui')!);
+    stage.onTitle = (n, _s, c, d) => words!.title(n, c, d);
+    stage.onSpecial = (uid, hero) => {
+      const d = HEROES[hero as HeroId];
+      if (d) words!.special(d.special.name, d.color, uid, () => { const p = stage.posOf(uid); return p ? stage.screenOf(p.x, p.z, p.y + 2.05) : null; });
+    };
+  } else stage.onTitle = (n, s, c, d) => showTitle(n, s, c, d);
 
   const speed = Number(q.get('speed') ?? 1);
   const w = window as unknown as { __manual?: boolean; __frame?: (dt: number) => void; __stage?: Stage; __restart?: () => void };
   w.__stage = stage;
   w.__restart = () => { battle = make(); stage.startBattle(battle); };
+  let bt = 0, primed = 0, seen = battle;
   const frame = (dt: number) => {
+    if (preview) {
+      // the previewed unit shows off: ability, then special (and its legendary) without the usual wait
+      bt += dt * speed;
+      if (seen !== battle) { seen = battle; bt = 0; primed = 0; }
+      const u = battle.units.find((x) => x.uid === 1);
+      if (u && u.alive) {
+        if (primed === 0 && bt > 1.2) { u.mana = u.stat('mana'); primed = 1; }
+        if (primed === 1 && bt > 3.2) { u.special = 100; primed = 2; }
+      }
+    }
     stage.update(dt * speed);
     stage.render(dt * speed);
+    words?.update(dt * speed);
   };
   w.__frame = frame;
   let last = performance.now();

@@ -10,7 +10,7 @@ import { HERO_IDS, HEROES, type HeroId } from '../data/heroes';
 import { skinsOf, AUG_SKINS, AUG_NAMES, RARITY, HERO_SKINS, type HeroSkin, type AugSkin } from '../data/skins';
 import { owns, equip, equippedSkin, equippedAugSkin, profile } from '../meta/profile';
 import { skinsChanged } from '../view/fx/skinned';
-import { cosArt, heroAnim, rarityTag, price, AUG_ICON, type Hub, type HubTabImpl } from './meta';
+import { cosArt, heroAnim, rarityTag, price, AUG_ICON, previewBattle, previewBtn, type Hub, type HubTabImpl } from './meta';
 import { SKIN_PRICE } from './store';
 
 let focus: HeroId | null = null;
@@ -37,6 +37,7 @@ function heroDetail(body: HTMLElement, hub: Hub, hero: HeroId) {
     info.append(
       h('div', { class: 'cl-name' }, sel ? rarityTag(sel.rarity) : h('span', { class: 'mt-rt r-rare' }, 'DEFAULT'), h('b', null, sel ? sel.name : `${d.name} ${d.title}`)),
       h('div', { class: 'dim cl-line' }, sel ? sel.line : d.role),
+      ...(sel ? [previewBtn(sel)] : []),
       can
         ? h('button', { class: 'btn ' + (isEq ? 'off' : 'gold') + ' big wide', onclick: () => {
           if (isEq) return;
@@ -71,7 +72,7 @@ function augRow(s: AugSkin) {
   const own = owns(s.id);
   const on = equippedAugSkin(s.aug)?.id === s.id;
   const el = h('div', { class: `mt-card r-legendary cl-aug` + (own ? '' : ' locked') },
-    h('div', { class: 'art' }, cosArt(s, 64, 56)),
+    h('button', { class: 'art cl-aug-play', onclick: () => { sfx.play('click'); previewBattle(s); } }, cosArt(s, 64, 56), h('i', { class: 'cl-play' }, icon('play'))),
     h('div', { class: 'cl-aug-t' },
       h('b', null, s.name), h('div', { class: 'mini dim' }, AUG_NAMES[s.aug].toUpperCase()),
       h('div', { class: 'dim cl-line' }, s.line)),
@@ -139,6 +140,9 @@ function installCollStyle() {
 .cl-augs{display:flex;flex-direction:column;gap:${P(3)}}
 .cl-aug{flex-direction:row;align-items:center;gap:${P(4)}}
 .cl-aug .art{margin:${P(-3)} 0 ${P(-3)} ${P(-3)}}
+.cl-aug-play{position:relative;border:0;padding:0;background:none;cursor:pointer;pointer-events:auto}
+.cl-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:${P(18)};height:${P(18)};background:rgba(7,6,13,.7);box-shadow:inset 0 0 0 ${P(1)} #ffe08a;animation:clplay 1.6s ease-in-out infinite}
+@keyframes clplay{50%{transform:translate(-50%,-50%) scale(1.12)}}
 .cl-aug.locked .art canvas{filter:grayscale(.75) brightness(.55)}
 .cl-aug-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:${P(1)}}
 .cl-aug-t .cl-line{white-space:nowrap;overflow:hidden}
