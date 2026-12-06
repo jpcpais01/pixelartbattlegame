@@ -6,6 +6,7 @@ import type { Battle, Kit, Unit } from '../battle';
 import type { HeroId } from '../../data/heroes';
 import { ap, mag, spotBeside, enemiesOnSegment, pullToward, pushAlong, repeat } from './util';
 import { hd } from '../hex';
+import { WAVE3 } from './wave3';
 
 const SEC = 30;
 
@@ -758,4 +759,4 @@ const nyra: Kit = {
   },
 };
 
-export const KITS: Record<HeroId, Kit> = { garrick, valka, vex, mirelle, korrin, lirael, seren, oakheart, sol, astra, pip, kira, morwen, brakka, nyra };
+export const KITS: Record<HeroId, Kit> = { garrick, valka, vex, mirelle, korrin, lirael, seren, oakheart, sol, astra, pip, kira, morwen, brakka, nyra, ...WAVE3 };

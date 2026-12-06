@@ -48,6 +48,8 @@ export interface Status {
 }
 
 /** damage-over-time statuses (value = damage per second, pulses every 0.5s) */
+/** body radius (world units) for heroes that are not the standard 0.38 */
+const RAD: Partial<Record<HeroId, number>> = { oakheart: 0.48, brakka: 0.46, drakhar: 0.46, korrin: 0.42, seren: 0.42, glim: 0.42, gorrum: 0.42, tobin: 0.4, pip: 0.32, fenn: 0.32 };
 export const DOT_KINDS = new Set(['burn', 'bleed', 'poison']);
 /** minimum spacing between two legendary cinematics in one battle */
 export const LEG_GAP = sec(3);
@@ -144,7 +146,7 @@ export class Unit {
     this.x = this.px = hexX(col, row);
     this.z = this.pz = hexZ(col, row);
     this.fz = team === 0 ? -1 : 1;
-    this.rad = hero === 'oakheart' ? 0.48 : hero === 'brakka' ? 0.46 : hero === 'korrin' || hero === 'seren' ? 0.42 : hero === 'pip' ? 0.32 : 0.38;
+    this.rad = RAD[hero] ?? 0.38;
   }
   /** melee heroes walk into contact (no basic-attack projectile) */
   get melee() {
