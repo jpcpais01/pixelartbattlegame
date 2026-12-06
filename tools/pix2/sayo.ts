@@ -5,6 +5,10 @@
  * with a gold cord, three white fox tails and paper talismans orbiting her.
  * She fights with a long nodachi.
  */
+import { sketch, type SketchOpts } from './sketch';
+import * as SRC from '../pix/ren';
+import { twoHand } from '../pix/humanoid';
+import type { AnimSpec } from './hero';
 import type { Hero2, Ctx } from './hero';
 import { type Mat, lerp2, add2 } from './paint';
 import { ramp, tones } from './color';
@@ -330,19 +334,33 @@ const tailRest = (sx: number) => (p: Pose) => {
   const fan = n(p, 'tailFan');
   return va(va(vm(vn(B.Fp.z), -1), vm(vn(B.Fp.x), sx * (0.35 + fan * 0.6))), [0, 0.35 + fan * 0.6, 0]);
 };
+// ------------------------------------------------------------------ rig sketch (shared humanoid rig motion, drawn over)
+const SK: SketchOpts = { rig: SRC.BODY, fit: (q) => body({ ...base, ...q }, D), arm: D.upper + D.fore, leg: D.thigh + D.shin + D.ank, K: 32.7, map: { wpn: 'sw' }, pre: (p) => twoHand(p, 0.12) };
+const RG = SRC.ANIMS;
+const swN = (_t: number, p: Pose): Pose => {
+  const d = vn(p.sw as V3);
+  const up: V3 = Math.abs(d[2]) > 0.9 ? [0, 1, 0] : [0, 0, -1];
+  return { swN: vn(vcross(d, up)) };
+};
+const rs = (an: string, extra?: (t: number, p: Pose) => Pose) => {
+  const R = RG[an];
+  return { frames: R.frames, loop: R.loop, dur: R.dur, sample: sketch(base, R.pose, SK, extra) };
+};
+const A: Record<string, AnimSpec> = {
+  idle: rs('idle', swN),
+  run: rs('run', (t, p) => ({ ...swN(t, p), ear: 1 })),
+  attack: rs('attack', swN),
+  cast: rs('cast', (t, p) => ({ ...swN(t, p), glow: p.glow })),
+  special: rs('special', (t, p) => ({ ...swN(t, p), tailFan: Math.min(1, (p.glow as number) * 1.2), glow: p.glow })),
+  hit: rs('hit', swN),
+  death: rs('death', swN),
+  victory: rs('victory', (t, p) => ({ ...swN(t, p), tailFan: 0.6 })),
+  attack2: { frames: 12, loop: false, dur: 0.85, sample: attack2 },
+};
 const H: Hero2 = {
   id: 'sayo', W: 104, H: 104, ax: 52, ay: 90, stride: 1 / 32, bust: 50, scale: 1.2,
-  anims: {
-    idle: { frames: 8, loop: true, dur: 2, sample: idle },
-    run: { frames: 8, loop: true, dur: 0.52, sample: run },
-    attack: { frames: 10, loop: false, dur: 0.75, sample: attack },
-    attack2: { frames: 12, loop: false, dur: 0.85, sample: attack2 },
-    cast: { frames: 12, loop: false, dur: 0.85, sample: cast },
-    special: { frames: 16, loop: false, dur: 1.4, sample: special },
-    hit: { frames: 4, loop: false, dur: 0.22, sample: hit },
-    death: { frames: 12, loop: false, dur: 0.9, sample: death },
-    victory: { frames: 12, loop: false, dur: 1.2, sample: victory },
-  },
+  anims: A,
+
   strands: {
     pony: { root: (p) => at(body(p, D).Fh, 0, 5.6, -5.6), rest: (p) => va(vm(vn(body(p, D).Fh.z), -0.8), [0, -0.6, 0]), segs: 4, len: 15, stiff: 0.13, damp: 0.82, grav: 0.12 },
     tailL: { root: (p) => at(body(p, D).Fp, 0, -2, -4.5), rest: tailRest(1), segs: 4, len: 15, stiff: 0.14, damp: 0.82 },

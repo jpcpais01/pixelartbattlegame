@@ -319,3 +319,4 @@ export { M as MATS };
 
 const art: HeroArt = { INK, PPU, CELL, STRIDE, ANIMS, draw, trail };
 export default art;
+export const BODY = B;

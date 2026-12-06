@@ -5,6 +5,10 @@
  * trailing tentacles, a coral staff cradling a pearl, and bubbles drifting
  * up around her. She never touches the ground.
  */
+import { sketch, type SketchOpts } from './sketch';
+import * as SRC from '../pix/astra';
+import { twoHand } from '../pix/humanoid';
+import type { AnimSpec } from './hero';
 import type { Hero2, Ctx } from './hero';
 import { type Mat, add2 } from './paint';
 import { ramp, tones } from './color';
@@ -264,18 +268,28 @@ function draw(c: Ctx) {
   return { head: S(Fh.o), chest: S(Fc.o), handR: S(B.hR), handL: S(B.hL), tip: S(va(sTop, [0, 2.6, 0])), orb: S(va(sTop, [0, 2.6, 0])) };
 }
 
+// ------------------------------------------------------------------ rig sketch (shared humanoid rig motion, drawn over)
+const SK: SketchOpts = { rig: SRC.BODY, fit: (q) => body({ ...base, ...q }, D), arm: D.upper + D.fore, leg: D.thigh + D.shin + D.ank, K: 31.6, map: { wpn: 'st', supernova: 'spread' } };
+const RG = SRC.ANIMS;
+const pl = (t: number, p: Pose): Pose => ({ pulse: Math.max(0, Math.sin(t * Math.PI * 2 * (RG.idle.dur > 0 ? 1 : 1))) * 0.8 + ((p.glow as number) ?? 0), orb: p.glow, spread: (p.spread as number) ?? 0 });
+const rs = (an: string, extra?: (t: number, p: Pose) => Pose) => {
+  const R = RG[an];
+  return { frames: R.frames, loop: R.loop, dur: R.dur, sample: sketch(base, R.pose, SK, extra) };
+};
+const A: Record<string, AnimSpec> = {
+  idle: rs('idle', pl),
+  run: rs('run', (t, p) => ({ ...pl(t, p), stream: 1 })),
+  attack: rs('attack', pl),
+  cast: rs('cast', pl),
+  special: rs('special', pl),
+  hit: rs('hit', (t, p) => ({ ...pl(t, p), blink: 0 })),
+  death: rs('death', pl),
+  victory: rs('victory', pl),
+};
 const H: Hero2 = {
   id: 'lumi', W: 104, H: 120, ax: 52, ay: 104, stride: 1 / 32, bust: 56, scale: 1.18,
-  anims: {
-    idle: { frames: 8, loop: true, dur: 2, sample: idle },
-    run: { frames: 8, loop: true, dur: 0.8, sample: run },
-    attack: { frames: 10, loop: false, dur: 0.75, sample: attack },
-    cast: { frames: 12, loop: false, dur: 0.9, sample: cast },
-    special: { frames: 16, loop: false, dur: 1.5, sample: special },
-    hit: { frames: 4, loop: false, dur: 0.22, sample: hit },
-    death: { frames: 12, loop: false, dur: 1, sample: death },
-    victory: { frames: 12, loop: false, dur: 1.2, sample: victory },
-  },
+  anims: A,
+
   draw,
 };
 export default H;

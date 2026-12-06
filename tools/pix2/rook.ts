@@ -5,6 +5,10 @@
  * patchwork coat with ragged tails, a crooked staff with a hanging lantern
  * and his crow riding on his shoulder.
  */
+import { sketch, type SketchOpts } from './sketch';
+import * as SRC from '../pix/morwen';
+import { twoHand } from '../pix/humanoid';
+import type { AnimSpec } from './hero';
 import type { Hero2, Ctx } from './hero';
 import { type Mat, lerp2, add2 } from './paint';
 import { ramp, tones } from './color';
@@ -286,18 +290,28 @@ function draw(c: Ctx) {
   return { head: S(Fh.o), chest: S(Fc.o), tip: S(staff.tip), handR: S(B.hR), handL: S(B.hL), lantern: S(staff.tip) };
 }
 
+// ------------------------------------------------------------------ rig sketch (shared humanoid rig motion, drawn over)
+const SK: SketchOpts = { rig: SRC.BODY, fit: (q) => body({ ...base, ...q }, D), arm: D.upper + D.fore, leg: D.thigh + D.shin + D.ank, K: 36.7, map: { wpn: 'st' }, mirror: true };
+const RG = SRC.ANIMS;
+const cr = (_t: number, p: Pose): Pose => ({ lamp: 0.5 + ((p.glow as number) ?? 0) * 0.8 });
+const rs = (an: string, extra?: (t: number, p: Pose) => Pose) => {
+  const R = RG[an];
+  return { frames: R.frames, loop: R.loop, dur: R.dur, sample: sketch(base, R.pose, SK, extra) };
+};
+const A: Record<string, AnimSpec> = {
+  idle: rs('idle', cr),
+  run: rs('run', cr),
+  attack: rs('attack', cr),
+  cast: rs('cast', cr),
+  special: rs('special', (t, p) => ({ ...cr(t, p), crow: t > 0.6 ? 2 : (p.crow as number) })),
+  hit: rs('hit', cr),
+  death: rs('death', cr),
+  victory: rs('victory', cr),
+};
 const H: Hero2 = {
   id: 'rook', W: 104, H: 112, ax: 52, ay: 96, stride: 1 / 34, bust: 56, scale: 1.15,
-  anims: {
-    idle: { frames: 8, loop: true, dur: 2.2, sample: idle },
-    run: { frames: 8, loop: true, dur: 0.56, sample: run },
-    attack: { frames: 10, loop: false, dur: 0.8, sample: attack },
-    cast: { frames: 12, loop: false, dur: 0.9, sample: cast },
-    special: { frames: 16, loop: false, dur: 1.5, sample: special },
-    hit: { frames: 4, loop: false, dur: 0.22, sample: hit },
-    death: { frames: 12, loop: false, dur: 0.9, sample: death },
-    victory: { frames: 12, loop: false, dur: 1.2, sample: victory },
-  },
+  anims: A,
+
   strands: {
     tailL: { root: (p) => at(body(p, D).Fp, 4.6, 2, -3), rest: (p) => va(vm(vn(body(p, D).Fp.z), -0.35), [0.15, -1, 0]), segs: 3, len: 14, stiff: 0.15, damp: 0.82 },
     tailC: { root: (p) => at(body(p, D).Fp, 0, 2, -4.6), rest: (p) => va(vm(vn(body(p, D).Fp.z), -0.4), [0, -1, 0]), segs: 3, len: 16, stiff: 0.13, damp: 0.82 },

@@ -5,6 +5,10 @@
  * four ink tendrils curling from the back, and a giant calligraphy brush
  * whose bristles are a glossy ink blade.
  */
+import { sketch, type SketchOpts } from './sketch';
+import * as SRC from '../pix/akane';
+import { twoHand } from '../pix/humanoid';
+import type { AnimSpec } from './hero';
 import type { Hero2, Ctx } from './hero';
 import { type Mat, add2, lerp2 } from './paint';
 import { ramp, tones } from './color';
@@ -259,18 +263,28 @@ function draw(c: Ctx) {
   return { head: S(Fh.o), chest: S(Fc.o), tip: S(BR.tip), handR: S(B.hR), handL: S(B.hL) };
 }
 
+// ------------------------------------------------------------------ rig sketch (shared humanoid rig motion, drawn over)
+const SK: SketchOpts = { rig: SRC.BODY, fit: (q) => body({ ...base, ...q }, D), arm: D.upper + D.fore, leg: D.thigh + D.shin + D.ank, K: 35, map: { wpn: 'br' }, pre: (p) => twoHand(p, 0.12) };
+const RG = SRC.ANIMS;
+const own = { cast, hit, death };
+const rs = (an: string, extra?: (t: number, p: Pose) => Pose) => {
+  const R = RG[an];
+  return { frames: R.frames, loop: R.loop, dur: R.dur, sample: sketch(base, R.pose, SK, extra) };
+};
+const A: Record<string, AnimSpec> = {
+  idle: rs('idle', undefined),
+  run: rs('run', undefined),
+  attack: rs('attack', undefined),
+  cast: rs('cast', (t, p) => ({ lash: own.cast(t).lash, glow: Math.max(p.glow as number, own.cast(t).glow as number) })),
+  special: rs('special', (t, p) => ({ lash: (p.glow as number) * 0.8, glow: p.glow })),
+  hit: rs('hit', (t) => ({ eye: own.hit(t).eye, lash: own.hit(t).lash })),
+  death: rs('death', (t) => ({ sink: own.death(t).sink, sq: own.death(t).sq, eye: own.death(t).eye })),
+  victory: rs('victory', (t, p) => ({ lash: 0.4, glow: p.glow })),
+};
 const H: Hero2 = {
   id: 'sable', W: 112, H: 112, ax: 56, ay: 94, stride: 1 / 32, bust: 50, scale: 1.18,
-  anims: {
-    idle: { frames: 8, loop: true, dur: 2.2, sample: idle },
-    run: { frames: 8, loop: true, dur: 0.52, sample: run },
-    attack: { frames: 10, loop: false, dur: 0.75, sample: attack },
-    cast: { frames: 12, loop: false, dur: 0.85, sample: cast },
-    special: { frames: 16, loop: false, dur: 1.4, sample: special },
-    hit: { frames: 4, loop: false, dur: 0.22, sample: hit },
-    death: { frames: 12, loop: false, dur: 0.9, sample: death },
-    victory: { frames: 12, loop: false, dur: 1.2, sample: victory },
-  },
+  anims: A,
+
   draw,
 };
 export default H;

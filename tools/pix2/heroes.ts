@@ -9,5 +9,6 @@ import vesper from './vesper';
 import grimmet from './grimmet';
 import sable from './sable';
 import tomo from './tomo';
+import lumi from './lumi';
 
-export const HEROES2: Record<string, Hero2> = { halvard, elowen, hilde, sayo, rook, vesper, grimmet, sable, tomo };
+export const HEROES2: Record<string, Hero2> = { halvard, elowen, hilde, sayo, rook, vesper, grimmet, sable, tomo, lumi };

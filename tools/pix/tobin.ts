@@ -202,3 +202,4 @@ export const PPU = 50;
 
 const art: HeroArt = { INK, PPU, CELL, STRIDE, ANIMS, draw, trail };
 export default art;
+export const BODY = B;

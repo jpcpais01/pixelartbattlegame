@@ -5,6 +5,10 @@
  * leaf skirt, wrapped legs, a quiver of green-fletched arrows and a pale
  * vine-wound longbow.
  */
+import { sketch, type SketchOpts } from './sketch';
+import * as SRC from '../pix/mirelle';
+import { twoHand } from '../pix/humanoid';
+import type { AnimSpec } from './hero';
 import type { Hero2, Ctx } from './hero';
 import { type Mat, lerp2, add2 } from './paint';
 import { ramp, tones } from './color';
@@ -324,18 +328,36 @@ function draw(c: Ctx) {
   return { head: S(Fh.o), chest: S(Fc.o), tip: S(va(B.hL, vm(vn(v3(p, 'aim')), 4))), handR: S(B.hR), handL: S(B.hL) };
 }
 
+// ------------------------------------------------------------------ rig sketch (shared humanoid rig motion, drawn over)
+const SK: SketchOpts = { rig: SRC.BODY, fit: (q) => body({ ...base, ...q }, D), arm: D.upper + D.fore, leg: D.thigh + D.shin + D.ank, K: 34.3, map: { aim: 'aim', draw: 'draw', arrow: 'nock' }, pre: (p) => {
+  const a = vn(p.aim as V3), hl = p.handL as V3;
+  const nk = vs(hl, vm(a, 0.1 + 0.42 * ((p.draw as number) ?? 0)));
+  return { ...p, handR: vlerp(p.handR as V3, nk, Math.min(1, (p.pull as number) ?? 0)) };
+} };
+const RG = SRC.ANIMS;
+const bowUp = (_t: number, p: Pose): Pose => {
+  const a = vn(p.aim as V3);
+  const u0: V3 = [0.12, 1, 0];
+  return { bowU: vn(vs(u0, vm(a, u0[0] * a[0] + u0[1] * a[1] + u0[2] * a[2]))) };
+};
+const rs = (an: string, extra?: (t: number, p: Pose) => Pose) => {
+  const R = RG[an];
+  return { frames: R.frames, loop: R.loop, dur: R.dur, sample: sketch(base, R.pose, SK, extra) };
+};
+const A: Record<string, AnimSpec> = {
+  idle: rs('idle', bowUp),
+  run: rs('run', bowUp),
+  attack: rs('attack', bowUp),
+  cast: rs('cast', (t, p) => ({ ...bowUp(t, p), nock: (p.nock as number) > 0.5 ? 3 : 0 })),
+  special: rs('special', (t, p) => ({ ...bowUp(t, p), glow: p.glow })),
+  hit: rs('hit', bowUp),
+  death: rs('death', bowUp),
+  victory: rs('victory', bowUp),
+};
 const H: Hero2 = {
   id: 'elowen', W: 96, H: 104, ax: 48, ay: 90, stride: 1 / 32, bust: 50, scale: 1.2,
-  anims: {
-    idle: { frames: 8, loop: true, dur: 2, sample: idle },
-    run: { frames: 8, loop: true, dur: 0.56, sample: run },
-    attack: { frames: 10, loop: false, dur: 0.8, sample: attack },
-    cast: { frames: 12, loop: false, dur: 0.9, sample: cast },
-    special: { frames: 16, loop: false, dur: 1.3, sample: special },
-    hit: { frames: 4, loop: false, dur: 0.22, sample: hit },
-    death: { frames: 12, loop: false, dur: 0.9, sample: death },
-    victory: { frames: 12, loop: false, dur: 1.2, sample: victory },
-  },
+  anims: A,
+
   strands: {
     braid: { root: (p) => at(body(p, D).Fh, 0, -1, -6.5), rest: (p) => va(vm(vn(body(p, D).Fc.z), -0.25), [0, -1, 0]), segs: 4, len: 17, stiff: 0.16, damp: 0.8, grav: 0.1 },
     capeL: { root: (p) => at(body(p, D).Fc, -6, 7.5, -2.5), rest: (p) => va(vm(body(p, D).Fc.z, -0.35), [0, -1, 0]), segs: 3, len: 13, stiff: 0.18, damp: 0.8 },

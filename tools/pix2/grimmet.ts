@@ -5,6 +5,10 @@
  * boulder shoulders with one ember eye slit, huge stone fists and three rune
  * stones that orbit him.
  */
+import { sketch, type SketchOpts } from './sketch';
+import * as SRC from '../pix/glim';
+import { twoHand } from '../pix/humanoid';
+import type { AnimSpec } from './hero';
 import type { Hero2, Ctx } from './hero';
 import { type Mat, add2, lerp2 } from './paint';
 import { ramp, tones } from './color';
@@ -276,18 +280,28 @@ function draw(c: Ctx) {
   return { head: S(Fh.o), chest: S(hc), handR: S(B.hR), handL: S(B.hL), tip: S(vlerp(B.hR, B.hL, 0.5)), heart: S(hc) };
 }
 
+// ------------------------------------------------------------------ rig sketch (shared humanoid rig motion, drawn over)
+const SK: SketchOpts = { rig: SRC.BODY, fit: (q) => body({ ...base, ...q }, D), arm: D.upper + D.fore, leg: D.thigh + D.shin + D.ank, K: 41.8 };
+const RG = SRC.ANIMS;
+const ht = (_t: number, p: Pose): Pose => ({ heart: 0.5 + ((p.glow as number) ?? 0) * 1.5 });
+const rs = (an: string, extra?: (t: number, p: Pose) => Pose) => {
+  const R = RG[an];
+  return { frames: R.frames, loop: R.loop, dur: R.dur, sample: sketch(base, R.pose, SK, extra) };
+};
+const A: Record<string, AnimSpec> = {
+  idle: rs('idle', ht),
+  run: rs('run', ht),
+  attack: rs('attack', ht),
+  cast: rs('cast', (t, p) => ({ ...ht(t, p), open: Math.min(1, (p.glow as number) * 1.4) })),
+  special: rs('special', ht),
+  hit: rs('hit', ht),
+  death: rs('death', (t, p) => ({ heart: 0.5 * (1 - t), eye: 1 - t })),
+  victory: rs('victory', ht),
+};
 const H: Hero2 = {
   id: 'grimmet', W: 136, H: 136, ax: 68, ay: 112, stride: 1 / 28, bust: 52, scale: 1.25,
-  anims: {
-    idle: { frames: 8, loop: true, dur: 2.2, sample: idle },
-    run: { frames: 8, loop: true, dur: 0.64, sample: run },
-    attack: { frames: 12, loop: false, dur: 0.9, sample: attack },
-    cast: { frames: 12, loop: false, dur: 0.95, sample: cast },
-    special: { frames: 16, loop: false, dur: 1.4, sample: special },
-    hit: { frames: 4, loop: false, dur: 0.24, sample: hit },
-    death: { frames: 12, loop: false, dur: 1, sample: death },
-    victory: { frames: 12, loop: false, dur: 1.2, sample: victory },
-  },
+  anims: A,
+
   draw,
 };
 export default H;

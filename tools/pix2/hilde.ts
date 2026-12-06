@@ -5,6 +5,10 @@
  * riveted pauldron, big gloves and boots, a powder keg on her back and a
  * bell-mouthed brass hand cannon.
  */
+import { sketch, type SketchOpts } from './sketch';
+import * as SRC from '../pix/gorrum';
+import { twoHand } from '../pix/humanoid';
+import type { AnimSpec } from './hero';
 import type { Hero2, Ctx } from './hero';
 import { type Mat, lerp2, add2 } from './paint';
 import { ramp, tones } from './color';
@@ -311,18 +315,28 @@ function draw(c: Ctx) {
   return { head: S(Fh.o), chest: S(Fc.o), tip: S(G.muzzle), handR: S(B.hR), handL: S(B.hL) };
 }
 
+// ------------------------------------------------------------------ rig sketch (shared humanoid rig motion, drawn over)
+const SK: SketchOpts = { rig: SRC.BODY, fit: (q) => body({ ...base, ...q }, D), arm: D.upper + D.fore, leg: D.thigh + D.shin + D.ank, K: 35.7, map: { wpn: 'aim' }, pre: (p) => twoHand(p, 0.32, [0.02, -0.03, 0]) };
+const RG = SRC.ANIMS;
+const fl = (_t: number, p: Pose): Pose => ({ flash: (p.glow as number) > 0.6 ? 1 : 0, mouth: (p.glow as number) > 0.6 ? 1 : 0, blink: (p.glow as number) > 0.6 ? 1 : 0, fuse: p.glow });
+const rs = (an: string, extra?: (t: number, p: Pose) => Pose) => {
+  const R = RG[an];
+  return { frames: R.frames, loop: R.loop, dur: R.dur, sample: sketch(base, R.pose, SK, extra) };
+};
+const A: Record<string, AnimSpec> = {
+  idle: rs('idle', undefined),
+  run: rs('run', undefined),
+  attack: rs('attack', fl),
+  cast: rs('special', fl),
+  special: rs('cast', fl),
+  hit: rs('hit', undefined),
+  death: rs('death', undefined),
+  victory: rs('victory', (t, p) => ({ mouth: 1 })),
+};
 const H: Hero2 = {
   id: 'hilde', W: 96, H: 96, ax: 48, ay: 84, stride: 1 / 26, bust: 44, scale: 1.2,
-  anims: {
-    idle: { frames: 8, loop: true, dur: 1.8, sample: idle },
-    run: { frames: 8, loop: true, dur: 0.5, sample: run },
-    attack: { frames: 10, loop: false, dur: 0.8, sample: attack },
-    cast: { frames: 12, loop: false, dur: 1, sample: cast },
-    special: { frames: 18, loop: false, dur: 1.6, sample: special },
-    hit: { frames: 4, loop: false, dur: 0.22, sample: hit },
-    death: { frames: 12, loop: false, dur: 0.9, sample: death },
-    victory: { frames: 12, loop: false, dur: 1.2, sample: victory },
-  },
+  anims: A,
+
   strands: {
     braidL: { root: (p) => at(body(p, D).Fh, 7, -1.5, -2), rest: (p) => va(vm(vn(body(p, D).Fc.z), 0.25), [0.15, -1, 0]), segs: 4, len: 13, stiff: 0.18, damp: 0.78, grav: 0.1 },
     braidR: { root: (p) => at(body(p, D).Fh, -7, -1.5, -2), rest: (p) => va(vm(vn(body(p, D).Fc.z), 0.25), [-0.15, -1, 0]), segs: 4, len: 13, stiff: 0.18, damp: 0.78, grav: 0.1 },
