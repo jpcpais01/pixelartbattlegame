@@ -9,7 +9,7 @@ import type { FrameRect } from '../render/spriteTypes';
 import { makePixFont, type PixFont } from '../render/pixfont';
 import { texFromImage, loadImage, type Tex } from '../render/gl';
 import { Vfx, hexc, type C3, type FxOut, E } from './vfx';
-import { createMap, type MapLayer } from './map';
+import { createMap, mapEnv, type MapLayer } from './map';
 import type { Battle, SimEvent, Unit } from '../sim/battle';
 import { DT } from '../sim/battle';
 import { HEROES, type HeroId } from '../data/heroes';
@@ -678,7 +678,7 @@ export class Stage {
     P.zoom = zoom;
     P.focus = [fx, fy];
     // ambient dims / tints
-    const pal = this.map.palette;
+    const pal = this.todPalette(dt);
     const dark = this.trackV(this.darkTr, dt);
     const ds = this.trackV(this.desatTr, dt);
     const ti = this.trackV(this.tintTr, dt);
@@ -845,6 +845,41 @@ export class Stage {
     this.mulItems = [];
   }
 
+  // ------------------------------------------------------------------ time of day
+  /** sky/ambient keyframes; the map's own palette is "day" */
+  private static TOD: Record<string, { skyTop: number[]; skyBot: number[]; cloud: number[]; amb: number[]; dark: number; night: number; shadow: number; bloom: number }> = {
+    golden: { skyTop: [0.33, 0.4, 0.72], skyBot: [1.0, 0.64, 0.4], cloud: [1.0, 0.82, 0.7], amb: [1.06, 0.9, 0.76], dark: 0, night: 0.1, shadow: 0.22, bloom: 1.0 },
+    dusk: { skyTop: [0.17, 0.15, 0.42], skyBot: [0.93, 0.43, 0.42], cloud: [0.84, 0.58, 0.68], amb: [0.66, 0.55, 0.7], dark: 0.2, night: 0.5, shadow: 0.12, bloom: 0.9 },
+    night: { skyTop: [0.03, 0.05, 0.15], skyBot: [0.14, 0.18, 0.38], cloud: [0.34, 0.38, 0.58], amb: [0.3, 0.35, 0.58], dark: 1, night: 1, shadow: 0, bloom: 0.8 },
+    dawn: { skyTop: [0.3, 0.36, 0.66], skyBot: [0.98, 0.72, 0.7], cloud: [0.95, 0.82, 0.86], amb: [0.9, 0.86, 0.92], dark: 0, night: 0.25, shadow: 0.14, bloom: 0.98 },
+  };
+  private todFrom = 'day';
+  private todTo = 'day';
+  private todK = 1;
+  /** the sky turns over the run: day, golden hour, dusk, night, dawn (eases over a few seconds) */
+  setTimeOfDay(round: number) {
+    const cycle = ['day', 'day', 'golden', 'dusk', 'night', 'night', 'dawn', 'day'];
+    const want = cycle[Math.max(0, round - 1) % cycle.length];
+    if (want === this.todTo) return;
+    this.todFrom = this.todTo;
+    this.todTo = want;
+    this.todK = 0;
+  }
+  private todPalette(dt: number) {
+    this.todK = Math.min(1, this.todK + dt / 4);
+    const base = this.map.palette;
+    const day = { skyTop: base.skyTop, skyBot: base.skyBot, cloud: base.cloud, amb: base.amb, dark: base.skyDark ?? 0, night: 0, shadow: 0.2, bloom: 1.05 };
+    const A = this.todFrom === 'day' ? day : Stage.TOD[this.todFrom];
+    const B = this.todTo === 'day' ? day : Stage.TOD[this.todTo];
+    const k = this.todK * this.todK * (3 - 2 * this.todK);
+    const m = (a: number[], b: number[]) => a.map((v, i) => v + (b[i] - v) * k) as [number, number, number];
+    const night = A.night + (B.night - A.night) * k;
+    mapEnv.night = night;
+    this.r.post.cloudShadow = A.shadow + (B.shadow - A.shadow) * k;
+    this.r.post.bloomThr = A.bloom + (B.bloom - A.bloom) * k;
+    return { skyTop: m(A.skyTop, B.skyTop), skyBot: m(A.skyBot, B.skyBot), cloud: m(A.cloud, B.cloud), amb: m(A.amb, B.amb), skyDark: A.dark + (B.dark - A.dark) * k };
+  }
+
   /** plan-phase placement overlay: eases in while planning, fades out over ~0.4 s when the battle starts */
   private gridAlpha = 0;
   private gridT = -1;
@@ -916,11 +951,13 @@ export class Stage {
     st.lastScale = sc;
     const ox = Math.round((flip ? -(fr[2] + fr[4]) : fr[4]) * sc);
     const flash = u.flash;
+    const nightFill = 1 + mapEnv.night * 0.5;
     geo.push({
       tex: sh.color!, ntex: sh.nrm!,
       i: {
         x: sx + ox, y: sy + Math.round(fr[5] * sc), w: Math.round(fr[2] * sc), h: Math.round(fr[3] * sc), u: fr[0], v: fr[1], uw: fr[2], vh: fr[3], flip,
-        col: [u.tint[0], u.tint[1], u.tint[2], u.alpha], col2: [1, 1, 1, flash], depth, e0: u.lifted ? 0.2 : 0,
+        // after dark the heroes keep a little extra fill so they stay readable against the night
+        col: [u.tint[0] * nightFill, u.tint[1] * nightFill, u.tint[2] * nightFill * 1.04, u.alpha], col2: [1, 1, 1, flash], depth, e0: u.lifted ? 0.2 : 0,
       },
     });
     if (u.lifted) return;

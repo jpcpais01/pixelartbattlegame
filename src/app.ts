@@ -381,6 +381,7 @@ class App {
   /** "ROUND N" typed in the rune face; special augment rounds get a small tier kicker */
   private roundSplash() {
     const g = this.game;
+    this.stage.setTimeOfDay(g.round);
     const fixed = g.fixedTier();
     const y = Math.round(innerHeight * 0.36);
     this.words.banner(`Round ${g.round}`, '#f1ecff', { y, scale: 3, hold: this.fast ? 0.1 : 0.55, speed: 0.045 });

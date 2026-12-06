@@ -69,6 +69,7 @@ export async function runLab(canvas: HTMLCanvasElement) {
   };
 
   let battle = make();
+  if (q.has('tod')) stage.setTimeOfDay(Number(q.get('tod')));
   stage.startBattle(battle);
   stage.onBattleEnd = () => {
     setTimeout(() => {
