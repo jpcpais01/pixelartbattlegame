@@ -129,7 +129,7 @@ export const HEROES: Record<HeroId, HeroDef> = {
   grimmet: {
     id: 'grimmet', name: 'Grimmet', title: 'the Runeforged', cost: 4, classes: ['ironclad', 'arcanist'], element: 'Rune',
     color: '#ff9a3a', color2: '#5ac8ff', role: 'Tank, beam',
-    stats: base({ hp: 1000, ad: 60, armor: 50, mr: 40, as: 0.6, mana: 90, manaStart: 30, speed: 1.7 }),
+    stats: base({ hp: 1100, ad: 60, armor: 50, mr: 40, as: 0.6, mana: 80, manaStart: 30, speed: 1.7 }),
     passive: { name: 'Furnace Heart', desc: 'Grimmet stores 30% of the damage he takes as heat (up to [300/450/1200]). His next Forge Beam releases it as bonus magic damage.' },
     attack: { name: 'Stone Fist', desc: 'A grinding stone punch.' },
     ability: { name: 'Forge Beam', desc: 'Opens his chest furnace and fires a beam 3.5 hexes long: [220/330/520] magic damage plus stored heat to every enemy in the line.' },

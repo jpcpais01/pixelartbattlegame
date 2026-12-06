@@ -13,7 +13,7 @@ for (const mode of ['5v5', '10v10'] as const) {
       g.beginAugment();
       const o = g.offer!;
       const pick = o.cards[2].id;
-      if (pick && ['heavensVerdict','dragonCovenant','blackSun','myriadEdge','starfall','phoenix','chrono','leviathan'].includes(pick)) legs++;
+      if (pick && ['firstForge','lanternNight','heavenBrush','auroraCrown','greatBell','drownedMoon'].includes(pick)) legs++;
       const u = g.units(g.me)[0];
       if (u) g.applyAugment(2, u); else g.skipAugment();
       rounds++;

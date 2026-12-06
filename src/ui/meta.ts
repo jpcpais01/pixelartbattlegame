@@ -263,7 +263,7 @@ function cosArtPaint(item: Cosmetic | Loot | { kind: 'default'; hero: string }, 
 }
 
 export const AUG_ICON: Record<string, string> = {
-  heavensVerdict: 'sword', dragonCovenant: 'dragon', blackSun: 'eclipse', myriadEdge: 'swords', starfall: 'star', phoenix: 'phoenix', chrono: 'clock', leviathan: 'wave', worldTree: 'wings', stormKing: 'bolt', abyssalRift: 'eclipse',
+  firstForge: 'hammer', lanternNight: 'lantern', heavenBrush: 'brush', auroraCrown: 'snow', greatBell: 'bell', drownedMoon: 'moon',
 };
 
 const animImgs = new Map<string, Promise<HTMLImageElement>>();

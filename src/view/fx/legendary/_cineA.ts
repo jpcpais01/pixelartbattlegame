@@ -1,8 +1,12 @@
 /**
- * Shared helpers for the legendary-A cinematics (Heaven's Verdict, Dragon's
- * Covenant, Black Sun, Thousand Blade Tempest): live camera direction
- * (per-frame zoom + true camera pans), baked-atlas sprite drawing, sim-tick
- * sync and a few timeline utilities. `_`-prefixed: ignored by the registry.
+ * Shared helpers for the legendary cinematics: live camera direction
+ * (per-frame zoom + true camera pans), painted set-piece sprites (atlases from
+ * tools/pix2/props, drawn 1:1), sim-tick sync, sim-event watching and a few
+ * timeline utilities. `_`-prefixed: ignored by the registry.
+ *
+ * Depth conventions (the fx pass is depth-tested against the G-buffer):
+ *   SKY_DEPTH 0.999 only shows where the sky is visible; UNDER_UNITS 0.98 over
+ *   the floor, under units; cam.depth(z) sorted with units; TOP 0.01 over all.
  */
 import { Kind, type DrawItem, type RGBA } from '../../../render/renderer';
 import { PPU, GROUND, HEIGHT } from '../../../render/proj';
@@ -12,9 +16,24 @@ import type { FxCtx, LegEv } from '../api';
 import { DT } from '../../../sim/battle';
 
 export { Kind, PPU, GROUND, HEIGHT, DT };
+export const SKY_DEPTH = 0.999;
+export const UNDER_UNITS = 0.98;
+export const TOP = 0.01;
+
+/** watches new sim events from the moment it is created */
+export class EvWatch {
+  idx: number;
+  constructor(c: FxCtx) {
+    this.idx = c.battle.events.length;
+  }
+  poll(c: FxCtx, fn: (e: (typeof c.battle.events)[number]) => void) {
+    const evs = c.battle.events;
+    for (; this.idx < evs.length; this.idx++) fn(evs[this.idx]);
+  }
+}
 export type { DrawItem, RGBA };
 
-export const ART = '/art/fx/legendaryA/';
+export const ART = '/art/fx/legendaryC/';
 export const assetsOf = (...names: string[]) => names.flatMap((n) => [`${ART}${n}.png`, `${ART}${n}_n.png`, `${ART}${n}.json`]);
 
 export const clamp = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
@@ -72,6 +91,7 @@ export function sprite(out: FxOut, a: Atlas, key: string, sx: number, sy: number
   const x = Math.round(sx + (o.flip ? -(w + ox) : ox));
   const y = Math.round(sy + oy + ct);
   const it: DrawItem = {
+    keep: true,
     tex: a.color,
     ntex: o.layer === 'geo' ? a.nrm ?? undefined : undefined,
     i: {
