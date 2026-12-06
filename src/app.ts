@@ -329,7 +329,10 @@ class App {
 
   private battleEnded() {
     if (this.screen === 'menu') {
-      setTimeout(() => { if (this.screen === 'menu') this.startDemo(); }, 2200);
+      // only the demo that just ended may queue the next one (a game started and quit in between
+      // already started a fresh demo; restarting it again cut that one short)
+      const d = this.demo;
+      setTimeout(() => { if (this.screen === 'menu' && this.demo === d) this.startDemo(); }, 2200);
       return;
     }
     if (this.screen !== 'game') return;
