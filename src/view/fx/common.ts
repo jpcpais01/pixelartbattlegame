@@ -514,6 +514,67 @@ export const commonFx = {
     c.vfx.burst({ x: p.x, z: p.z, y: 0.1, n: 8, speed: [0.2, 1], up: [0.8, 2], life: [0.3, 0.6], size: [1, 2], colors: [WHITE, col], kind: 'square', radius: 0.3, delay: d + 0.05 });
   },
 
+  /**
+   * the battle is decided: every survivor of the winning side hurls a comet at the losers' camp (TFT-style
+   * "player damage" made physical). Mine streak into the enemy gate crystal, theirs crash down toward my dock.
+   * Bigger stars throw bigger comets; landings stagger into a drum roll.
+   */
+  survivorStrike(c: FxCtx, from: { uid: number; star: number }[], to: { x: number; z: number; y: number }, team: 0 | 1) {
+    const col = TEAM[team], hot = mixc(col, WHITE, 0.3), deep = mixc(col, [0, 0, 0], 0.45);
+    const n = from.length;
+    from.forEach((s, i) => {
+      const p0 = chest(c, s.uid);
+      if (!p0) return;
+      const delay = 0.45 + i * Math.max(0.06, 0.32 / Math.max(1, n)) * 1.6;
+      const fly = 0.5 + ((i * 0.618) % 1) * 0.12;
+      const sp = (((i * 0.37) % 1) - 0.5) * 1.4;
+      const tx = to.x + sp, tz = to.z + Math.abs(sp) * 0.15, ty = to.y;
+      const arcH = 1.6 + ((i * 0.53) % 1) * 0.8;
+      const big = s.star >= 3 ? 1.5 : s.star === 2 ? 1.2 : 1;
+      let landed = false, launched = false;
+      const at = (k: number) => {
+        const e = k * k * 0.55 + k * 0.45;
+        return { x: p0.x + (tx - p0.x) * e, z: p0.z + (tz - p0.z) * e, y: p0.y + (ty - p0.y) * e + Math.sin(Math.PI * Math.min(1, k * 1.08)) * arcH };
+      };
+      let cur = at(0), prev = at(0);
+      c.vfx.run({
+        life: delay + fly + 0.05,
+        update(dt, k) {
+          const lt = k * (delay + fly + 0.05) - delay;
+          if (lt < 0) return;
+          if (!launched) {
+            launched = true;
+            c.vfx.burst({ x: p0.x, z: p0.z, y: p0.y, n: 6, speed: [0.3, 1], up: [0.5, 1.5], life: [0.2, 0.4], size: [1, 2], colors: [WHITE, hot], kind: 'star', inten: 1.4 });
+            if (i % 2 === 0) c.sound('whoosh', 0.12, 1.5 + (i % 4) * 0.08);
+          }
+          prev = cur;
+          cur = at(Math.min(1, lt / fly));
+          if (lt < fly) c.vfx.burst({ x: cur.x, z: cur.z, y: cur.y, n: 1, speed: [0, 0.15], up: [0, 0.2], life: [0.2, 0.35], size: [1, 2 * big], colors: [hot, col, deep], kind: 'glow', drag: 3, inten: 1.3 });
+          if (!landed && lt >= fly) {
+            landed = true;
+            c.vfx.burst({ x: tx, z: tz, y: ty, n: Math.round(8 * big), speed: [0.6, 2], up: [0.4, 2], life: [0.25, 0.5], size: [1, 2], colors: [WHITE, hot, col], kind: 'square', gravity: 3, inten: 1.5 });
+            c.vfx.shape({ kind: Kind.Glow, x: tx, z: tz + 0.02, y: ty, w: E.lerp(10, 30 * big, E.out), col: hot, col2: col, alpha: E.fadeOut(0.3), life: 0.25, inten: 0.9 });
+            c.vfx.light({ x: tx, z: tz + 0.4, y: ty + 0.4, col, r: 2, i: E.lerp(1.2, 0), life: 0.3 });
+            if (i === 0 || i === n - 1 || i % 3 === 0) c.dir.shake(i === n - 1 ? 2 : 1, 0.12);
+            c.sound(i === n - 1 ? 'boom' : 'hit', i === n - 1 ? 0.3 : 0.16, 1.1 + (i % 5) * 0.06);
+            if (i === n - 1) {
+              ring(c, tx, tz, hot, col, 70, 0.4, { thick: 0.2 });
+              if (team === 1) c.dir.flash(hexc('#ff4a4a'), 0.12, 0.25);
+            }
+          }
+        },
+        draw(out, k) {
+          const lt = k * (delay + fly + 0.05) - delay;
+          if (lt < 0 || lt >= fly) return;
+          const cam = out.cam;
+          const ang = Math.atan2(cam.sy(cur.z, cur.y) - cam.sy(prev.z, prev.y), cam.sx(cur.x) - cam.sx(prev.x));
+          put(out, 'fx', Kind.Beam, cur.x, cur.z, cur.y, 16 * big, 3 * big, mixc(hot, WHITE, 0.5), col, { rot: ang, p2: 0, inten: 1.3, bias: 400 });
+          put(out, 'add', Kind.Glow, cur.x, cur.z, cur.y, 22 * big, 12 * big, hot, col, { rot: ang, p1: 1.6, inten: 0.7, bias: 400 });
+        },
+      });
+    });
+  },
+
   /** battle won: the winning side's top damage dealer gets a gold spotlight */
   mvp(c: FxCtx, uid: number) {
     const p = c.pos(uid);
