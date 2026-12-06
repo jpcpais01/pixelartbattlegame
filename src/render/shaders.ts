@@ -517,6 +517,8 @@ uniform float uSat;
 uniform float uContrast;
 uniform float uVignette;
 uniform float uDanger;
+/** desat spotlight: internal-px centre + radius; the caster keeps its colour while the world greys (r = 0: off) */
+uniform vec3 uKeep;
 uniform vec4 uFlash;
 uniform float uDesat;
 uniform float uLetter;
@@ -566,7 +568,9 @@ void main(){
   c = mix(vec3(l), c, uSat);
   c = (c - 0.5) * uContrast + 0.5;
   c *= uTint;
-  c = mix(c, vec3(l) * vec3(0.85, 0.9, 1.1), uDesat);
+  float dsk = uDesat;
+  if (uKeep.z > 0.0 && dsk > 0.0) { vec2 kd = (ipx - uKeep.xy) * vec2(1.0, 0.8); dsk *= smoothstep(uKeep.z * 0.55, uKeep.z, length(kd)); }
+  c = mix(c, vec3(l) * vec3(0.85, 0.9, 1.1), dsk);
   // speed lines (cutscenes)
   if (uSpeedLines > 0.0) {
     vec2 d = uv - uSpeedCenter;
