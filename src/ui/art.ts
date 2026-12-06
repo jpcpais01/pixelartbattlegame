@@ -161,6 +161,49 @@ function heroGlow(hero: HeroId, w: number, h: number) {
   return cv;
 }
 
+// ------------------------------------------------------------------ shared hero size
+/**
+ * One size rule for every hero picture in the menus. A hero's idle card pose is
+ * drawn at a scale shared by all heroes (set so a tall regular hero, HERO_REF
+ * sprite px, fills `fill` of the room above the floor), so a frog stays smaller
+ * than a knight and a minotaur stays bigger. Only a hero that would poke out of
+ * the room (or past `maxW`) steps down, and then only as far as it must.
+ * Everything comes from the sprite sheet, so new heroes need no table here.
+ * Skins are sized by their base hero, so armour extras never shrink the body.
+ */
+export const HERO_REF = 80;
+type Rect = readonly number[];
+export function cardFrame(key: string): Rect | null {
+  if (!hasSheet(key)) return null;
+  const m = sheet(key).meta;
+  return m.card ?? m.portrait;
+}
+export function heroScale(key: string, room: number, maxW = Infinity, o: { fill?: number; crisp?: boolean; ref?: number } = {}) {
+  const fr = cardFrame(key);
+  if (!fr) return 1;
+  const base = cardFrame(key.split('@')[0]) ?? fr;
+  let sc = (room * (o.fill ?? 0.86)) / (o.ref ?? HERO_REF);
+  sc = Math.min(sc, room / Math.max(fr[3], base[3] * 0.98), maxW / fr[2]);
+  // whole device pixels when that costs little size: crisp, even pixels
+  if (o.crisp !== false && sc >= 1 && Math.floor(sc) / sc >= 0.8) sc = Math.floor(sc);
+  return sc;
+}
+/**
+ * Draws a hero's idle card pose standing on `floor` (device px), its body
+ * centred on `cx` but kept inside [x0, x1] when it fits there.
+ */
+export function drawCardHero(g: CanvasRenderingContext2D, key: string, sc: number, cx: number, floor: number, x0 = -Infinity, x1 = Infinity) {
+  const fr = cardFrame(key);
+  if (!fr) return false;
+  const dw = Math.round(fr[2] * sc), dh = Math.round(fr[3] * sc);
+  // the anchor (fr[4]) is where the body stands; fall back to the frame centre
+  let x = fr[4] < 0 && -fr[4] <= fr[2] ? Math.round(cx + fr[4] * sc) : Math.round(cx - dw / 2);
+  if (dw <= x1 - x0) x = Math.max(x0, Math.min(x1 - dw, x));
+  else if (isFinite(x0) && isFinite(x1)) x = Math.round((x0 + x1 - dw) / 2);
+  g.drawImage(sheet(key).img, fr[0], fr[1], fr[2], fr[3], x, Math.round(floor - dh), dw, dh);
+  return true;
+}
+
 /**
  * A crisp canvas showing a hero's portrait (or splash), cropped to w x h art px.
  * Portrait pixels are drawn at an integer device scale close to half an art
@@ -180,19 +223,10 @@ export function heroCanvas(hero: HeroId, w: number, h: number, o: { splash?: boo
   if (!hasSheet(hero)) return cv;
   const sh = sheet(hero);
   if (o.full) {
-    // whole body: idle, 3/4 facing (SE), bottom-anchored. One shared scale so heroes keep their
-    // relative sizes, clamped per hero so the big ones never overflow the frame.
-    const fr = sh.meta.card ?? sh.meta.portrait;
-    const fw = fr[2], fh = fr[3];
-    const fit = Math.min((cv.width - 2 * k) / fw, (cv.height - k) / fh);
-    let sc = Math.min(fit, (cv.height * 0.97) / 75);
-    // integer device scale when it costs little size: crisp pixels
-    if (sc >= 1 && Math.floor(sc) / sc >= 0.78) sc = Math.floor(sc);
-    const dw = Math.round(fw * sc), dh = Math.round(fh * sc);
-    const ox = Math.round((cv.width - dw) / 2);
-    const oy = cv.height - dh - Math.round(k * 0.5);
+    // whole body: idle, 3/4 facing (SE), on the floor, at the size every hero shares
     if (o.gray) g.filter = 'grayscale(1) brightness(0.6)';
-    g.drawImage(sh.img, fr[0], fr[1], fw, fh, ox, oy, dw, dh);
+    const floor = cv.height - Math.round(k * 0.5);
+    drawCardHero(g, hero, heroScale(hero, floor - k, cv.width - 2 * k), cv.width / 2, floor, k, cv.width - k);
     g.filter = 'none';
     return cv;
   }
@@ -213,7 +247,7 @@ export function heroCanvas(hero: HeroId, w: number, h: number, o: { splash?: boo
 }
 
 // ------------------------------------------------------------------ face crops
-const faceCache = new Map<string, { x: number; y: number; s: number } | null>();
+const faceCache = new Map<string, { x: number; y: number; s: number; fr: Rect } | null>();
 /**
  * Where a hero's head sits in its card frame (idle, 3/4 view), found from the
  * sprite's alpha: the body's horizontal centre in the upper half, and the
@@ -224,7 +258,8 @@ export function faceBox(key: string) {
   if (faceCache.has(key)) return faceCache.get(key)!;
   if (!hasSheet(key)) return null;
   const sh = sheet(key);
-  const fr = sh.meta.card ?? sh.meta.portrait;
+  // the front-facing portrait pose: faces look at the player there
+  const fr = sh.meta.portrait ?? sh.meta.card;
   const [fx, fy, fw, fh] = fr;
   const c = document.createElement('canvas');
   c.width = fw; c.height = fh;
@@ -238,25 +273,26 @@ export function faceBox(key: string) {
   for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) if (on(x, y)) { if (y < top) top = y; if (y > bot) bot = y; }
   if (top >= bot) { faceCache.set(key, null); return null; }
   const bodyH = bot - top + 1;
-  // centre of mass of the upper body band (35%..60% of the height) = torso centre
+  // torso centre: centre of mass of the 30%..60% band
   let sx = 0, n = 0;
   for (let y = Math.round(top + bodyH * 0.3); y < top + bodyH * 0.6; y++) for (let x = 0; x < fw; x++) if (on(x, y)) { sx += x; n++; }
   const cx = n ? sx / n : fw / 2;
-  // head top: first row with a solid run of >= 20% body height near the centre
-  const half = Math.max(4, Math.round(bodyH * 0.22));
+  // head top: first row with a solid run near the centre (thin plumes, spear tips and halos don't count)
+  const half = Math.max(4, Math.round(bodyH * 0.2));
   const need = Math.max(3, Math.round(bodyH * 0.12));
+  const xa = Math.max(0, Math.round(cx - half)), xb = Math.min(fw, Math.round(cx + half));
   let headTop = top;
   for (let y = top; y < top + bodyH * 0.5; y++) {
     let run = 0, best = 0;
-    for (let x = Math.max(0, Math.round(cx - half)); x < Math.min(fw, Math.round(cx + half)); x++) { if (on(x, y)) { run++; best = Math.max(best, run); } else run = 0; }
+    for (let x = xa; x < xb; x++) { if (on(x, y)) { run++; best = Math.max(best, run); } else run = 0; }
     if (best >= need) { headTop = y; break; }
   }
-  // head centre: columns of the head band
+  // the square: a little below the head top (hats and helmets sit above the face), centred on the face band
+  const size = Math.round(bodyH * 0.46);
+  const y0 = headTop + bodyH * 0.05;
   let hx = 0, hn = 0;
-  const hb = Math.round(bodyH * 0.2);
-  for (let y = headTop; y < headTop + hb && y < fh; y++) for (let x = Math.max(0, Math.round(cx - half)); x < Math.min(fw, Math.round(cx + half)); x++) if (on(x, y)) { hx += x; hn++; }
-  const size = Math.round(bodyH * 0.4);
-  const box = { x: fx + (hn ? hx / hn : cx) - size / 2, y: fy + headTop - size * 0.12, s: size };
+  for (let y = Math.round(y0); y < y0 + size * 0.7 && y < fh; y++) for (let x = xa; x < xb; x++) if (on(x, y)) { hx += x; hn++; }
+  const box = { x: fx + (hn ? hx / hn : cx) - size / 2, y: fy + y0, s: size, fr };
   faceCache.set(key, box);
   return box;
 }
@@ -274,12 +310,12 @@ export function faceCanvas(hero: HeroId, w: number, h: number, key: string = her
   g.drawImage(heroGlow(hero, w, h), 0, 0, w * k, h * k);
   const b = faceBox(key) ?? (key !== hero ? faceBox(hero) : null);
   if (!b || !hasSheet(key)) return heroCanvas(hero, w, h);
-  const sh = sheet(key);
-  // whole device-pixel scale that makes the head box fill the view
-  const sc = Math.max(1, Math.round(Math.max(cv.width, cv.height) / b.s));
-  const ox = Math.round(cv.width / 2 - (b.x + b.s / 2 - (sh.meta.card ?? sh.meta.portrait)[0]) * sc);
-  const oy = Math.round(-(b.y - (sh.meta.card ?? sh.meta.portrait)[1]) * sc);
-  const fr = sh.meta.card ?? sh.meta.portrait;
-  g.drawImage(sh.img, fr[0], fr[1], fr[2], fr[3], ox, oy, fr[2] * sc, fr[3] * sc);
+  const sh = sheet(key), fr = b.fr;
+  // device-pixel scale that makes the head box fill the view (whole pixels when close)
+  let sc = Math.max(cv.width, cv.height) / b.s;
+  if (Math.round(sc) / sc >= 0.88 && Math.round(sc) / sc <= 1.12) sc = Math.max(1, Math.round(sc));
+  const ox = Math.round(cv.width / 2 - (b.x + b.s / 2 - fr[0]) * sc);
+  const oy = Math.round(-(b.y - fr[1]) * sc);
+  g.drawImage(sh.img, fr[0], fr[1], fr[2], fr[3], ox, oy, Math.round(fr[2] * sc), Math.round(fr[3] * sc));
   return cv;
 }

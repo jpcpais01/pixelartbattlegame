@@ -15,7 +15,7 @@ import { createMap, mapEnv, type MapLayer } from './map';
 import type { Battle, SimEvent, Unit } from '../sim/battle';
 import { DT } from '../sim/battle';
 import { HEROES, type HeroId } from '../data/heroes';
-import { hexX, hexZ, benchX, BENCH_Z, BENCH, nearestCell, HEX_W } from '../sim/hex';
+import { hexX, hexZ, benchX, BENCH_Z, BENCH, nearestCell, HEX_W, ROWS } from '../sim/hex';
 import type { Director, FxCtx, ProjState, ActEv, HeroFx, Cinematic } from './fx/api';
 import { HERO_FX, LEGENDARY_FX } from './fx/registry';
 import { commonFx } from './fx/common';
@@ -162,6 +162,13 @@ export class Stage {
   reserve = { top: 80, bottom: 200, left: 0, right: 0 };
   highlight: { col: number; row: number; ok: boolean } | null = null;
   benchHighlight = -1;
+  /** draft games have no bench: no pads on the map, and the camera frames the board alone */
+  noBench = false;
+  /** the strip of ground the camera frames: board + bench, or the board alone */
+  get frame() {
+    const f = this.map?.frame ?? { zTop: -5, zBottom: 5.5 };
+    return this.noBench ? { zTop: f.zTop, zBottom: Math.min(f.zBottom, hexZ(1, ROWS - 1) + 0.95) } : f;
+  }
   showGrid = false;
   battleDone = false;
   /** stage time of the last enemy death (bench heroes hop in support) */
@@ -238,7 +245,7 @@ export class Stage {
     const dpr = r.sw / Math.max(1, r.canvas.clientWidth || innerWidth);
     const k = dpr / r.scale; // css px -> internal px
     const top = this.reserve.top * k, bottom = this.reserve.bottom * k;
-    const { zTop, zBottom } = this.map?.frame ?? { zTop: -5, zBottom: 5.5 };
+    const { zTop, zBottom } = this.frame;
     // fit [zTop, zBottom] into [top, ih-bottom]
     const avail = r.ih - top - bottom;
     const need = (zBottom - zTop) * PPU * GROUND;
@@ -1091,7 +1098,7 @@ export class Stage {
   pick(cx: number, cy: number): { board?: { col: number; row: number }; bench?: number; wx: number; wz: number } {
     const { ix, iy } = this.toInternal(cx, cy);
     const wx = this.cam.wx(ix), wz = this.cam.wz(iy);
-    if (Math.abs(wz - BENCH_Z) < 0.6) {
+    if (!this.noBench && Math.abs(wz - BENCH_Z) < 0.6) {
       const i = Math.round(wx / 0.98 + (BENCH - 1) / 2);
       if (i >= 0 && i < BENCH && Math.abs(benchX(i) - wx) < 0.55) return { bench: i, wx, wz };
     }
@@ -1182,6 +1189,7 @@ export class Stage {
     // snow rounds: a dusting gathers on the plaza over the first eight seconds or so and thaws fast after
     this.snowCover = Math.max(0, Math.min(0.5, this.snowCover + rawDt * (mapEnv.snow > 0.5 ? 1 / 16 : -1 / 3)));
     this.r.post.snowCover = this.snowCover;
+    mapEnv.noBench = this.noBench;
     mapEnv.avoid = this.battle ? this.battle.units.filter((u) => u.alive).map((u) => ({ x: u.x, z: u.z })) : [...this.planUnits, ...this.benchUnits].map((u) => ({ x: u.x, z: u.z }));
     this.map.draw(out, this.time, rawDt);
     if (mapEnv.rain > 0.04) { this.drawPuddles(out, mapEnv.rain); if (this.splashes.length) this.drawSplashes(out, Math.min(1, mapEnv.rain * 1.25)); }
@@ -1299,7 +1307,7 @@ export class Stage {
     if ((this.gridAlpha <= 0 && fl <= 0) || !this.out) return;
     const ga = Math.max(this.gridAlpha, fl);
     const a = ga * ga * (3 - 2 * ga);
-    this.map.drawGrid?.(this.out, a, this.highlight, this.benchHighlight);
+    this.map.drawGrid?.(this.out, a, this.highlight, this.benchHighlight, !this.noBench);
   }
 
   private drawUnit(u: VUnit, geo: DrawItem[], over: DrawItem[], fx: DrawItem[] = geo) {

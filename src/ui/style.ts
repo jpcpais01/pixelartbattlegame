@@ -88,6 +88,9 @@ function css() {
 .mono{font-weight:700}
 .mini{font-family:'Aether Mini',monospace;font-size:${P(10)};line-height:${P(7)};font-weight:400;letter-spacing:0}
 .t2{font-size:${P(20)};line-height:${P(20)}}
+.fit{white-space:nowrap;overflow-x:clip;overflow-y:visible;min-width:0;max-width:100%}
+.fit.fit-s{font-size:${P(10)}!important;letter-spacing:0!important}
+.fit.fit-xs{font-family:'Aether Mini',monospace!important;font-weight:400!important}
 .t2b{font-size:${P(20)};line-height:${P(20)};font-weight:700}
 .dim{color:var(--tx2)}
 .hot{color:var(--gold)}
@@ -497,7 +500,7 @@ ${cards}
 .dots i.on{background:var(--gold)}
 .cred{display:flex;flex-direction:column;gap:${P(6)}}
 .cred div{display:flex;flex-direction:column;gap:${P(3)}}
-.logo.sm{width:${P(232)};height:${P(76)};margin:0 auto}
+.logo.sm{width:${P(232)};max-width:100%;height:auto;aspect-ratio:232/76;margin:0 auto}
 .sheet.credits .sheet-body{align-items:stretch}
 
 /* ---------------------------------------------------------------- result banner */

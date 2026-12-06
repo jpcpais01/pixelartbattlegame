@@ -11,9 +11,9 @@
  * Classic / Draft). `.menu-top` and `.menu-bottom` mark the bands the app
  * keeps clear of the arena.
  */
-import { h, clear, p, U } from './core';
+import { h, clear, p, U, fit } from './core';
 import { icon } from './icons';
-import { faceCanvas, frameCss, INK, lighten, darken, hex2rgb, rgb2hex, type FrameSpec } from './art';
+import { faceCanvas, heroScale, frameCss, INK, lighten, darken, hex2rgb, rgb2hex, type FrameSpec } from './art';
 import { F } from './style';
 import { sfx } from '../audio/sfx';
 import type { Mode, Variant } from '../game/game';
@@ -122,7 +122,7 @@ function lobby(el: HTMLElement, parent: HTMLElement, host: MenuHost, fromTitle: 
       h('span', { class: 'hm-mode-ic' }, icon(m.ic, { scale: 2 })),
       h('span', { class: 'hm-mode-t' },
         h('span', { class: 'hm-mode-k mini' }, 'MODE'),
-        h('b', { class: 'hm-mode-n' }, m.name),
+        fit(h('b', { class: 'hm-mode-n' }, m.name)),
         h('span', { class: 'hm-mode-s mini' }, `${m.vs} · ${VARIANTS[pick.variant].name.toUpperCase()}`)),
       h('i', { class: 'hm-mode-car' }));
   };
@@ -306,7 +306,7 @@ function modeSelect(parent: HTMLElement, cur: { mode: Mode; variant: Variant }, 
     starfield(),
     h('div', { class: 'mt-head ms-head' },
       h('button', { class: 'btn icon-btn', 'aria-label': 'Back', onclick: () => { sfx.play('click', 0.7, 0.85); close(false); } }, icon('back')),
-      h('b', { class: 'mt-title' }, 'Select battle'), h('span')),
+      fit(h('b', { class: 'mt-title' }, 'Select battle')), h('span')),
     h('div', { class: 'ms-body' },
       h('div', { class: 'ms-tiles' }, tiles),
       h('div', { class: 'ms-rules' }, h('div', { class: 'sec-h mini' }, 'RULESET'), h('div', { class: 'seg' }, vbtns), vdesc)),
@@ -369,8 +369,9 @@ function modeArt(m: Mode) {
       const sh = sheet(id);
       const fr = sh.meta.card ?? sh.meta.portrait;
       const target = (back ? 0.5 : 0.78) * hh;
-      let sc = (target * k) / 75;
-      if (sc >= 1) sc = Math.max(1, Math.round(sc));
+      // the size every hero shares; only a hero too tall for the sky steps down
+      const room = (footY - (back ? 0 : 6)) * k;
+      const sc = heroScale(id, room, Infinity, { fill: (target * k) / room, ref: 75 });
       const dw = Math.round(fr[2] * sc), dh = Math.round(fr[3] * sc);
       // centre hero forward, flanks fan out
       const n = rank.length, mid = (n - 1) / 2;
@@ -467,15 +468,15 @@ function installHomeStyle() {
 /* bottom */
 .home .hm-bottom{max-width:none;animation:none;position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;gap:${P(14)};pointer-events:none}
 .hm-row{display:flex;gap:${P(4)};width:100%;max-width:${P(340)};padding:0 calc(var(--sar) + ${P(5)}) 0 calc(var(--sal) + ${P(5)})}
-.hm-mode{${frameCss('hm-mode', mode)}pointer-events:auto;flex:1.3 1 0;min-width:0;display:flex;align-items:center;gap:${P(3)};padding:0 ${P(2)} 0 0;height:${P(44)};text-align:left;position:relative}
+.hm-mode{${frameCss('hm-mode', mode)}pointer-events:auto;flex:1 1 0;min-width:0;display:flex;align-items:center;gap:${P(3)};padding:0 ${P(2)} 0 0;height:${P(44)};text-align:left;position:relative}
 .hm-mode:active{transform:translateY(${P(1)})}
-.hm-mode-ic{width:${P(30)};height:${P(30)};flex:none;display:grid;place-items:center;margin-left:${P(-1)};background:radial-gradient(circle,#4a3d8e 0,#1a1533 72%);box-shadow:inset 0 0 0 ${P(1)} var(--ink)}
+.hm-mode-ic{width:${P(26)};height:${P(26)};flex:none;display:grid;place-items:center;margin-left:${P(-1)};background:radial-gradient(circle,#4a3d8e 0,#1a1533 72%);box-shadow:inset 0 0 0 ${P(1)} var(--ink)}
 .hm-mode-t{display:flex;flex-direction:column;gap:${P(3)};min-width:0;flex:1}
 .hm-mode-k{color:var(--tx3);letter-spacing:${P(1)}}
 .hm-mode-n{font-size:${P(20)};line-height:${P(16)};color:var(--gold);white-space:nowrap}
 .hm-mode-s{color:var(--tx2);white-space:nowrap}
 .hm-mode-car{position:absolute;right:${P(4)};top:${P(4)};width:${P(5)};height:${P(5)};border-left:${P(1)} solid var(--tx2);border-top:${P(1)} solid var(--tx2);transform:rotate(45deg);margin-top:${P(1)}}
-.hm-play{pointer-events:auto;flex:0 1 ${P(116)};min-width:${P(84)};height:${P(44)};min-height:0;padding:0;animation:hm-breath 2.4s steps(12) infinite}
+.hm-play{pointer-events:auto;flex:0 1 ${P(84)};min-width:${P(74)};height:${P(44)};min-height:0;padding:0;animation:hm-breath 2.4s steps(12) infinite}
 .hm-play-in{display:flex;align-items:center;gap:${P(4)}}
 .hm-play b{font-size:${P(20)};line-height:${P(20)};font-weight:700;letter-spacing:${P(1)}}
 @keyframes hm-breath{0%,100%{filter:drop-shadow(0 0 ${P(2)} rgba(255,190,60,.35))}50%{filter:drop-shadow(0 0 ${P(7)} rgba(255,190,60,.8))}}
