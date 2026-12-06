@@ -1018,9 +1018,11 @@ export class Stage {
         const step = Math.floor(st.runPh * 2);
         if (st.lastStep !== undefined && step !== st.lastStep && !u.mem.flying) {
           const dash = !!m && m.kind === 'dash';
-          this.vfx.burst({ x: v.x - u.fx * 0.12, z: v.z - u.fz * 0.12 + 0.02, y: 0.04, n: dash ? 3 : 1, speed: [0.05, dash ? 0.5 : 0.25], up: [0.05, 0.3], life: [0.3, 0.55], size: [2, dash ? 5 : 4], colors: mapEnv.snow > 0.3 ? [[0.96, 0.97, 1], [0.82, 0.87, 0.95]] : [[0.86, 0.8, 0.7], [0.7, 0.65, 0.58]], kind: 'smoke', drag: 5, additive: false, radius: 0.1 });
+          // storm rounds: wet stone flicks up droplets instead of dust
+          const wet = mapEnv.rain > 0.5;
+          this.vfx.burst({ x: v.x - u.fx * 0.12, z: v.z - u.fz * 0.12 + 0.02, y: 0.04, n: dash ? 3 : 1, speed: [0.05, dash ? 0.5 : 0.25], up: [0.05, 0.3], size: wet ? [1, dash ? 3 : 2] : [2, dash ? 5 : 4], life: wet ? [0.18, 0.32] : [0.3, 0.55], colors: mapEnv.snow > 0.3 ? [[0.96, 0.97, 1], [0.82, 0.87, 0.95]] : wet ? [[0.78, 0.86, 0.96], [0.62, 0.72, 0.86]] : [[0.86, 0.8, 0.7], [0.7, 0.65, 0.58]], kind: 'smoke', drag: 5, additive: false, radius: 0.1 });
           if (mapEnv.snow > 0.3) this.footprint(v.x + (step % 2 ? 0.07 : -0.07) * u.fz, v.z - (step % 2 ? 0.07 : -0.07) * u.fx * 0.5);
-          if (step % 2 === 0) sfx.play('step', dash ? 0.18 : 0.08, 0.9 + (u.uid % 5) * 0.05);
+          if (step % 2 === 0) { const sn = this.snowCover > 0.2; sfx.play('step', (dash ? 0.18 : 0.08) * (sn ? 1.25 : 1), (0.9 + (u.uid % 5) * 0.05) * (sn ? 0.76 : 1)); } // snow: a lower, muffled crunch
         }
         st.lastStep = step;
       } else if (u.has('knockup') || (this.time - st.hitT < 0.22 && !u.has('stun'))) {
