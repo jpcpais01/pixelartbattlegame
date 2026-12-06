@@ -108,6 +108,8 @@ export interface Post {
   sat: number;
   contrast: number;
   vignette: number;
+  /** overtime pressure: a red pulse creeping in from the screen edges (0..1) */
+  danger: number;
   flash: RGBA;
   desat: number;
   letter: number;
@@ -131,7 +133,7 @@ export interface Post {
 
 export function defaultPost(): Post {
   return {
-    zoom: 1, focus: [0.5, 0.5], shake: [0, 0], bloom: 0.8, ca: 0, sat: 1.08, contrast: 1.04, vignette: 0.55,
+    zoom: 1, focus: [0.5, 0.5], shake: [0, 0], bloom: 0.8, ca: 0, sat: 1.08, contrast: 1.04, vignette: 0.55, danger: 0,
     flash: [1, 1, 1, 0], desat: 0, letter: 0, tint: [1, 1, 1], amb: [1, 1, 1], emis: 1.6, shocks: [],
     speedLines: 0, speedCenter: [0.5, 0.5],
     skyTop: [0.22, 0.36, 0.62], skyBot: [0.62, 0.74, 0.9], cloud: [0.93, 0.95, 1.0], skyDark: 0, bloomThr: 0.82, glowKnee: 0.5, glowMax: 1.05, cloudShadow: 0,
@@ -401,7 +403,7 @@ export class Renderer {
     // the internal buffer may be a bit larger than the screen (ceil): map screen uv onto the used part
     cp.f2('uView', iw, ih).f2('uScreen', this.sw, this.sh).f2('uFocus', P.focus[0], P.focus[1]).f1('uZoom', P.zoom)
       .f2('uShake', P.shake[0], P.shake[1]).f1('uBloom', P.bloom).f1('uCA', P.ca).f1('uSat', P.sat).f1('uContrast', P.contrast)
-      .f1('uVignette', P.vignette).f4('uFlash', P.flash[0], P.flash[1], P.flash[2], P.flash[3]).f1('uDesat', P.desat)
+      .f1('uVignette', P.vignette).f1('uDanger', P.danger).f4('uFlash', P.flash[0], P.flash[1], P.flash[2], P.flash[3]).f1('uDesat', P.desat)
       .f1('uLetter', P.letter).f3('uTint', P.tint[0], P.tint[1], P.tint[2]).f1('uTime', this.time)
       .f1('uSpeedLines', P.speedLines).f2('uSpeedCenter', P.speedCenter[0], P.speedCenter[1]);
     const sh = new Float32Array(24);

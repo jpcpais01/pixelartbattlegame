@@ -515,6 +515,7 @@ uniform float uCA;
 uniform float uSat;
 uniform float uContrast;
 uniform float uVignette;
+uniform float uDanger;
 uniform vec4 uFlash;
 uniform float uDesat;
 uniform float uLetter;
@@ -576,6 +577,9 @@ void main(){
   }
   vec2 vd = uv - 0.5;
   c *= 1.0 - dot(vd, vd) * uVignette;
+  // overtime: the edges bleed toward a hot red (luma-kept so it reads as light, not paint)
+  float dz = clamp(dot(vd, vd) * 3.2 - 0.12, 0.0, 1.0) * uDanger;
+  c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.9, 0.55, 0.45), dz);
   c = mix(c, uFlash.rgb, uFlash.a);
   o = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
