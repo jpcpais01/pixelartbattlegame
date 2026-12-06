@@ -161,7 +161,11 @@ export class Sheets {
       h('span', { class: 'sav big', style: `--pc:${pl.color}` }, h('b', null, pl.name.slice(0, 1).toUpperCase())),
       h('div', { class: 'st-mid' },
         h('div', { class: 'st-top' }, h('b', null, pl.id === 0 && pl.name !== 'You' ? `${pl.name} (you)` : pl.name), h('span', { class: 'mini dim' }, `LV ${pl.level}`)),
-        h('div', { class: 'sbar wide' }, h('i', { style: `width:${Math.max(0, pl.hp)}%` }))),
+        h('div', { class: 'sbar wide' }, h('i', { style: `width:${Math.max(0, pl.hp)}%` })),
+        // scouting: the board they fielded, priciest first, star pips under each face
+        pl.alive ? h('div', { class: 'st-team' }, pl.board.filter((u): u is UnitInst => !!u)
+          .sort((a, b) => HEROES[b.hero].cost - HEROES[a.hero].cost || b.star - a.star)
+          .map((u) => h('span', { class: 'st-u', style: `--tc:${costCol[HEROES[u.hero].cost - 1]}` }, heroCanvas(u.hero, 14, 14), h('i', { class: 'st-s' + u.star })))) : null),
       h('div', { class: 'st-right' },
         h('b', { class: 'mono' }, pl.alive ? String(pl.hp) : '—'),
         pl.lastResult ? h('span', { class: 'mini ' + pl.lastResult }, pl.lastResult === 'win' ? 'WON' : pl.lastResult === 'loss' ? 'LOST' : 'DRAW') : null)));

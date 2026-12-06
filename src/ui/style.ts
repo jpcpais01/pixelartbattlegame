@@ -443,11 +443,16 @@ ${cards}
 .st-row.me{box-shadow:inset 0 0 0 ${P(1)} #a87a2a;background:rgba(60,44,20,.35)}
 .st-row.dead{opacity:.5}
 .st-rank{width:${P(16)};text-align:center;color:var(--tx2)}
-.sav.big{width:${P(16)};height:${P(16)}}
+.sav.big{width:${P(16)};height:${P(16)};display:flex;align-items:center;justify-content:center}
 .sav.big b{color:var(--ink)}
 .st-mid{flex:1;display:flex;flex-direction:column;gap:${P(4)};min-width:0}
 .st-top{display:flex;justify-content:space-between;align-items:baseline}
 .sbar.wide{width:100%}
+.st-team{display:flex;gap:${P(3)};flex-wrap:wrap;padding-bottom:${P(2)}}
+.st-u{position:relative;width:${P(14)};height:${P(14)};box-shadow:0 0 0 ${P(1)} var(--tc);background:rgba(0,0,0,.35)}
+.st-u canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
+.st-u i{position:absolute;left:50%;bottom:${P(-2)};transform:translateX(-50%);height:${P(2)};background:#ffd45a;box-shadow:0 0 0 ${P(1)} var(--ink)}
+.st-u i.st-s1{width:${P(2)}}.st-u i.st-s2{width:${P(5)}}.st-u i.st-s3{width:${P(8)};background:#8ff4ff}
 .st-right{display:flex;flex-direction:column;align-items:flex-end;gap:${P(3)};width:${P(24)}}
 .st-right .win{color:var(--green)}.st-right .loss{color:var(--red)}.st-right .draw{color:var(--tx2)}
 .confirm-t{color:var(--tx2);line-height:${P(12)};padding:${P(2)}}

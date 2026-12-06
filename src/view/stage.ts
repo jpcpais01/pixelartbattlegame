@@ -745,7 +745,7 @@ export class Stage {
     // numbers landing together on one unit stack upward by a full line
     const heal = text[0] === '+';
     const stacked = this.nums.filter((n) => n.t < 0.25 && Math.abs(n.z - p.z) < 0.6 && Math.abs(n.x - p.x) < 0.9 && (n.text[0] === '+') === heal).length;
-    this.nums.push({ x: p.x + (heal ? 0.45 : -0.1) + (Math.random() - 0.5) * 0.25, z: p.z, y: p.y + 1.5 + stacked * 0.45, text, col, t: 0, life: big ? 1.1 : 0.85, big, vx: heal ? 0.1 + Math.random() * 0.25 : -0.05 - Math.random() * 0.3 });
+    this.nums.push({ x: p.x + (heal ? 0.55 : -0.2) + (Math.random() - 0.5) * 0.25, z: p.z, y: p.y + 1.5 + stacked * 0.45, text, col, t: 0, life: big ? 1.1 : 0.85, big, vx: heal ? 0.1 + Math.random() * 0.25 : -0.05 - Math.random() * 0.3 });
   }
 
   private updateProjs(dt: number) {
