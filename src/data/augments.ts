@@ -253,7 +253,7 @@ const list: AugDef[] = [
     },
   },
   {
-    id: 'ricochet', name: 'Ricochet', tier: 'prismatic', icon: 'split', desc: 'Attacks bounce to 2 more enemies for 75% damage.',
+    id: 'ricochet', name: 'Ricochet', tier: 'prismatic', icon: 'split', desc: 'Attacks bounce to 2 more enemies for 90% damage.',
     apply: (b, u) => u.onAttackHit.push((b, s, t) => {
       let prev = t;
       const hit = [t];
@@ -262,7 +262,7 @@ const list: AugDef[] = [
         if (!n) break;
         hit.push(n);
         const from = prev;
-        b.schedule(3 + i * 3, () => { b.fx('bounce', { u: from, target: n }); if (n.alive) b.damage(s, n, s.stat('ad') * 0.75, 'phys', { tag: 'bounce' }); });
+        b.schedule(3 + i * 3, () => { b.fx('bounce', { u: from, target: n }); if (n.alive) b.damage(s, n, s.stat('ad') * 0.9, 'phys', { tag: 'bounce' }); });
         prev = n;
       }
     }),
@@ -407,7 +407,7 @@ const list: AugDef[] = [
   },
   {
     id: 'myriadEdge', name: 'Thousand Blade Tempest', tier: 'legendary', icon: 'swords',
-    desc: 'After this hero lands its first kill (or at 10s), time shatters: it blinks between every enemy in a storm of 12 strikes, each dealing 120% AD + 120 physical damage that can crit.',
+    desc: 'After this hero lands its first kill (or at 10s), time shatters: it blinks between every enemy in a storm of 12 strikes, each dealing 135% AD + 140 physical damage that can crit.',
     apply: (b, u) => {
       let done = false, want = false;
       const go = (b: Battle, s: Unit) => {
@@ -421,7 +421,7 @@ const list: AugDef[] = [
             if (!foes.length || !s.alive) return;
             const t = foes[i % foes.length];
             b.fx('myriadStrike', { u: s, target: t, data: { i } });
-            b.damage(s, t, (s.stat('ad') * 1.2 + 120) * (s.star === 3 ? 1.8 : s.star === 2 ? 1.3 : 1), 'phys', { canCrit: true, tag: 'myriad' });
+            b.damage(s, t, (s.stat('ad') * 1.35 + 140) * (s.star === 3 ? 1.8 : s.star === 2 ? 1.3 : 1), 'phys', { canCrit: true, tag: 'myriad' });
           });
       };
       u.onKill.push((b, s) => { want = true; go(b, s); });
