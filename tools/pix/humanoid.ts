@@ -6,7 +6,7 @@
  * hero moves with the same care.
  */
 import { Canvas, type RGB, add, sub, mul, norm, cross, dot, lerp3, ik, frameFrom, apply, mmul, rotX, rotY, rotZ, project, type V3, type M3, type Mat } from './core';
-import { offset, springSeries, E, type Pose } from './anim';
+import { offset, springSeries, E, type Pose, type Key } from './anim';
 
 export interface Body {
   upper: number; fore: number; thigh: number; shin: number; ankle: number;
@@ -95,13 +95,13 @@ export const hpt = (r: Rig, x: number, y: number, z: number): V3 => add(r.head, 
 /** point in pelvis space (follows a little of the lean) */
 export const ppt = (r: Rig, p: Pose, x: number, y: number, z: number): V3 => add(r.pelvis, apply(mmul(r.Rp, rotX(n1(p, 'lean') * 0.3)), [x, y, z]));
 
-export interface LegLook { thigh: Mat; shin: Mat; boot: Mat; knee?: Mat; rT?: number; rS?: number; rB?: V3; cuff?: Mat }
+export interface LegLook { thigh: Mat; shin: Mat; boot: Mat; knee?: Mat; rT?: number; rS?: number; rB?: V3; cuff?: Mat; /** long skirts: draw only the lower shin (fraction of the shin hidden) */ hide?: number }
 export function legs(cv: Canvas, r: Rig, p: Pose, L: LegLook) {
   for (const s of ['R', 'L'] as const) {
     const hip = s === 'R' ? r.hipR : r.hipL, kn = s === 'R' ? r.knR : r.knL, an = s === 'R' ? r.anR : r.anL;
     const rT = L.rT ?? 0.09, rS = L.rS ?? 0.08;
-    cv.capsule('thigh' + s, L.thigh, hip, kn, rT, rT * 0.9);
-    cv.capsule('shin' + s, L.shin, kn, an, rS, rS * 0.86);
+    if (L.hide === undefined) cv.capsule('thigh' + s, L.thigh, hip, kn, rT, rT * 0.9);
+    cv.capsule('shin' + s, L.shin, L.hide === undefined ? kn : lerp3(kn, an, L.hide), an, rS, rS * 0.86);
     if (L.knee) {
       const kf = norm(add(sub(kn, hip), sub(kn, an)));
       cv.ellipsoid('knee' + s, L.knee, add(kn, mul(kf, 0.035)), [rS * 0.8, rS * 0.75, rS * 0.75], frameFrom(sub(hip, kn), kf), { bias: 0.02 });
@@ -133,7 +133,7 @@ export function strand(cv: Canvas, name: string, m: Mat, pts: V3[], r0: number, 
 }
 
 /** bell-shaped skirt / robe from the waist down: stacked ellipsoids widening to the hem */
-export function bell(cv: Canvas, name: string, m: Mat, r: Rig, p: Pose, o: { top: number; bottom: number; r0: number; r1: number; depth?: number; sway?: V3; n?: number }) {
+export function bell(cv: Canvas, name: string, m: Mat, r: Rig, p: Pose, o: { top: number; bottom: number; r0: number; r1: number; depth?: number; sway?: V3; n?: number; bias?: number }) {
   const n = o.n ?? 5;
   const sway = o.sway ?? [0, 0, 0];
   for (let i = 0; i < n; i++) {
@@ -142,7 +142,7 @@ export function bell(cv: Canvas, name: string, m: Mat, r: Rig, p: Pose, o: { top
     const c = add(add(r.pelvis, apply(r.Rp, [0, y - r.pelvis[1], 0])), mul(sway, k * k));
     c[1] = y;
     const rr = o.r0 + (o.r1 - o.r0) * Math.pow(k, 0.85);
-    cv.ellipsoid(name + i, m, c, [rr, 0.07 + 0.03 * k, rr * (o.depth ?? 0.85)], r.Rp, { bias: -0.002 * i });
+    cv.ellipsoid(name + i, m, c, [rr, 0.07 + 0.03 * k, rr * (o.depth ?? 0.85)], r.Rp, { bias: (o.bias ?? 0) - 0.002 * i });
   }
 }
 
@@ -216,6 +216,66 @@ export function smear(cv: Canvas, m: Mat, pivot: V3, trail: V3[], strength: numb
 /** single bright pixels (sparks, glints, eyes) */
 export function pixel(cv: Canvas, name: string, m: Mat, at: V3, tone = 3, o: { depthBias?: number; emis?: number } = {}) {
   return cv.decal(name, m, at, ['X'], { X: tone }, { depthBias: o.depthBias ?? 0.14, noLine: true, emis: o.emis });
+}
+
+/** a human head: skin ellipsoid + eyes that only show when they face the viewer */
+export interface FaceLook {
+  skin: Mat; eye: Mat;
+  r?: V3;
+  eyeX?: number; eyeY?: number;
+  /** eye art, rows of 'X' (default 1x2) */
+  eyeArt?: string[];
+  eyeTone?: number;
+  ear?: Mat;
+  /** pointed elf ears */
+  elf?: boolean;
+}
+export function head(cv: Canvas, r: Rig, f: FaceLook) {
+  const R = f.r ?? [0.15, 0.155, 0.148];
+  cv.ellipsoid('head', f.skin, r.head, R, r.Rh);
+  if (f.ear || f.elf) for (const sx of [-1, 1]) {
+    const a = hpt(r, sx * R[0] * 0.92, -0.01, -0.01);
+    const tip = hpt(r, sx * (R[0] + (f.elf ? 0.1 : 0.03)), f.elf ? 0.06 : -0.01, -0.05);
+    cv.capsule('ear' + sx, f.ear ?? f.skin, a, tip, 0.03, f.elf ? 0.012 : 0.025, { bias: -0.005 });
+  }
+  const fwd = apply(r.Rh, [0, 0, 1]);
+  if (facing(cv, fwd) < -0.15) return;
+  for (const sx of [-1, 1]) {
+    const e = hpt(r, sx * (f.eyeX ?? 0.06), f.eyeY ?? -0.005, R[2] * 0.96);
+    if (facing(cv, sub(e, r.head)) > 0.22) cv.decal('eye' + sx, f.eye, e, f.eyeArt ?? ['X', 'X'], { X: f.eyeTone ?? 1 }, { depthBias: 0.06, noLine: true });
+  }
+}
+
+/** points of a hanging strand (hair, braid, scarf, ribbon) following the spring-driven `hair` / `hairSide` keys */
+export function flow(r: Rig, p: Pose, root: V3, o: { len: number; n?: number; dir: V3; back?: number; grav?: number; side?: number; wave?: number; t?: number; phase?: number; stiff?: number }): V3[] {
+  const n = o.n ?? 5;
+  const h = n1(p, 'hair'), hs = n1(p, 'hairSide');
+  const seg = o.len / n;
+  const back = mul(r.fwd, -1);
+  const pts: V3[] = [root];
+  let d = norm(o.dir);
+  let q = root;
+  for (let i = 1; i <= n; i++) {
+    const k = i / n;
+    const st = o.stiff ?? 0.55;
+    const want = norm(add(add(add([0, -(o.grav ?? 1), 0], mul(back, (o.back ?? 0.6) * h * (0.4 + k))), mul(r.right, (o.side ?? 0.5) * hs * k)),
+      mul(r.right, (o.wave ?? 0) * Math.sin(((o.t ?? 0) * 2 - k * 0.8 + (o.phase ?? 0)) * Math.PI * 2) * k)));
+    d = norm(add(mul(d, st), mul(want, 1 - st)));
+    q = add(q, mul(d, seg));
+    // never through the floor
+    if (q[1] < 0.03) q = [q[0], 0.03, q[2]];
+    pts.push(q);
+  }
+  return pts;
+}
+
+/** two-handed weapons: pull the off hand onto the weapon's grip line (pose key `grip` 0..1, `gripAt` distance along the weapon) */
+export function twoHand(p: Pose, at = 0.26, drop: V3 = [0, -0.02, 0]): Pose {
+  const g = n1(p, 'grip');
+  if (g <= 0) return p;
+  const w = norm(v3(p, 'wpn'));
+  const tgt = add(add(v3(p, 'handR'), mul(w, n1(p, 'gripAt') || at)), drop);
+  return { ...p, handL: lerp3(v3(p, 'handL'), tgt, Math.min(1, g)) };
 }
 
 // ------------------------------------------------------------------ animation builders
@@ -321,16 +381,16 @@ export function secondary(pose: (t: number) => Pose, b: Body, o: { loop: boolean
   };
 }
 
-export const hitKeys = (guard: Pose, d: Pose = {}) => [
+export const hitKeys = (guard: Pose, d: Pose = {}): Key[] => [
   { t: 0, p: {} },
   { t: 0.25, p: { pelvis: add(v3(guard, 'pelvis'), [0, -0.015, -0.06]), lean: -14, headPitch: -16, twist: -10, handR: add(v3(guard, 'handR'), [-0.05, 0.04, -0.1]), handL: add(v3(guard, 'handL'), [0.05, 0.08, -0.1]), cape: 0.4, ...d }, e: E.out3 },
   { t: 1, p: {}, e: E.inOut },
 ];
 
 /** fall to the knees, then topple forward */
-export function deathKeys(b: Body, guard: Pose, d: { mid?: Pose; end?: Pose } = {}) {
+export function deathKeys(b: Body, guard: Pose, d: { mid?: Pose; end?: Pose } = {}): Key[] {
   const pel = v3(guard, 'pelvis');
-  const ground: Pose = { pelvis: [0, b.ankle + 0.09, 0.06], lean: 78, headPitch: 10, twist: 10, roll: 8, handR: [-0.32, 0.08, 0.5], handL: [0.3, 0.1, 0.3], footR: [-b.stance, b.ankle, -0.36], toeR: 70, footL: [b.stance, b.ankle, -0.32], toeL: 70, cape: 0.05, ...d.end };
+  const ground: Pose = { pelvis: [0, b.ankle + 0.09, 0.06] as V3, lean: 78, headPitch: 10, twist: 10, roll: 8, handR: [-0.32, 0.08, 0.5], handL: [0.3, 0.1, 0.3], footR: [-b.stance, b.ankle, -0.36], toeR: 70, footL: [b.stance, b.ankle, -0.32], toeL: 70, cape: 0.05, ...d.end };
   return [
     { t: 0, p: {} },
     { t: 0.18, p: { pelvis: add(pel, [0, -0.025, -0.1]), lean: -18, headPitch: -20, twist: -12, handR: add(v3(guard, 'handR'), [-0.09, 0.02, -0.15]), handL: add(v3(guard, 'handL'), [0.07, -0.08, -0.16]), cape: 0.4 }, e: E.out },

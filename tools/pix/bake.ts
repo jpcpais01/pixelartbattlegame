@@ -68,7 +68,7 @@ for (const [an, spec] of Object.entries(H.ANIMS)) {
     for (let k = 0; k < 4; k++) { c[di + k] = color[si + k]; n[di + k] = nrm[si + k]; }
   }
   items.push({ key: 'portrait', w: 96, h: 96, ox: 0, oy: 0, color: c, nrm: n });
-  const sv = { yaw: 25, ppu: H.PPU * 2.6, ax: 110, ay: 250, W: 220, H: 270 };
+  const sv = { yaw: 25, ppu: H.PPU * 2.6, ax: 130, ay: 290, W: 260, H: 310 };
   const cs = new Canvas(sv);
   H.draw(cs, H.ANIMS.victory.pose(0.25));
   const sr = cs.render(H.INK);
