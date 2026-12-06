@@ -54,6 +54,8 @@ export interface VUnit {
 
 interface UState {
   hitT: number;
+  /** when the unit began its victory cheer */
+  vicT?: number;
   /** HP bar: lagging damage trail, its hold start, last seen hp and draw time */
   trail?: number;
   trailHold?: number;
@@ -879,8 +881,17 @@ export class Stage {
         animT = u.has('knockup') ? 0.5 : Math.min(0.999, (this.time - st.hitT) / 0.22);
       } else if (this.battleDone && b.winner === u.team) {
         anim = 'victory';
-        animT = (this.time * 0.9 + st.idlePh) % 1;
+        // play the cheer through once from rest, then rock back and forth over its tail: most victory poses
+        // rise into a held flourish, so wrapping the loop snapped them back to the start pose every cycle
+        if (st.vicT === undefined) st.vicT = this.time;
+        const e = (this.time - st.vicT) * 0.9, tail = 0.55;
+        if (e < 1) animT = Math.min(0.999, e);
+        else {
+          const q = ((e - 1) / (2 * tail)) % 1;
+          animT = Math.min(0.999, 1 - (q < 0.5 ? q * 2 : 2 - q * 2) * tail);
+        }
       }
+      if (anim !== 'victory') st.vicT = undefined;
       st.runAt = T;
       if ((frozen || this.time < (st.holdT ?? 0)) && st.lastFrame && u.alive) anim = '__hold';
       const flash = Math.max(0, 1 - (this.time - st.hitT) / 0.08) * (st.hitK ?? 0.4);
