@@ -39,6 +39,17 @@ ir = np.random.uniform(-1, 1, len(t)) * np.exp(-t * 3.4)
 ir = signal.sosfilt(signal.butter(1, 5200, 'lp', fs=SR, output='sos'), ir)
 wet = signal.fftconvolve(W, ir)[:n] * 0.05
 L += wet; R += wet
+# optional score under the clip: MUSIC=calm|battle (needs /tmp/music_<name>.wav from tools/music/compose.py)
+import os
+if os.environ.get('MUSIC'):
+    meta = json.load(open('src/gen/music.json'))[os.environ['MUSIC']]
+    msr, m = wavfile.read(f"/tmp/music_{os.environ['MUSIC']}.wav")
+    m = m.astype(np.float32) / 32768
+    i0 = int(meta['body'] * SR)
+    loop = m[i0:i0 + int(meta['loop'] * SR)]
+    reps = int(np.ceil(n / len(loop)))
+    mm = np.tile(loop, (reps, 1))[:n] * 0.5
+    L += mm[:, 0]; R += mm[:, 1]
 mixd = np.stack([L, R], 1)
 # master: soft compression-ish limiter
 mixd = np.tanh(mixd * 0.55 * 1.6) / 1.6 * 1.9

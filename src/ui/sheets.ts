@@ -8,6 +8,7 @@ import { heroCanvas } from './art';
 import { HEROES, starMult, type HeroId } from '../data/heroes';
 import { CLASSES, BREAKS, tierFor, type ClassId } from '../data/classes';
 import { AUGS, TIER_INFO } from '../data/augments';
+import { ELEMENTS, ELEMENT_INFO } from '../data/elements';
 import type { Game, UnitInst } from '../game/game';
 import { sfx } from '../audio/sfx';
 
@@ -88,7 +89,8 @@ export class Sheets {
         h('b', { class: 't2 hero-name' }, d.name),
         h('span', { class: 'dim' }, d.title),
         h('div', { class: 'hero-tags' },
-          d.classes.map((c) => h('button', { class: 'tag', style: `--cc:${CLASSES[c].color}`, onclick: () => { sfx.play('click'); this.classInfo(c); } }, icon(CLASSES[c].icon, { mini: true, color: CLASSES[c].color }), CLASSES[c].name))),
+          d.classes.map((c) => h('button', { class: 'tag', style: `--cc:${CLASSES[c].color}`, onclick: () => { sfx.play('click'); this.classInfo(c); } }, icon(CLASSES[c].icon, { mini: true, color: CLASSES[c].color }), CLASSES[c].name)),
+          (ELEMENTS[hero] ?? []).map((e) => h('span', { class: 'tag elem', title: ELEMENT_INFO[e].tip, style: `--cc:${ELEMENT_INFO[e].color}` }, ELEMENT_INFO[e].name))),
         h('div', { class: 'hero-row' },
           h('span', { class: 'stars' }, [1, 2, 3].map((s) => icon('star', { mini: true, color: s <= star ? (star === 3 ? '#8ff6ff' : '#ffd45a') : '#3b3170' }))),
           h('span', { class: 'costpill mono' }, icon('coin', { mini: true, color: '#ffc93a' }), String(d.cost)),
