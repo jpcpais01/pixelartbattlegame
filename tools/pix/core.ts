@@ -149,13 +149,29 @@ export interface Layer {
   shade?: number;
 }
 
+/**
+ * Material swaps for hero skins (tools/pix/skins): while set, every layer is
+ * created with the swapped material, so a skin restyles a hero without
+ * touching its drawing code.
+ */
+export const SWAP = new Map<Mat, Mat>();
+
+/** a swap also covers materials derived inline from a swapped one ({ ...M.x, emis }) since they share its ramp */
+function swapped(m: Mat): Mat {
+  if (!SWAP.size) return m;
+  const s = SWAP.get(m);
+  if (s) return s;
+  for (const [k, v] of SWAP) if (k.ramp === m.ramp) return { ...m, ramp: v.ramp, ink: v.ink ?? m.ink, emis: Math.max(m.emis ?? 0, v.emis ?? 0) || undefined };
+  return m;
+}
+
 export class Canvas {
   layers: Layer[] = [];
   constructor(public v: View) {}
 
   private newLayer(name: string, m: Mat, o: Partial<Layer> = {}): Layer {
     const N = this.v.W * this.v.H;
-    const L: Layer = { name, mat: m, mask: new Uint8Array(N), depth: new Float32Array(N).fill(-1e9), x0: 1e9, y0: 1e9, x1: -1, y1: -1, bias: 0, ...o };
+    const L: Layer = { name, mat: swapped(m), mask: new Uint8Array(N), depth: new Float32Array(N).fill(-1e9), x0: 1e9, y0: 1e9, x1: -1, y1: -1, bias: 0, ...o };
     this.layers.push(L);
     return L;
   }

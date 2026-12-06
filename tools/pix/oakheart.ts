@@ -9,7 +9,7 @@ import { track, offset, E, type Pose } from './anim';
 import { HUMAN, basePose, solve as solveH, n1, hpt, cpt, ppt, strand, smear, facing, idleAnim, runAnim, hitKeys, withSecondary, trailOf, type Body, type AnimSpec, type HeroArt } from './humanoid';
 
 export const INK = hex('#100c08');
-const M = {
+export const M = {
   bark: mat(['#24150c', '#3e2616', '#5e3c22', '#7e5632', '#a47a4e'], 'soft'),
   barkD: mat(['#160c06', '#26160c', '#3a2414', '#52361e', '#6e4c2c'], 'soft'),
   moss: mat(['#12300e', '#1e5216', '#2f7a22', '#52a83a', '#9ad85e'], 'cloth'),

@@ -11,7 +11,7 @@ import { track, offset, E, type Pose } from './anim';
 import { HUMAN, basePose, solve as solveH, n1, arm, hpt, cpt, ppt, flow, strand, smear, facing, idleAnim, runAnim, hitKeys, deathKeys, withSecondary, twoHand, trailOf, type Body, type AnimSpec, type HeroArt } from './humanoid';
 
 export const INK = hex('#140a08');
-const M = {
+export const M = {
   hide: mat(['#2a120a', '#4e2414', '#763a20', '#9e5630', '#c47c4c'], 'soft'),
   belly: mat(['#4a2e1e', '#74503a', '#9e7458', '#c49a7a', '#e2c0a0'], 'soft'),
   mane: mat(['#0e0806', '#1e120c', '#301e14', '#462e20', '#604230'], 'cloth'),

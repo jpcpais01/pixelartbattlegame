@@ -74,6 +74,42 @@ export interface ShapeOpts {
 
 interface ShapeFx extends ShapeOpts {
   t: number;
+  filt?: Filt | null;
+}
+
+// ------------------------------------------------------------------ skin colour filter
+/**
+ * Hue rotation (radians) + saturation applied to every effect spawned while a
+ * filter is active (hero and legendary skins, see fx/skinned.ts). Flat shapes,
+ * particles and lights are recoloured on the CPU; textured sprites carry the
+ * filter to the shader (e1 = saturation, e2 = 10 + hue).
+ */
+export interface Filt { hue: number; sat: number }
+let FILT: Filt | null = null;
+export function withFilt<T>(f: Filt | null, fn: () => T): T {
+  const prev = FILT;
+  FILT = f;
+  try { return fn(); } finally { FILT = prev; }
+}
+export const activeFilt = () => FILT;
+export function filtC(c: C3, f: Filt | null = FILT): C3 {
+  if (!f) return c;
+  const ca = Math.cos(f.hue), sa = Math.sin(f.hue), k = 1 / Math.sqrt(3);
+  const [r, g, b] = c;
+  const d = ((r + g + b) / 3) * (1 - ca);
+  // Rodrigues rotation about the grey axis
+  const R = r * ca + k * (b - g) * sa + d;
+  const G = g * ca + k * (r - b) * sa + d;
+  const B = b * ca + k * (g - r) * sa + d;
+  const l = 0.299 * R + 0.587 * G + 0.114 * B;
+  const s = f.sat;
+  return [Math.max(0, l + (R - l) * s), Math.max(0, l + (G - l) * s), Math.max(0, l + (B - l) * s)];
+}
+export function filtItem(it: DrawItem, f: Filt) {
+  const i = it.i;
+  if (i.col) { const c = filtC([i.col[0], i.col[1], i.col[2]], f); i.col = [c[0], c[1], c[2], i.col[3]]; }
+  if (i.col2) { const c = filtC([i.col2[0], i.col2[1], i.col2[2]], f); i.col2 = [c[0], c[1], c[2], i.col2[3]]; }
+  if (it.tex) { i.e1 = f.sat; i.e2 = 10 + f.hue; }
 }
 
 export interface ParticleOpts {
@@ -222,6 +258,7 @@ export interface FxLight {
 /** a scripted effect with its own update/draw (for bespoke choreography) */
 export interface CustomFx {
   t: number;
+  filt?: Filt | null;
   life: number;
   update?(dt: number, k: number): void;
   draw?(out: FxOut, k: number): void;
@@ -233,6 +270,17 @@ export interface FxOut {
   add: DrawItem[];
   lights: LightDef[];
   cam: Cam;
+}
+
+/** run a draw callback that writes into `out` directly, recolouring what it writes */
+export function filtOut(out: FxOut, f: Filt | null, fn: (o: FxOut) => void) {
+  if (!f) { fn(out); return; }
+  const tmp: FxOut = { geo: [], fx: [], add: [], lights: [], cam: out.cam };
+  withFilt(f, () => fn(tmp));
+  for (const it of tmp.geo) { filtItem(it, f); out.geo.push(it); }
+  for (const it of tmp.fx) { filtItem(it, f); out.fx.push(it); }
+  for (const it of tmp.add) { filtItem(it, f); out.add.push(it); }
+  for (const l of tmp.lights) out.lights.push({ ...l, col: filtC(l.col as C3, f) });
 }
 
 export type PosFn = (uid: number) => { x: number; z: number; y: number } | null;
@@ -251,17 +299,18 @@ export class Vfx {
   };
 
   shape(o: ShapeOpts) {
-    this.shapes.push({ ...o, t: -(o.delay ?? 0) });
+    this.shapes.push({ ...o, t: -(o.delay ?? 0), filt: FILT });
   }
   light(o: Omit<FxLight, 't'>) {
-    this.lights.push({ ...o, t: -(o.delay ?? 0) });
+    this.lights.push({ ...o, col: filtC(o.col), t: -(o.delay ?? 0) });
   }
   burst(o: ParticleOpts) {
+    if (FILT) o = { ...o, colors: o.colors.map((c) => filtC(c)) };
     const at = o.follow !== undefined ? this.unitPos(o.follow) ?? undefined : undefined;
     this.parts.spawn(o, this.rand, at);
   }
   run(c: Omit<CustomFx, 't'>) {
-    const fx: CustomFx = { ...c, t: 0 };
+    const fx: CustomFx = { ...c, t: 0, filt: FILT };
     this.custom.push(fx);
     return fx;
   }
@@ -276,7 +325,7 @@ export class Vfx {
     for (const s of this.shapes) {
       const was = s.t;
       s.t += dt;
-      if (was < s.life && s.t >= s.life) s.onEnd?.();
+      if (was < s.life && s.t >= s.life && s.onEnd) withFilt(s.filt ?? null, s.onEnd);
     }
     this.shapes = this.shapes.filter((s) => s.t < s.life);
     for (const l of this.lights) l.t += dt;
@@ -287,7 +336,7 @@ export class Vfx {
     for (const c of cur) {
       c.t += dt;
       if (c.t < c.life) {
-        c.update?.(dt, Math.min(1, c.t / c.life));
+        if (c.update) withFilt(c.filt ?? null, () => c.update!(dt, Math.min(1, c.t / c.life)));
         this.custom.push(c);
       }
     }
@@ -309,8 +358,9 @@ export class Vfx {
       const h = s.h !== undefined ? ev(s.h, k) : s.flat ? w * GROUND : w;
       if (w < 1 || h < 1) continue;
       const sx = cam.sx(x), sy = cam.sy(z, y);
-      const col = typeof s.col === 'function' ? s.col(k) : s.col;
-      const col2 = s.col2 ? (typeof s.col2 === 'function' ? s.col2(k) : s.col2) : col;
+      let col = typeof s.col === 'function' ? s.col(k) : s.col;
+      let col2 = s.col2 ? (typeof s.col2 === 'function' ? s.col2(k) : s.col2) : col;
+      if (s.filt) { col = filtC(col, s.filt); col2 = filtC(col2, s.filt); }
       const alpha = ev(s.alpha ?? 1, k);
       if (alpha <= 0.01) continue;
       const item: DrawItem = {
@@ -323,6 +373,7 @@ export class Vfx {
           depth: layer === 'ground' ? 0.97 - (s.depthBias ?? 0) * 0.001 : cam.depth(z, 40 + (s.depthBias ?? 0)),
           flip: s.flip,
           ...(s.uv ? { u: s.uv[0], v: s.uv[1], uw: s.uv[2], vh: s.uv[3] } : {}),
+          ...(s.filt && s.tex ? { e1: s.filt.sat, e2: 10 + s.filt.hue } : {}),
         },
       };
       if (layer === 'ground') out.geo.push(item);
@@ -341,7 +392,11 @@ export class Vfx {
       if (l.flicker) i *= 1 - l.flicker * 0.5 + l.flicker * Math.sin(l.t * 31 + x) * 0.5;
       out.lights.push({ x: cam.sx(x), y: cam.sy(z, 0), z: y * PPU * HEIGHT + 8, r: ev(l.r, k) * PPU, col: l.col, i });
     }
-    for (const c of this.custom) c.draw?.(out, Math.min(1, c.t / c.life));
+    for (const c of this.custom) {
+      if (!c.draw) continue;
+      const k = Math.min(1, c.t / c.life);
+      filtOut(out, c.filt ?? null, (o) => c.draw!(o, k));
+    }
     this.parts.draw(cam, out.fx, out.add);
   }
 }

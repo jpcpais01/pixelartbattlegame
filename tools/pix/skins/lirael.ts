@@ -1,0 +1,31 @@
+/** Lirael skins: Moonlit Waltz (epic), Sakura Duelist (legendary). */
+import { M } from '../lirael';
+import { recolor as rc, tones, glow, motes, halo, type HeroSkins } from './kit';
+const S: HeroSkins = { hero: 'lirael', M, skins: [
+  { id: 'moonlit', ink: '#0c1024', mats: {
+    crimson: rc(M.crimson, { h: 222, s: 0.5, l: 1.25 }),
+    hair: tones(M.hair, ['#3a4060', '#6a7298', '#a8b0d0', '#dce2f4', '#ffffff']),
+    black: rc(M.black, { h: 230, s: 0.45, l: 1.1 }),
+    gold: tones(M.gold, ['#3a4258', '#6a7698', '#a8b4d4', '#e0e8f8', '#ffffff']),
+    ribbon: rc(M.ribbon, { h: 205, s: 0.6, l: 1.25 }),
+    blood: rc(M.blood, { h: 198, s: 1 }),
+    eye: rc(M.eye, { h: 215, s: 0.7, l: 1.4 }),
+    smear: rc(M.smear, { h: 200, s: 1 }),
+  }, extra(cv, P, c) { motes(cv, P, glow(['#3a5a9a', '#8ac4ff', '#dff2ff', '#ffffff', '#ffffff']), c, { n: 5, r: 0.32, tone: 3 }); } },
+  { id: 'sakura', ink: '#2a0c1e', mats: {
+    crimson: tones(M.crimson, ['#8a3a5a', '#d06a8e', '#f8a8c4', '#ffd8e6', '#ffffff']),
+    black: rc(M.black, { h: 322, s: 0.4, l: 1.4 }),
+    hair: tones(M.hair, ['#7a4a6a', '#c48aac', '#f4c8dc', '#fff0f6', '#ffffff']),
+    ribbon: rc(M.ribbon, { h: 330, s: 0.85, l: 1.15 }),
+    gold: tones(M.gold, ['#6a3a10', '#b8781e', '#f6c444', '#ffe88a', '#fffbe0']),
+    blood: rc(M.blood, { h: 330, s: 1, l: 1.1 }),
+    steel: tones(M.steel, ['#6a4a5a', '#b08a9a', '#ecd8e2', '#fff6fa', '#ffffff']),
+    eye: rc(M.eye, { h: 335, s: 0.8, l: 1.3 }),
+    smear: rc(M.smear, { h: 335, s: 1 }),
+  }, extra(cv, P, c) {
+    const petal = glow(['#a03a6a', '#ff7ab0', '#ffc0dc', '#ffffff', '#ffffff'], 2, 0.7);
+    halo(cv, P, glow(['#b8781e', '#f6c444', '#ffe88a', '#fffbe0', '#ffffff'], 2, 1, '#7a3a10'), { r: 0.12, y: 0.3, tilt: 20 });
+    motes(cv, P, petal, c, { n: 9, r: 0.38, rise: true, y0: -0.7, y1: 0.6, big: 1, tone: 2 });
+  } },
+] };
+export default S;

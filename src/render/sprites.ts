@@ -41,6 +41,46 @@ export async function loadSheets(gl: GL, ids: string[], onProgress?: (f: number)
   );
 }
 
+/**
+ * Hero skins (`<hero>@<skin>`, see src/data/skins.ts) load on demand: a lean
+ * json of frame rects (the skeleton points are the base hero's) plus the small
+ * UI atlas; the battle atlases then follow the same lazy path as base heroes.
+ */
+const skinLoads = new Map<string, Promise<boolean>>();
+export function loadSkin(key: string): Promise<boolean> {
+  let p = skinLoads.get(key);
+  if (p) return p;
+  const hero = key.split('@')[0];
+  const base = SPRITES[hero];
+  p = (async () => {
+    if (!base) return false;
+    try {
+      const [lean, img] = await Promise.all([
+        fetch(`/art/heroes/${key}.json`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }),
+        loadImage(`/art/heroes/${key}_ui.webp`),
+      ]);
+      const anims: SpriteMeta['anims'] = {};
+      for (const [k, a] of Object.entries(base.anims)) anims[k] = { ...a, dirs: lean.anims[k] ?? a.dirs };
+      const meta: SpriteMeta = { ...base, id: key, size: lean.size, portrait: lean.portrait, card: lean.card, splash: lean.splash, anims };
+      sheets.set(key, { meta, color: null, nrm: null, img });
+      return true;
+    } catch (err) {
+      console.warn('skin failed to load', key, err);
+      return false;
+    }
+  })();
+  skinLoads.set(key, p);
+  return p;
+}
+
+/** the sheet key to draw for a hero wearing `skin` (falls back to the base look until the skin is ready) */
+export function skinKey(hero: string, skin: string | null | undefined): string {
+  if (!skin || !GLC) return hero;
+  if (sheets.has(skin)) return skin;
+  void loadSkin(skin);
+  return hero;
+}
+
 /** upload the battle atlases of these heroes (no-op for resident ones); resolves when all are ready */
 export function ensureTex(ids: Iterable<string>): Promise<void> {
   const jobs: Promise<void>[] = [];

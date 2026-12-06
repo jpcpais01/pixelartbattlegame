@@ -258,6 +258,18 @@ vec4 shape(int kind, vec2 L, vec2 size, vec4 col, vec4 col2, vec4 P, vec4 E){
 }
 `;
 
+/** skin colour filter for textured effects: e2 = 10 + hue (radians), e1 = saturation (see view/vfx.ts filtC) */
+const SKIN_FILT = /* glsl */ `
+vec3 skinFilt(vec3 c){
+  if (vE.z < 5.0) return c;
+  float h = vE.z - 10.0, ca = cos(h), sa = sin(h);
+  const float k = 0.57735027;
+  float d = (c.r + c.g + c.b) / 3.0 * (1.0 - ca);
+  vec3 r = c * ca + k * vec3(c.b - c.g, c.r - c.b, c.g - c.r) * sa + d;
+  float l = dot(r, vec3(0.299, 0.587, 0.114));
+  return max(vec3(0.0), mix(vec3(l), r, vE.y));
+}`;
+
 /** G-buffer pass: albedo + normal/emissive. Binary alpha (discard), ordered-dither transparency. */
 export const GBUF_FS = /* glsl */ `#version 300 es
 precision highp float;
@@ -268,6 +280,7 @@ uniform sampler2D uNrm;
 layout(location=0) out vec4 oC;
 layout(location=1) out vec4 oN;
 ${SHAPES}
+${SKIN_FILT}
 void main(){
   int kind = int(vP.x + 0.5);
   float fade = vCol.a;
@@ -276,7 +289,7 @@ void main(){
     vec4 c = texture(uColor, vUV);
     if (c.a < 0.5) discard;
     vec4 n = texture(uNrm, vUV);
-    vec3 col = c.rgb * vCol.rgb;
+    vec3 col = skinFilt(c.rgb) * vCol.rgb;
     // flash toward col2 by col2.a
     col = mix(col, vCol2.rgb, vCol2.a);
     float nx = n.r;
@@ -302,13 +315,14 @@ flat in vec4 vP; flat in vec4 vQ; flat in vec4 vE;
 uniform sampler2D uColor;
 out vec4 o;
 ${SHAPES}
+${SKIN_FILT}
 void main(){
   int kind = int(vP.x + 0.5);
   float inten = max(vQ.w, 0.0);
   if (kind == 0) {
     vec4 c = texture(uColor, vUV);
     if (c.a < 0.5) discard;
-    vec3 col = mix(c.rgb * vCol.rgb, vCol2.rgb, vCol2.a);
+    vec3 col = mix(skinFilt(c.rgb) * vCol.rgb, vCol2.rgb, vCol2.a);
     float a = vCol.a;
     if (a < 0.999 && bayer4(gl_FragCoord.xy) >= a) discard;
     o = vec4(col * inten, 1.0);

@@ -11,7 +11,7 @@ import { HUMAN, basePose, solve as solveH, v3, n1, facing as facingOf, smear, ru
 
 // ------------------------------------------------------------------ palette (hand-picked, hue-shifted)
 export const INK = hex('#170f26');
-const M = {
+export const M = {
   steel: mat(['#2c3058', '#56609a', '#8c98c8', '#c8d1ee', '#ffffff'], 'metal'),
   steelD: mat(['#1c1d3a', '#323863', '#4c5584', '#6d78a8', '#9ea8cf'], 'metal'),
   chain: mat(['#18182e', '#2a2d4a', '#3e4366', '#575e86', '#7c85ad'], 'soft'),
