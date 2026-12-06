@@ -622,6 +622,12 @@ export class Stage {
       case 'fx': {
         const word = REACT_WORDS[e.name];
         if (word && e.target >= 0) this.word(e.target, word[0], word[1]);
+        // each reaction has its own two-layer sting so it is heard as well as seen
+        if (word) {
+          if (e.name === 'shatter') { sfx.play('ice', 0.55, 1.35); sfx.play('crit', 0.35, 1.2); }
+          else if (e.name === 'melt') { sfx.play('fire', 0.45, 0.8); sfx.play('whoosh', 0.3, 0.7); }
+          else if (e.name === 'blight') { sfx.play('dark', 0.5, 1.1); sfx.play('boom', 0.25, 1.3); }
+        }
         const src = e.u >= 0 ? b.byId.get(e.u) : undefined;
         const h = src ? HERO_FX[src.hero]?.fx?.[e.name] : undefined;
         if (h) { h(c, e); break; }
