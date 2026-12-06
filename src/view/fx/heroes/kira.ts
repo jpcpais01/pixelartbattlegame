@@ -121,13 +121,13 @@ const fx: HeroFx = {
           const grow = Math.min(1, t / 0.3), fade = k > 0.88 ? 1 - (k - 0.88) / 0.12 : 1;
           const a = grow * fade;
           // ground swirl
-          put(out, 'add', Kind.Vortex, x, z, 0.03, R * 1.4, R * 1.4 * 0.766 * 0.5, W1, W3, { rot: t * 12, p1: 3, p2: 0.5, a: a * 0.8, inten: 0.9, bias: -30 });
+          put(out, 'add', Kind.Vortex, x, z, 0.03, R * 1.4, R * 1.4 * 0.766 * 0.5, W1, W3, { rot: t * 12, p1: 5, p2: 1.8, p3: 0.62, a: a * 0.7, inten: 0.8, bias: -30 });
           // stacked funnel rings: narrow at the bottom, wide on top, each spinning
           for (let i = 0; i < 7; i++) {
             const h = i / 6;
             const w = (22 + h * h * 70) * grow;
             const sway = Math.sin(t * 3 + i * 0.7) * 0.12 * h;
-            put(out, i % 2 ? 'add' : 'fx', Kind.Vortex, x + sway, z + 0.02, 0.25 + h * 2.4, w, w * 0.32, i % 2 ? W0 : W1, i % 2 ? W2 : W3, { rot: t * (16 - i) + i, p1: 3, p2: 0.55, a: a * (0.55 + 0.3 * (1 - h)), inten: i % 2 ? 0.9 : 1.0, e3: i * 3.3, bias: i });
+            put(out, i % 2 ? 'add' : 'fx', Kind.Vortex, x + sway, z + 0.02, 0.25 + h * 2.4, w, w * 0.32, i % 2 ? W0 : W1, i % 2 ? W2 : W3, { rot: t * (16 - i) + i, p1: 6, p2: 1.6, p3: 0.74, a: a * (0.55 + 0.3 * (1 - h)), inten: i % 2 ? 0.9 : 1.0, e3: i * 3.3, bias: i });
           }
           put(out, 'add', Kind.Glow, x, z, 1.2, 70 * grow, 120 * grow, W1, W3, { p1: 1.6, a: a * 0.4, inten: 0.5 });
           out.lights.push({ x: out.cam.sx(x), y: out.cam.sy(z, 0.8), z: 20, r: 80, col: W1, i: 0.35 * a });
