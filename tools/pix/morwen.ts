@@ -11,7 +11,7 @@ import { track, offset, E, type Pose } from './anim';
 import { HUMAN, basePose, solve as solveH, n1, arm, head, hpt, cpt, ppt, cape, bell, flow, strand, facing, idleAnim, runAnim, hitKeys, deathKeys, withSecondary, type Body, type AnimSpec, type HeroArt } from './humanoid';
 
 export const INK = hex('#0a0610');
-const M = {
+export const M = {
   gown: mat(['#140a1e', '#26123a', '#3a1c56', '#562a78', '#7a429c'], 'cloth'),
   gownIn: mat(['#0a0610', '#140a1e', '#20102e', '#2e1840', '#3e2254'], 'cloth'),
   feather: mat(['#06060a', '#10101a', '#1c1c2c', '#2c2c44', '#46466a'], 'cloth'),

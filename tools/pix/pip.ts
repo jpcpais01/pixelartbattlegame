@@ -10,7 +10,7 @@ import { track, offset, E, type Pose } from './anim';
 import { HUMAN, basePose, solve as solveH, n1, legs, arm, head, hpt, cpt, ppt, flow, strand, facing, idleAnim, runAnim, hitKeys, deathKeys, withSecondary, type Body, type AnimSpec, type HeroArt } from './humanoid';
 
 export const INK = hex('#100c08');
-const M = {
+export const M = {
   skin: mat(['#24300e', '#3e5418', '#5e7a26', '#86a23a', '#b4cc66'], 'soft', { ink: hex('#141a06') }),
   vest: mat(['#1a0e08', '#341c10', '#52301c', '#70462a', '#94643e'], 'soft'),
   patch: mat(['#2a1e14', '#4a3624', '#6a5034', '#8c6c48', '#b08e64'], 'cloth'),

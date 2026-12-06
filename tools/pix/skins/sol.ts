@@ -1,0 +1,29 @@
+/** Sol skins: Bluefire (epic), Solar Emperor (legendary). */
+import { M } from '../sol';
+import { recolor as rc, tones, glow, motes, halo, type HeroSkins } from './kit';
+const S: HeroSkins = { hero: 'sol', M, skins: [
+  { id: 'bluefire', ink: '#060a18', mats: {
+    coat: rc(M.coat, { h: 226, s: 0.55, l: 1.15 }),
+    coatIn: rc(M.coatIn, { h: 230, s: 0.45, l: 1 }),
+    trim: tones(M.trim, ['#3a5a7a', '#6a9ac0', '#b0dcf4', '#e8f8ff', '#ffffff'], { emis: 0.35 }),
+    fire: rc(M.fire, { h: 205, s: 1, l: 1.02 }),
+    fireHot: tones(M.fireHot, ['#3ab0ff', '#8ae0ff', '#d8f8ff', '#ffffff', '#ffffff']),
+    ember: rc(M.ember, { h: 200, s: 1 }),
+    brass: tones(M.brass, ['#2a3a5a', '#4a6a94', '#8aaed4', '#c8e0f4', '#ffffff']),
+  }, extra(cv, P, c) { motes(cv, P, glow(['#0a4aa0', '#2a9aff', '#a0e0ff', '#ffffff', '#ffffff']), c, { n: 6, r: 0.32, rise: true, y0: -0.6, y1: 0.6, tone: 2 }); } },
+  { id: 'solar', ink: '#2a1408', mats: {
+    coat: tones(M.coat, ['#8a7a6a', '#c8b8a2', '#f2e8d8', '#fffaf0', '#ffffff']),
+    coatIn: tones(M.coatIn, ['#6a3a10', '#b8781e', '#f6c444', '#ffe88a', '#fffbe0']),
+    shirt: rc(M.shirt, { h: 40, s: 0.4, l: 1.6 }),
+    trim: tones(M.trim, ['#a8661c', '#f6c444', '#ffe88a', '#fffbe0', '#ffffff'], { emis: 0.5 }),
+    brass: tones(M.brass, ['#6a3a10', '#b8781e', '#f6c444', '#ffe88a', '#fffbe0']),
+    fire: tones(M.fire, ['#d0801a', '#ffc040', '#ffe890', '#fff8d8', '#ffffff']),
+    fireHot: tones(M.fireHot, ['#ffe890', '#fff8d8', '#ffffff', '#ffffff', '#ffffff']),
+    ember: tones(M.ember, ['#d0801a', '#ffc040', '#ffe890', '#fff8d8', '#ffffff']),
+  }, extra(cv, P, c) {
+    const g = glow(['#d0801a', '#ffc040', '#ffe890', '#fff8d8', '#ffffff'], 2, 1, '#8a4a0a');
+    halo(cv, P, g, { r: 0.19, y: 0.12, back: 0.12, tilt: 80, w: 0.02 });
+    motes(cv, P, g, c, { n: 8, r: 0.38, cycles: 1, big: 1 });
+  } },
+] };
+export default S;
