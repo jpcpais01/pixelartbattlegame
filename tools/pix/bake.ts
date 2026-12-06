@@ -7,11 +7,11 @@
 import { PNG } from 'pngjs';
 import fs from 'node:fs';
 import { Canvas, project, type V3 } from './core';
-import * as garrick from './garrick';
+import { HEROES } from './heroes';
 
-const HEROES: Record<string, typeof garrick> = { garrick };
 const id = process.argv[2] ?? 'garrick';
 const H = HEROES[id];
+if (!H) throw new Error('unknown hero ' + id);
 const DIRS = 8;
 
 interface Item { key: string; w: number; h: number; ox: number; oy: number; color: Uint8ClampedArray; nrm: Uint8ClampedArray }
@@ -44,11 +44,11 @@ for (const [an, spec] of Object.entries(H.ANIMS)) {
       const t = spec.loop ? f / spec.frames : f / (spec.frames - 1);
       const view = { yaw: d * 45, ppu: H.PPU, ax, ay, W: CW, H: CH };
       const cv = new Canvas(view);
-      const r = H.draw(cv, spec.pose(t), { tipTrail: H.tipTrail(spec, t) });
+      const r = H.draw(cv, spec.pose(t), { trail: H.trail?.(spec, t), t, anim: an });
       const { color, nrm } = cv.render(H.INK);
       items.push(trim(color, nrm, CW, CH, ax, ay, `${an}|${d}|${f}`));
       const P = (p: V3): [number, number] => { const q = project(view, p); return [Math.round(q.x - ax), Math.round(q.y - ay)]; };
-      pts[an][d][f] = { handR: P(r.haR), handL: P(r.haL), head: P(r.head), chest: P(r.chest), tip: P(r.tip) };
+      pts[an][d][f] = Object.fromEntries(Object.entries(r).map(([k, q]) => [k, P(q)]));
     }
   }
 }
@@ -59,7 +59,7 @@ for (const [an, spec] of Object.entries(H.ANIMS)) {
   H.draw(cv, H.ANIMS.idle.pose(0));
   const { color, nrm } = cv.render(H.INK);
   // crop a 96x96 window around the helm/chest
-  const cx = 96, cy = 228 - Math.round(1.12 * H.PPU * 2.2 * 0.82);
+  const cx = 96, cy = 228 - Math.round((H.BUST ?? 1.12) * H.PPU * 2.2 * 0.82);
   const c = new Uint8ClampedArray(96 * 96 * 4), n = new Uint8ClampedArray(96 * 96 * 4);
   for (let y = 0; y < 96; y++) for (let x = 0; x < 96; x++) {
     const sx = cx - 48 + x, sy = cy - 44 + y;
@@ -91,7 +91,8 @@ for (const i of order) {
 const AH = y + rowH;
 const pc = new PNG({ width: W, height: AH }), pn = new PNG({ width: W, height: AH });
 pc.data.fill(0); pn.data.fill(0);
-const meta: Record<string, unknown> = { id, pitch: 35, ppu: H.PPU };
+// run loops per world unit: one loop = two strides; the game draws 30 px per world unit
+const meta: Record<string, unknown> = { id, pitch: 35, ppu: H.PPU, runCycle: +(30 / (2 * H.STRIDE * H.PPU)).toFixed(4) };
 const anims: Record<string, { frames: number; loop: boolean; dirs: number[][][]; pts: unknown }> = {};
 items.forEach((it, i) => {
   const [px, py] = pos[i];

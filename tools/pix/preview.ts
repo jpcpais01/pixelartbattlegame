@@ -1,23 +1,24 @@
-/** Preview sheet: rows = frames of an anim, columns = 8 facings. Usage: tsx tools/pix/preview.ts <anim> <out.png> [scale] [frames...] */
+/** Preview sheet: rows = frames of an anim, columns = 8 facings. Usage: tsx tools/pix/preview.ts <hero> <anim> <out.png> [scale] [frames...] */
 import { PNG } from 'pngjs';
 import fs from 'node:fs';
 import { Canvas } from './core';
-import { draw, ANIMS, CELL, PPU, INK, tipTrail } from './garrick';
+import { HEROES } from './heroes';
 
-const [anim = 'idle', out = '/tmp/pix.png', sc = '4', ...fr] = process.argv.slice(2);
+const [hero = 'garrick', anim = 'idle', out = '/tmp/pix.png', sc = '4', ...fr] = process.argv.slice(2);
+const H = HEROES[hero];
 const S = Number(sc);
-const spec = ANIMS[anim];
+const spec = H.ANIMS[anim];
 const frames = fr.length ? fr.map(Number) : Array.from({ length: Math.min(spec.frames, 6) }, (_, i) => i);
-const { w, h, ax, ay } = CELL;
-const W = w * 8, H = h * frames.length;
-const png = new PNG({ width: W * S, height: H * S });
+const { w, h, ax, ay } = H.CELL;
+const W = w * 8, HH = h * frames.length;
+const png = new PNG({ width: W * S, height: HH * S });
 for (let i = 0; i < png.data.length; i += 4) png.data.set([58, 66, 84, 255], i);
 frames.forEach((f, row) => {
   const t = spec.loop ? f / spec.frames : f / (spec.frames - 1);
   for (let d = 0; d < 8; d++) {
-    const cv = new Canvas({ yaw: d * 45, ppu: PPU, ax, ay, W: w, H: h });
-    draw(cv, spec.pose(t), { tipTrail: tipTrail(spec, t) });
-    const { color } = cv.render(INK);
+    const cv = new Canvas({ yaw: d * 45, ppu: H.PPU, ax, ay, W: w, H: h });
+    H.draw(cv, spec.pose(t), { trail: H.trail?.(spec, t), t, anim });
+    const { color } = cv.render(H.INK);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
       if (!color[i + 3]) continue;
@@ -29,4 +30,4 @@ frames.forEach((f, row) => {
   }
 });
 fs.writeFileSync(out, PNG.sync.write(png));
-console.log('wrote', out, W * S, H * S);
+console.log('wrote', out, W * S, HH * S);

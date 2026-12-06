@@ -689,7 +689,7 @@ export class Stage {
       } else if ((u.motion && T < u.motion.end && u.motion.kind === 'walk') || (!u.motion && b.tick - u.lastMoved <= 2 && u.vx * u.vx + u.vz * u.vz > 0.2)) {
         anim = 'run';
         // stride phase follows distance travelled so feet don't skate
-        st.runPh = (st.runPh ?? st.idlePh) + Math.sqrt(u.vx * u.vx + u.vz * u.vz) * Math.max(0, T - (st.runAt ?? T)) * DT * RUN_CYCLE_PER_UNIT;
+        st.runPh = (st.runPh ?? st.idlePh) + Math.sqrt(u.vx * u.vx + u.vz * u.vz) * Math.max(0, T - (st.runAt ?? T)) * DT * (sheet(u.hero)?.meta.runCycle ?? RUN_CYCLE_PER_UNIT) / (u.mem.giant ? 1.4 : 1);
         animT = ((st.runPh % 1) + 1) % 1;
       } else if (u.has('knockup') || (this.time - st.hitT < 0.22 && !u.has('stun'))) {
         anim = 'hit';
