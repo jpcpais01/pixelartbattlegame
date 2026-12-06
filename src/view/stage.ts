@@ -54,6 +54,11 @@ export interface VUnit {
 
 interface UState {
   hitT: number;
+  /** HP bar: lagging damage trail, its hold start, last seen hp and draw time */
+  trail?: number;
+  trailHold?: number;
+  barHp?: number;
+  barT?: number;
   hitK?: number;
   holdT?: number;
   lastStep?: number;
@@ -1167,14 +1172,27 @@ export class Stage {
     const [X, Y] = this.toScreen(sx - (W / 2) * PX, sy - 6 * PX);
     const a = u.alpha;
     const px = (n: number) => n * s;
-    // frame
-    this.rect(over, X - px(1), Y - px(1), W + 2, 5, [0.05, 0.04, 0.09, 0.9 * a]);
     const hpF = Math.max(0, Math.min(1, u.hp / u.maxHp));
+    // frame (a hero close to death pulses it red)
+    const danger = hpF < 0.2 && !u.dead && Math.sin(this.time * 18) > 0;
+    this.rect(over, X - px(1), Y - px(1), W + 2, 5, danger ? [0.75, 0.08, 0.1, 0.95 * a] : [0.05, 0.04, 0.09, 0.9 * a]);
     const tot = u.maxHp + u.shield;
     const hpW = Math.round((W * u.hp) / Math.max(u.maxHp, tot));
     const shW = Math.round((W * u.shield) / Math.max(u.maxHp, tot));
     const hc: RGBA = u.team === 0 ? (hpF > 0.35 ? [0.35, 0.92, 0.45, a] : [0.98, 0.78, 0.25, a]) : [0.98, 0.3, 0.32, a];
     this.rect(over, X, Y, W, 2, [0.16, 0.1, 0.16, a]);
+    // damage trail: the chunk just lost lingers pale, holds a beat, then drains toward the new value
+    const st = this.state(u.key);
+    const now = this.time, dt = Math.max(0, Math.min(0.1, now - (st.barT ?? now)));
+    st.barT = now;
+    if (st.trail === undefined || u.hp >= st.trail) st.trail = u.hp;
+    else {
+      if (u.hp < (st.barHp ?? u.hp)) st.trailHold = now;
+      if (now - (st.trailHold ?? 0) > 0.28) st.trail = Math.max(u.hp, st.trail - Math.max(u.maxHp * 0.35 * dt, (st.trail - u.hp) * 4 * dt));
+    }
+    st.barHp = u.hp;
+    const trW = Math.round((W * st.trail) / Math.max(u.maxHp, tot)) - hpW;
+    if (trW > 0) this.rect(over, X + px(hpW), Y, trW, 2, [1, 0.93, 0.82, a]);
     this.rect(over, X, Y, hpW, 2, hc);
     this.rect(over, X, Y, hpW, 1, [Math.min(1, hc[0] + 0.25), Math.min(1, hc[1] + 0.2), Math.min(1, hc[2] + 0.2), a]);
     if (shW > 0) this.rect(over, X + px(hpW), Y, Math.min(shW, W - hpW + 0.0), 2, [0.95, 0.95, 1, a]);
