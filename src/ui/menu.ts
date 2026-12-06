@@ -11,11 +11,6 @@ import { sfx } from '../audio/sfx';
 import type { Mode, Variant } from '../game/game';
 import { CLASSES, CLASS_IDS } from '../data/classes';
 import { TIER_INFO } from '../data/augments';
-import { installDraftStyle } from './draft';
-import { openHub } from './hub';
-import { installMetaStyle, walletBar } from './meta';
-import { dailyReady, profile } from '../meta/profile';
-import { preloadEquipped } from '../view/fx/skinned';
 
 export function loadingScreen(parent: HTMLElement) {
   const bar = h('i');
@@ -36,59 +31,7 @@ export interface MenuHost {
   applySettings(): void;
 }
 
-let lastMode: Mode = '5v5';
-let lastVariant: Variant = 'classic';
-
-export function mainMenu(parent: HTMLElement, host: MenuHost) {
-  installDraftStyle();
-  let mode: Mode = lastMode;
-  let variant: Variant = lastVariant;
-  const blurb = (m: Mode) => variant === 'draft' ? (m === '5v5' ? '5 picks · one hero each' : '5 picks · two heroes each') : '';
-  const syncBlurbs = () => el.querySelectorAll<HTMLElement>('.mode').forEach((x) => {
-    const d = x.querySelector('.mode-d') as HTMLElement;
-    d.textContent = blurb(x.dataset.mode as Mode);
-    d.style.display = d.textContent ? '' : 'none';
-  });
-  const variantBtn = (v: Variant, label: string, tag?: string) =>
-    h('button', { class: 'seg-b mvar' + (v === variant ? ' on' : ''), 'data-v': v, onclick: () => {
-      variant = v; lastVariant = v; sfx.unlock(); sfx.play('click', 1, v === 'draft' ? 1.2 : 1);
-      el.querySelectorAll<HTMLElement>('.mvar').forEach((x) => x.classList.toggle('on', x.dataset.v === v));
-      syncBlurbs();
-    } }, h('span', null, label), tag ? h('span', { class: 'mvar-tag mini' }, tag) : null);
-  const modeCard = (m: Mode, name: string, sub: string, text: string, ic: string) =>
-    h('button', { class: 'mode' + (m === mode ? ' sel' : ''), 'data-mode': m, onclick: () => { mode = m; lastMode = m; sfx.unlock(); sfx.play('click'); el.querySelectorAll('.mode').forEach((x) => x.classList.toggle('sel', (x as HTMLElement).dataset.mode === m)); } },
-      h('span', { class: 'mode-ic' }, icon(ic, { scale: 2 })),
-      h('span', { class: 'mode-t' },
-        h('span', { class: 'mode-top' }, h('b', { class: 'mode-name' }, name), h('span', { class: 'mode-sub mono' }, sub)),
-        h('span', { class: 'mode-d', style: text ? '' : 'display:none' }, text)),
-      h('span', { class: 'mode-check' }));
-  installMetaStyle();
-  preloadEquipped();
-  const el = h('div', { class: 'menu' },
-    h('div', { class: 'menu-wallet' }, walletBar(() => openHub(parent, 'store', undefined))),
-    h('div', { class: 'menu-top' },
-      h('img', { class: 'logo', src: '/ui/logo.png', alt: 'Aetherfall Tactics' }),
-      h('div', { class: 'tagline mini' }, 'DRAFT · FUSE · ASCEND')),
-    h('div', { class: 'menu-bottom' },
-      h('div', { class: 'modes' },
-        modeCard('5v5', 'Skirmish', '5 v 5', blurb('5v5'), 'swords'),
-        modeCard('10v10', 'Warfront', '10 v 10', blurb('10v10'), 'crown')),
-      h('div', { class: 'seg mvars' }, variantBtn('classic', 'Classic'), variantBtn('draft', 'Draft', 'EXPERIMENTAL')),
-      // meta: summons, store, collection
-      h('div', { class: 'menu-row meta-row' },
-        h('button', { class: 'btn summon mbtn', onclick: () => { sfx.unlock(); sfx.play('click'); openHub(parent, 'summon'); } }, icon('star', { color: '#1e0a3a' }), h('span', null, 'Summon')),
-        h('button', { class: 'btn mbtn', onclick: () => { sfx.unlock(); sfx.play('click'); openHub(parent, 'store'); } }, icon('coin'), h('span', null, 'Store'), dailyReady() || !profile.welcome ? h('i', { class: 'meta-dot' }) : null),
-        h('button', { class: 'btn mbtn', onclick: () => { sfx.unlock(); sfx.play('click'); openHub(parent, 'collection'); } }, icon('crown'), h('span', null, 'Collection'))),
-      h('button', { class: 'btn gold big play', onclick: () => { sfx.unlock(); sfx.play('fight', 0.6); host.play(mode, variant); } }, icon('play', { color: '#3a1e08' }), h('b', { class: 't2b' }, 'Play')),
-      h('div', { class: 'menu-row' },
-        h('button', { class: 'btn mbtn', onclick: () => { sfx.unlock(); sfx.play('click'); howToPlay(host.sheets); } }, icon('book'), h('span', null, 'How to play')),
-        h('button', { class: 'btn mbtn', onclick: () => { sfx.unlock(); sfx.play('click'); settingsPanel(host.sheets, host.applySettings); } }, icon('gear'), h('span', null, 'Settings')),
-        h('button', { class: 'btn mbtn', onclick: () => { sfx.unlock(); sfx.play('click'); credits(host.sheets); } }, icon('scroll'), h('span', null, 'Credits'))),
-      h('div', { class: 'ver mini dim' }, 'V0.1 · AN ORIGINAL GAME')));
-  parent.appendChild(el);
-  requestAnimationFrame(() => el.classList.add('in'));
-  return el;
-}
+export { mainMenu } from './home';
 
 export function settingsPanel(sheets: Sheets, apply: () => void) {
   const toggle = (label: string, desc: string, get: () => boolean, set: (v: boolean) => void, ic?: string) => {

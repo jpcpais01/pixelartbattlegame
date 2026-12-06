@@ -2,7 +2,7 @@
  * Full-screen phase moments: battle result banner, augment draft (with hero
  * targeting), game over, and the legendary cinematic title cards.
  */
-import { earn, runReward } from '../meta/profile';
+import { earn, runReward, recordRun } from '../meta/profile';
 import { h, clear, ordinal } from './core';
 import { icon } from './icons';
 import { heroCanvas } from './art';
@@ -287,8 +287,9 @@ export interface RunStats {
 function runRewardChip(g: Game, stats: RunStats, place: number) {
   const gold = runReward({ wins: stats.wins, place, players: g.players.length, rounds: g.round });
   earn('gold', gold);
+  const xp = recordRun({ wins: stats.wins, place, players: g.players.length, rounds: g.round });
   installMetaStyle(); // the store's stylesheet styles this strip (direct ?play links never opened the menu)
-  return h('div', { class: 'go-reward' }, icon('coin'), h('b', { class: 'mono' }, `+${gold}`), h('span', { class: 'mini dim' }, 'GOLD FOR THE STORE'));
+  return h('div', { class: 'go-reward' }, icon('coin'), h('b', { class: 'mono' }, `+${gold}`), h('span', { class: 'mini dim' }, 'GOLD'), icon('level', { color: '#7fd8ff' }), h('b', { class: 'mono' }, `+${xp}`), h('span', { class: 'mini dim' }, 'XP'));
 }
 
 export function gameOverScreen(parent: HTMLElement, g: Game, stats: RunStats, onAgain: () => void, onMenu: () => void) {

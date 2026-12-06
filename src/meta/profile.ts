@@ -30,12 +30,21 @@ export interface Profile {
   history: PullRecord[];
   /** cosmetics seen in the collection (for "new" badges) */
   seen: string[];
+  /** commander card on the home screen */
+  name: string;
+  avatar: HeroId;
+  xp: number;
+  runs: number;
+  /** runs finished in 1st place */
+  firsts: number;
+  /** best finishing place (0 = no run yet) */
+  best: number;
 }
 
 const KEY = 'aetherfall.profile.v1';
 
 function fresh(): Profile {
-  return { v: 1, gold: 1500, shards: 0, dust: 0, tickets: 0, owned: [], equip: {}, augEquip: {}, pity: { legendary: 0, epic: 0 }, pulls: 0, daily: '', welcome: false, history: [], seen: [] };
+  return { v: 1, gold: 1500, shards: 0, dust: 0, tickets: 0, owned: [], equip: {}, augEquip: {}, pity: { legendary: 0, epic: 0 }, pulls: 0, daily: '', welcome: false, history: [], seen: [], name: 'Commander', avatar: 'garrick', xp: 0, runs: 0, firsts: 0, best: 0 };
 }
 
 function load(): Profile {
@@ -125,6 +134,29 @@ export function claimWelcome(): boolean {
   profile.gold += WELCOME.gold;
   saveProfile();
   return true;
+}
+
+// ------------------------------------------------------------------ commander level
+/** xp needed to go from level lv to lv + 1 */
+export const xpNeed = (lv: number) => 100 + (lv - 1) * 40;
+export function levelOf(xp = profile.xp) {
+  let lv = 1, into = xp;
+  while (into >= xpNeed(lv) && lv < 99) { into -= xpNeed(lv); lv++; }
+  return { lv, into, need: xpNeed(lv) };
+}
+/** commander xp for a finished run */
+export function runXp(o: { wins: number; place: number; players: number; rounds: number }): number {
+  return 30 + o.rounds * 6 + o.wins * 12 + (o.place === 1 ? 120 : o.place <= Math.ceil(o.players / 2) ? 45 : 0);
+}
+/** book a finished run on the commander card; returns the xp gained */
+export function recordRun(o: { wins: number; place: number; players: number; rounds: number }): number {
+  const xp = runXp(o);
+  profile.xp += xp;
+  profile.runs += 1;
+  if (o.place === 1) profile.firsts += 1;
+  profile.best = profile.best ? Math.min(profile.best, o.place) : o.place;
+  saveProfile();
+  return xp;
 }
 
 /** gold earned by a finished run (shown on the game-over screen) */
