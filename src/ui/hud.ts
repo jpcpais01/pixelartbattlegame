@@ -142,7 +142,9 @@ export class Hud {
 
   // ------------------------------------------------------------------ layout metrics (art px)
   metrics() {
-    const W = Math.min(U.w, 420);
+    // landscape (PC): keep the shop dock under ~30% of the height so the board stays the focus
+    const wide = U.w > U.h * 1.2;
+    const W = Math.round(Math.min(U.w, 420, wide ? Math.max(236, 22 + (U.h * 0.3 - 62) / 0.26) : 420));
     const cardW = Math.floor((W - 10 - 4 * 3) / 5);
     const cardH = Math.round(cardW * 1.3);
     const dockH = 4 + 22 + 4 + cardH + 6;
@@ -266,7 +268,7 @@ export class Hud {
       seen.add(u.uid);
       if (!(this.drag?.active && this.drag.kind === 'unit' && this.drag.v === v)) {
         v.x = hexX(i % COLS, 4 + Math.floor(i / COLS));
-        v.z = hexZ(4 + Math.floor(i / COLS));
+        v.z = hexZ(i % COLS, 4 + Math.floor(i / COLS));
         v.y = 0;
       }
       plan.push(v);
@@ -310,6 +312,7 @@ export class Hud {
     }
     v.star = u.star;
     v.augs = u.augments.length;
+    v.scale = u.augments.includes("colossus") ? 1.4 : 1;
     v.animT = (this.stage.time * 1.1 + ((u.uid * 0.37) % 1)) % 1;
     v.flash = Math.max(0, v.flash - dt * 2.5);
     // the selected hero breathes a soft highlight
@@ -433,7 +436,7 @@ export class Hud {
       me.shop.forEach((hero, i) => {
         if (!hero) { this.shopEl.appendChild(h('div', { class: 'card empty' })); return; }
         const d = HEROES[hero];
-        const port = heroCanvas(hero, m.cardW - 4, m.cardH - 4 - 12);
+        const port = heroCanvas(hero, m.cardW - 4, m.cardH - 4 - 12, { full: true });
         const el = h('div', { class: `card c${d.cost}`, 'data-slot': String(i), style: `--tc:${costColor(d.cost)};--hc:${d.color}` },
           h('div', { class: 'card-art' }, port, h('span', { class: 'card-cls' }, d.classes.map((c) => icon(CLASSES[c].icon, { mini: true, color: CLASSES[c].color })))),
           h('span', { class: 'card-cost' }, String(d.cost)),

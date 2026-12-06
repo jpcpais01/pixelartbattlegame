@@ -60,19 +60,25 @@ export const MODES: Record<Mode, { maxLevel: number; xp: number[]; label: string
   '10v10': { maxLevel: 10, xp: [2, 2, 4, 8, 12, 20, 28, 36, 44], label: 'Warfront', sub: '10 v 10' },
 };
 
-/** shop odds per "odds level" 1..10 (cost 1..5, percent) */
-const ODDS = [
-  [100, 0, 0, 0, 0],
-  [100, 0, 0, 0, 0],
-  [75, 25, 0, 0, 0],
-  [55, 30, 15, 0, 0],
-  [45, 33, 20, 2, 0],
-  [30, 40, 25, 5, 0],
-  [19, 30, 40, 10, 1],
-  [18, 25, 32, 22, 3],
+/**
+ * shop odds per "odds level" 1..10 (cost 1..5, percent). With only two heroes
+ * per cost tier, early shops mix in some 2-costs so they don't fill up with
+ * one hero.
+ */
+export const ODDS = [
+  [70, 30, 0, 0, 0],
+  [65, 35, 0, 0, 0],
+  [55, 35, 10, 0, 0],
+  [45, 35, 18, 2, 0],
+  [38, 33, 24, 5, 0],
+  [28, 36, 27, 8, 1],
+  [19, 30, 37, 12, 2],
+  [15, 25, 32, 22, 6],
   [10, 20, 25, 35, 10],
   [5, 10, 20, 40, 25],
 ];
+/** at most this many copies of one hero per shop roll (unless the pool leaves no other choice) */
+export const SHOP_DUP_CAP = 2;
 
 const BOT_NAMES = ['Ember Duke', 'Mossfang', 'Lady Quill', 'Grimsby', 'Nightjar', 'Saltmarrow', 'Old Tallow', 'Vervain', 'Brass Owl', 'Cinderwick'];
 const COLORS = ['#ffd45a', '#ff6b6b', '#6bd6ff', '#9dff6b', '#d18bff', '#ff9e4a', '#6bffd1', '#ff7ad9'];
@@ -156,24 +162,33 @@ export class Game {
   rollShop(p: Player) {
     // return current shop to pool
     for (const h of p.shop) if (h) this.pool[h]++;
+    p.shop.fill(null);
     const odds = this.odds(p);
+    const inShop = (h: HeroId) => p.shop.filter((x) => x === h).length;
     for (let i = 0; i < 5; i++) {
       let r = this.rng.next() * 100, cost = 1;
       for (let c = 0; c < 5; c++) {
         r -= odds[c];
         if (r < 0) { cost = c + 1; break; }
       }
-      // pick a hero of that cost weighted by remaining copies; fall back to lower costs
+      // pick a hero of that cost weighted by remaining copies, avoiding a 3rd copy of one hero in the same shop;
+      // if that cost is empty fall back to cheaper, then pricier tiers, and only then allow the duplicate
+      const tiers = [cost, ...[4, 3, 2, 1].filter((c) => c < cost), ...[2, 3, 4, 5].filter((c) => c > cost)];
       let pick: HeroId | null = null;
-      for (let c = cost; c >= 1 && !pick; c--) {
-        const cands = HERO_IDS.filter((h) => HEROES[h].cost === c && this.pool[h] > 0);
-        const tot = cands.reduce((s, h) => s + this.pool[h], 0);
-        if (!tot) continue;
-        let k = this.rng.next() * tot;
-        for (const h of cands) {
-          k -= this.pool[h];
-          if (k < 0) { pick = h; break; }
+      for (const capped of [true, false]) {
+        for (const c of tiers) {
+          const cands = HERO_IDS.filter((h) => HEROES[h].cost === c && this.pool[h] > 0 && (!capped || inShop(h) < SHOP_DUP_CAP));
+          const tot = cands.reduce((s, h) => s + this.pool[h], 0);
+          if (!tot) continue;
+          let k = this.rng.next() * tot;
+          for (const h of cands) {
+            k -= this.pool[h];
+            if (k < 0) { pick = h; break; }
+          }
+          pick ??= cands[cands.length - 1];
+          break;
         }
+        if (pick) break;
       }
       p.shop[i] = pick;
       if (pick) this.pool[pick]--;
@@ -481,8 +496,10 @@ export class Game {
       p.hp = 0;
       // return their units to the pool
       for (const u of this.units(p)) this.pool[u.hero] += u.star === 1 ? 1 : u.star === 2 ? 3 : 9;
+      for (const h of p.shop) if (h) this.pool[h]++;
       p.board.fill(null);
       p.bench.fill(null);
+      p.shop.fill(null);
     }
     const left = this.players.filter((p) => p.alive);
     if (left.length <= 1 || !this.me.alive) {

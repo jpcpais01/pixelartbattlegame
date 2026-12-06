@@ -45,6 +45,8 @@ export interface VUnit {
   dead: boolean;
   lifted?: boolean;
   frozen?: boolean;
+  /** sprite scale (Colossus grows the hero) */
+  scale?: number;
   augs: number;
 }
 
@@ -54,6 +56,7 @@ interface UState {
   lastFrame: FrameRect | null;
   lastPts: Record<string, [number, number]> | null;
   lastFlip: boolean;
+  lastScale?: number;
   idlePh: number;
 }
 
@@ -80,7 +83,11 @@ interface Track {
   outD: number;
 }
 
+/** slowest the battle runs under a cinematic (slow motion instead of a hard pause) */
+const CINE_MIN_SPEED = 0.1;
 const TEAM_COL: [C3, C3] = [[0.35, 0.85, 1], [1, 0.38, 0.4]];
+/** contact shadow width (art px) per hero footprint */
+const SHADOW_W: Record<string, number> = { garrick: 22, valka: 22, vex: 20, mirelle: 20, korrin: 26, lirael: 22, seren: 26, oakheart: 34, sol: 24, astra: 22 };
 
 export class Stage {
   cam = new Cam();
@@ -95,7 +102,7 @@ export class Stage {
   private nums: Num[] = [];
   private projs = new Map<number, ProjState & { end: number; t0: number; src0: number }>();
   private pendingImpacts: ActEv[] = [];
-  private cine: { c: Cinematic; t: number } | null = null;
+  private cine: { c: Cinematic; t: number; hurry?: boolean } | null = null;
   private cineQueue: { ev: Extract<SimEvent, { type: 'legendary' }> }[] = [];
   /** units the plan view shows (set by the app each frame) */
   planUnits: VUnit[] = [];
@@ -179,7 +186,7 @@ export class Stage {
     // sy(z) = (z - cam.z)*PPU*GROUND + ih/2 => choose cam.z so sy(midZ) = midY
     this.camBaseZ = midZ - (midY - r.ih / 2) / (PPU * GROUND);
     this.cam.z = this.camBaseZ;
-    this.cam.x = 0.275; // board centre (odd rows are shifted right)
+    this.cam.x = 0; // board centre
   }
 
   // ------------------------------------------------------------------ battle
@@ -308,8 +315,9 @@ export class Stage {
     const pts = st?.lastPts;
     const v = pts?.[name] ?? pts?.chest;
     if (!v) return { x: p.x, z: p.z, y: p.y + 0.9 };
-    const px = st!.lastFlip ? -v[0] : v[0];
-    return { x: p.x + px / PPU, z: p.z + 0.01, y: p.y - v[1] / (PPU * HEIGHT) };
+    const k = st!.lastScale ?? 1;
+    const px = (st!.lastFlip ? -v[0] : v[0]) * k;
+    return { x: p.x + px / PPU, z: p.z + 0.01, y: p.y - (v[1] * k) / (PPU * HEIGHT) };
   }
 
   // ------------------------------------------------------------------ director
@@ -338,7 +346,8 @@ export class Stage {
     tint: (col, i, h, o) => { this.tintTr = { from: 0, to: 1, t: 0, inD: i, hold: h, outD: o, col }; },
     sky: (top, bot, cloud, dark, i, h, o) => { this.skyTr = { from: 0, to: 1, t: 0, inD: i, hold: h, outD: o, top, bot, cloud, dark }; },
     title: (n, s, c, d) => this.onTitle(n, s, c, d),
-    simSpeed: (s) => { this.simSpeedV = s; },
+    // never fully stop the world during a cinematic: a dead-still battlefield reads as a freeze/loading hitch
+    simSpeed: (s) => { this.simSpeedV = this.cine ? Math.max(s, CINE_MIN_SPEED) : s; },
   };
 
   private trackV(tr: Track | null, dt: number): number {
@@ -362,11 +371,14 @@ export class Stage {
     this.time += bdt;
     // cinematic (real time)
     if (this.cine) {
-      this.cine.t += rawDt;
+      // a queued legendary (or an over-long one) plays the rest of the current cutscene at 3x so nothing stalls
+      const rate = this.cine.hurry || this.cine.t > 6 ? 3 : 1;
+      this.cine.t += rawDt * rate;
       const c = this.ctx();
-      this.cine.c.update(c, this.cine.t, rawDt);
-      if (this.cine.t >= this.cine.c.dur) {
-        this.cine.c.end?.(c);
+      let broke = false;
+      try { this.cine.c.update(c, this.cine.t, rawDt * rate); } catch (err) { console.warn(err); broke = true; }
+      if (broke || this.cine.t >= this.cine.c.dur) {
+        try { this.cine.c.end?.(c); } catch (err) { console.warn(err); }
         this.cine = null;
         this.simSpeedV = 1;
         this.letterTo = 0;
@@ -382,7 +394,7 @@ export class Stage {
         this.acc -= DT;
         b.step();
         this.consumeEvents();
-        if (this.cine && this.simSpeedV === 0) { this.acc = 0; break; }
+        if (this.cineBreak) { this.cineBreak = false; this.acc = 0; break; }
       }
       if (b.winner !== null && !this.battleDone) {
         this.battleDone = true;
@@ -399,12 +411,14 @@ export class Stage {
   }
 
   private startNextCine() {
+    // play at most one queued cutscene; older ones were already resolved by the sim, so skip them
+    while (this.cineQueue.length > 1) this.cineQueue.shift();
     const n = this.cineQueue.shift();
     if (!n) return;
     const L = LEGENDARY_FX[n.ev.aug];
     if (!L) return;
     const c = this.ctx();
-    this.cine = { c: L.start(c, n.ev), t: 0 };
+    try { this.cine = { c: L.start(c, n.ev), t: 0 }; } catch (err) { console.warn(err); this.cine = null; }
   }
 
   private consumeEvents() {
@@ -508,9 +522,10 @@ export class Stage {
       case 'legendary': {
         if (LEGENDARY_FX[e.aug]) {
           this.cineQueue.push({ ev: e });
-          if (!this.cine) this.startNextCine();
+          if (this.cine) this.cine.hurry = true;
+          else this.startNextCine();
           // stop stepping immediately so the cinematic opens on this exact frame
-          if (this.cine) this.simSpeedV = 0;
+          if (this.cine) { this.simSpeedV = CINE_MIN_SPEED; this.cineBreak = true; }
         }
         break;
       }
@@ -682,7 +697,7 @@ export class Stage {
       out.push({
         key: u.uid, hero: u.hero, star: u.star, team: u.team, x: v.x, z: v.z, y: v.y, fx: u.fx, fz: u.fz, anim, animT, flash, tint, alpha,
         bars: u.alive, hp: u.hp, maxHp: u.maxHp, shield: u.shield, mana: u.mana, maxMana: u.stat('mana'), special: u.special, specialReady: u.specialUsed < u.specialMax,
-        dead: !u.alive, frozen, augs: u.augments.length,
+        dead: !u.alive, frozen, augs: u.augments.length, scale: u.mem.giant ? 1.4 : 1,
       });
     }
     return out;
@@ -705,7 +720,7 @@ export class Stage {
       if (i >= 0 && i < BENCH && Math.abs(benchX(i) - wx) < 0.55) return { bench: i, wx, wz };
     }
     const c = nearestCell(wx, wz);
-    const d = Math.hypot(hexX(c.col, c.row) - wx, hexZ(c.row) - wz);
+    const d = Math.hypot(hexX(c.col, c.row) - wx, hexZ(c.col, c.row) - wz);
     if (d < HEX_W * 0.62) return { board: c, wx, wz };
     return { wx, wz };
   }
@@ -729,6 +744,8 @@ export class Stage {
 
   // ------------------------------------------------------------------ draw
   private out: FxOut | null = null;
+  private mulItems: DrawItem[] = [];
+  private cineBreak = false;
 
   render(rawDt: number) {
     const geo: DrawItem[] = [], fx: DrawItem[] = [], add: DrawItem[] = [], over: DrawItem[] = [];
@@ -754,7 +771,8 @@ export class Stage {
     this.drawNumbers(over);
     // sort: geometry by depth handled by depth buffer + painter order for equal depths
     this.r.lights = out.lights.slice(0, 48);
-    this.r.render(geo, fx, add, over);
+    this.r.render(geo, fx, add, over, this.mulItems);
+    this.mulItems = [];
   }
 
   /** plan-phase placement overlay: eases in while planning, fades out over ~0.4 s when the battle starts */
@@ -794,29 +812,39 @@ export class Stage {
     const sx = Math.round(this.cam.sx(u.x)), sy = Math.round(this.cam.sy(u.z, u.y));
     const gy = Math.round(this.cam.sy(u.z, 0));
     const depth = this.cam.depth(u.z);
-    // blob shadow + team ring (ground)
+    // contact shadow (crisp multiply decal, no dither) + a soft cast toward the light's far side, then the team ring
     if (u.alpha > 0.05) {
-      const sw = u.hero === 'oakheart' ? 30 : 22;
-      const shrink = Math.max(0.5, 1 - u.y * 0.25);
-      geo.push({ i: { x: sx - Math.round((sw * shrink) / 2), y: gy - 4, w: Math.round(sw * shrink), h: 8, kind: Kind.Disc, col: [0.06, 0.05, 0.12, u.dead ? u.alpha * 0.5 : 0.62], depth: 0.97 } });
-      if (u.bars && this.battle) {
+      const sw = (SHADOW_W[u.hero] ?? 22) * (u.scale ?? 1);
+      const shrink = Math.max(0.45, 1 - u.y * 0.3);
+      const fade = u.dead ? Math.min(1, u.alpha) : 1;
+      const m = (v: number) => 1 - (1 - v) * fade;
+      const w = Math.round(sw * shrink) & ~1, h = Math.max(4, Math.round(w * 0.34) & ~1);
+      // cast: offset to the lower right (light comes from the upper left), lighter
+      const cw = Math.round(w * 1.15) & ~1, ch = Math.max(4, Math.round(h * 1.1) & ~1);
+      this.mulItems.push({ i: { x: sx - cw / 2 + Math.round(w * 0.18), y: gy - ch / 2 + 1, w: cw, h: ch, kind: Kind.Disc, col: [m(0.8), m(0.8), m(0.86), 1], col2: [m(0.8), m(0.8), m(0.86), 1], depth: 0.986 } });
+      // contact: darker core, slightly lighter rim
+      this.mulItems.push({ i: { x: sx - w / 2, y: gy - h / 2, w, h, kind: Kind.Disc, p1: 1, col: [m(0.62), m(0.6), m(0.7), 1], col2: [m(0.76), m(0.75), m(0.82), 1], depth: 0.985 } });
+      if (u.bars && this.battle && !u.dead) {
         const tc = TEAM_COL[u.team];
-        geo.push({ i: { x: sx - 12, y: gy - 5, w: 24, h: 10, kind: Kind.Ring, p1: 1, col: [tc[0], tc[1], tc[2], 0.7], col2: [tc[0] * 0.6, tc[1] * 0.6, tc[2] * 0.6, 1], e0: 0.35, depth: 0.968 } });
+        const rw = Math.max(20, w + 4) & ~1, rh = Math.max(8, Math.round(rw * 0.4) & ~1);
+        geo.push({ i: { x: sx - rw / 2, y: gy - rh / 2, w: rw, h: rh, kind: Kind.Ring, p1: 1, col: [tc[0], tc[1], tc[2], 1], col2: [tc[0] * 0.55, tc[1] * 0.55, tc[2] * 0.55, 1], e0: 0.25, depth: 0.968 } });
       }
     }
-    const ox = flip ? -(fr[2] + fr[4]) : fr[4];
+    const sc = u.scale ?? 1;
+    st.lastScale = sc;
+    const ox = Math.round((flip ? -(fr[2] + fr[4]) : fr[4]) * sc);
     const flash = u.flash;
     geo.push({
       tex: sh.color, ntex: sh.nrm,
       i: {
-        x: sx + ox, y: sy + fr[5], w: fr[2], h: fr[3], u: fr[0], v: fr[1], uw: fr[2], vh: fr[3], flip,
+        x: sx + ox, y: sy + Math.round(fr[5] * sc), w: Math.round(fr[2] * sc), h: Math.round(fr[3] * sc), u: fr[0], v: fr[1], uw: fr[2], vh: fr[3], flip,
         col: [u.tint[0], u.tint[1], u.tint[2], u.alpha], col2: [1, 1, 1, flash], depth, e0: u.lifted ? 0.2 : 0,
       },
     });
     if (u.lifted) return;
     // overlay bars
-    if (u.bars && this.battle) this.drawBars(u, sx, sy + Math.min(-34, fr[5] + 2), over);
-    else if (!this.battle && u.star > 1) this.drawStars(u, sx, sy + Math.min(-34, fr[5] + 2), over);
+    if (u.bars && this.battle) this.drawBars(u, sx, sy + Math.min(-34, Math.round(fr[5] * sc) + 2), over);
+    else if (!this.battle && u.star > 1) this.drawStars(u, sx, sy + Math.min(-34, Math.round(fr[5] * sc) + 2), over);
   }
 
   /** internal px -> screen px (follows zoom + shake) */

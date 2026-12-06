@@ -9,9 +9,12 @@ export const mag = (u: Unit, arr: number[]) => u.v(arr) * ap(u);
 /** free cell adjacent to `t`, preferring the side away from (fromCol, fromRow) or nearest to it */
 export function cellBeside(b: Battle, t: { col: number; row: number }, from: { col: number; row: number }, behind: boolean): Cell | null {
   let best: Cell | null = null, bs = -1e9;
+  const fx = hexX(from.col, from.row), fz = hexZ(from.col, from.row);
   for (const n of neighbors(t.col, t.row)) {
     if (!b.cellFree(n.col, n.row)) continue;
-    const d = hexDist(n.col, n.row, from.col, from.row);
+    // hex distance first; world distance breaks ties (several cells share a hex distance,
+    // the straight-line one is the true "behind" / "in front")
+    const d = hexDist(n.col, n.row, from.col, from.row) + Math.hypot(hexX(n.col, n.row) - fx, hexZ(n.col, n.row) - fz) * 0.01;
     const s = behind ? d : -d;
     if (s > bs) { bs = s; best = n; }
   }
@@ -29,7 +32,7 @@ export function enemiesOnSegment(b: Battle, u: Unit, ax: number, az: number, bx:
   });
 }
 
-export const cellPos = (c: Cell) => ({ x: hexX(c.col, c.row), z: hexZ(c.row) });
+export const cellPos = (c: Cell) => ({ x: hexX(c.col, c.row), z: hexZ(c.col, c.row) });
 
 /** step a unit one hex toward a point if a free neighbour is closer (pull effects) */
 export function pullToward(b: Battle, e: Unit, col: number, row: number, dur = 0.3) {

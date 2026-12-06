@@ -56,7 +56,7 @@ const fx: HeroFx = {
     // special: blade into the ground at Seren, singularity seed at the target cluster
     const u = c.battle.byId.get(e.u);
     const tc = u?.mem.hc, tr = u?.mem.hr;
-    const tx = tc !== undefined && tr !== undefined ? hexX(tc, tr) : p.x, tz = tr !== undefined ? hexZ(tr) : p.z;
+    const tx = tc !== undefined && tr !== undefined ? hexX(tc, tr) : p.x, tz = tc !== undefined && tr !== undefined ? hexZ(tc, tr) : p.z;
     const R = hexR(2) * 30;
     c.vfx.shape({ kind: Kind.Crack, layer: 'ground', flat: true, follow: e.u, x: 0, z: 0, y: 0, w: E.lerp(20, 70, E.out), p1: 9, p2: 1, col: V4, col2: V1, inten: E.lerp(0.4, 1.4), alpha: E.fadeOut(0.85), life: wind + 0.6, e3: e.t });
     repeatFx(c, wind, 0.06, () => {

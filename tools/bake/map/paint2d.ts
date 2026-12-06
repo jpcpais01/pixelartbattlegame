@@ -1,13 +1,11 @@
 /**
  * Hand-style 2D painters for things that are better drawn than modelled:
- * looping waterfall frames (streaks scroll by exactly one period per loop),
- * splash foam, tileable cloud banks, puffs and tiny birds. Same palette rules
+ * tileable cloud banks, puffs and tiny birds. Same palette rules
  * as the 3D bake: hard bands, light from the upper left, no soft gradients.
  */
 import { type RGB, hex, mix } from '../color';
 import type { Img } from './shade';
-import { bayer } from './shade';
-import { hash2i, vnoise2 } from './lib';
+import { hash2i } from './lib';
 
 export const WATER: RGB[] = ['#22385e', '#2f5585', '#4682b4', '#74b2d8', '#b8e4f4', '#effcff'].map(hex);
 
@@ -19,92 +17,6 @@ function put(img: Img, x: number, y: number, c: RGB, emis = 0.2, nx = 0.5, ny = 
   const i = (y * img.w + x) * 4;
   img.color[i] = c[0]; img.color[i + 1] = c[1]; img.color[i + 2] = c[2]; img.color[i + 3] = 255;
   img.nrm[i] = nx * 255; img.nrm[i + 1] = ny * 255; img.nrm[i + 2] = emis * 255; img.nrm[i + 3] = 255;
-}
-
-export interface FallOpts {
-  w: number;
-  h: number;
-  frames: number;
-  /** streak period in px (content moves exactly one period over the loop) */
-  period: number;
-  /** half width of the sheet at row y (px) and its centre */
-  half: (y: number) => number;
-  cx: number;
-  /** rows where the water starts fading into mist (dithered) */
-  fade0: number;
-  fade1: number;
-  /** foam churn at the bottom (lands in the canal) */
-  foam?: boolean;
-  seed: number;
-  /** white curl along the top lip */
-  lip?: boolean;
-  /** mix toward the sky haze (distant falls) */
-  haze?: number;
-}
-
-function seq(n: number, seed: number) {
-  const a = new Float32Array(n);
-  for (let i = 0; i < n; i++) a[i] = hash2i(i * 7 + seed, seed * 3 + 11);
-  const b = new Float32Array(n);
-  for (let i = 0; i < n; i++) b[i] = (a[i] * 2 + a[(i + 1) % n] + a[(i + n - 1) % n]) / 4;
-  return b;
-}
-
-export function paintFall(o: FallOpts): Img[] {
-  const out: Img[] = [];
-  const HZ = hex('#c9b7d6');
-  const tint = (c: RGB) => (o.haze ? mix(c, HZ, o.haze) : c);
-  const seqs = Array.from({ length: o.w }, (_, x) => seq(o.period, o.seed * 31 + x * 3));
-  const offs = Array.from({ length: o.w }, (_, x) => Math.floor(hash2i(x + o.seed, 77) * o.period));
-  for (let f = 0; f < o.frames; f++) {
-    const img = blank(o.w, o.h);
-    const shift = Math.round((f / o.frames) * o.period);
-    for (let y = 0; y < o.h; y++) {
-      const hw = o.half(y);
-      if (hw <= 0) continue;
-      const x0 = Math.round(o.cx - hw), x1 = Math.round(o.cx + hw);
-      for (let x = x0; x <= x1; x++) {
-        if (x < 0 || x >= o.w) continue;
-        if (y > o.fade0) {
-          const k = (y - o.fade0) / Math.max(1, o.fade1 - o.fade0);
-          // the dither pattern scrolls with the water so the fade reads as falling spray
-          if (bayer(x, y - shift) < k) continue;
-        }
-        const edge = Math.min(x - x0, x1 - x);
-        const across = (x - x0) / Math.max(1, x1 - x0); // 0 left .. 1 right
-        const s = seqs[x][(((y - shift + offs[x]) % o.period) + o.period) % o.period];
-        // light from the left: brighter left third, shaded right edge
-        let v = s * 1.1 + 0.18 - across * 0.32 + (edge === 0 ? -0.35 : 0);
-        v += (vnoise2(x * 0.7, (y - shift) * 0.22 + o.seed) - 0.5) * 0.3;
-        let idx = v < 0.3 ? 1 : v < 0.52 ? 2 : v < 0.7 ? 3 : v < 0.84 ? 4 : 5;
-        if (edge === 0 && idx > 3) idx = 3;
-        if (o.lip && y < 3) idx = Math.max(idx, 5 - y);
-        put(img, x, y, tint(WATER[idx]), idx >= 4 ? 0.35 : 0.15);
-      }
-    }
-    if (o.foam) {
-      // churn at the landing: white blobs that boil every frame + droplets
-      const by = o.h - 3;
-      const hw = o.half(by) + 2;
-      for (let k = 0; k < 12; k++) {
-        const r = hash2i(k * 13 + f * 7, o.seed + 5);
-        const bx = Math.round(o.cx + (hash2i(k * 5 + f * 3, o.seed) - 0.5) * hw * 2.2);
-        const yy = by + Math.round(hash2i(k + f * 11, 9) * 3) - 1;
-        const rad = r > 0.55 ? 1 : 0;
-        for (let dy = -rad; dy <= rad; dy++) for (let dx = -rad - 1; dx <= rad + 1; dx++) {
-          if (Math.abs(dx) + Math.abs(dy) > rad + 1) continue;
-          put(img, bx + dx, yy + dy, tint(WATER[r > 0.3 ? 5 : 4]), 0.4);
-        }
-      }
-      for (let k = 0; k < 4; k++) {
-        const dx = Math.round((hash2i(k * 3 + f * 5, 21) - 0.5) * (hw * 2 + 4));
-        const dy = -2 - Math.round(hash2i(k + f * 2, 23) * 4);
-        put(img, Math.round(o.cx) + dx, by + dy, tint(WATER[5]), 0.4);
-      }
-    }
-    out.push(img);
-  }
-  return out;
 }
 
 /** tiny bird silhouettes, 4 wing poses: up, mid, level, down */

@@ -1,8 +1,17 @@
-/** Hex board geometry: 7 columns x 8 rows, pointy-top, odd rows shifted right ("odd-r"). */
+/**
+ * Hex board geometry: 7 columns x 8 rows, FLAT-TOP hexes (top and bottom edges
+ * horizontal, so front/back neighbours sit straight toward/away from the camera).
+ * Odd columns are shifted half a row toward the viewer ("odd-q").
+ * Neighbouring cell centres are HEX_W apart in every direction.
+ */
 export const COLS = 7;
 export const ROWS = 8;
+/** centre-to-centre distance between neighbours (= flat-to-flat cell size) */
 export const HEX_W = 1.1;
-export const ROW_H = 0.953;
+/** z distance between rows (same column) */
+export const ROW_H = HEX_W;
+/** x distance between columns */
+export const COL_W = (HEX_W * Math.sqrt(3)) / 2;
 export const BENCH = 9;
 
 export interface Cell {
@@ -17,16 +26,16 @@ export function inBoard(col: number, row: number) {
   return col >= 0 && col < COLS && row >= 0 && row < ROWS;
 }
 
-export function hexX(col: number, row: number) {
-  return (col + (row & 1) * 0.5 - 3.25) * HEX_W;
+export function hexX(col: number, _row?: number) {
+  return (col - (COLS - 1) / 2) * COL_W;
 }
-export function hexZ(row: number) {
-  return (row - 3.5) * ROW_H;
+export function hexZ(col: number, row: number) {
+  return (row - (ROWS - 1) / 2 + ((col & 1) - 0.5) * 0.5) * ROW_H;
 }
 
 function toCube(col: number, row: number): [number, number, number] {
-  const x = col - (row - (row & 1)) / 2;
-  const z = row;
+  const x = col;
+  const z = row - (col - (col & 1)) / 2;
   return [x, -x - z, z];
 }
 
@@ -35,11 +44,12 @@ export function hexDist(c1: number, r1: number, c2: number, r2: number) {
   return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
 }
 
-const EVEN = [[1, 0], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1]];
-const ODD = [[1, 0], [1, -1], [0, -1], [-1, 0], [0, 1], [1, 1]];
+// [dcol, drow]; order: front, front-right, back-right, back, back-left, front-left (screen: +row = toward viewer)
+const EVEN = [[0, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0]];
+const ODD = [[0, 1], [1, 1], [1, 0], [0, -1], [-1, 0], [-1, 1]];
 
 export function neighbors(col: number, row: number): Cell[] {
-  const d = row & 1 ? ODD : EVEN;
+  const d = col & 1 ? ODD : EVEN;
   const out: Cell[] = [];
   for (const [dc, dr] of d) {
     const c = col + dc, r = row + dr;
@@ -59,7 +69,7 @@ export function cellsInRadius(col: number, row: number, rad: number): Cell[] {
 export function nearestCell(x: number, z: number): Cell {
   let best = { col: 0, row: 0 }, bd = 1e9;
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-    const dx = hexX(c, r) - x, dz = hexZ(r) - z;
+    const dx = hexX(c, r) - x, dz = hexZ(c, r) - z;
     const d = dx * dx + dz * dz;
     if (d < bd) { bd = d; best = { col: c, row: r }; }
   }
@@ -73,4 +83,4 @@ export const mirror = (c: Cell): Cell => ({ col: COLS - 1 - c.col, row: ROWS - 1
 export function benchX(i: number) {
   return (i - (BENCH - 1) / 2) * 0.98;
 }
-export const BENCH_Z = hexZ(ROWS - 1) + 1.35;
+export const BENCH_Z = hexZ(1, ROWS - 1) + 1.25;

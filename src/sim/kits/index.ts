@@ -13,7 +13,7 @@ const SEC = 30;
 const garrick: Kit = {
   init(b, u) {
     u.onDamaged.push((b, self) => {
-      if (self.mem.vow || self.hp > self.maxHp * 0.5 || !self.alive) return;
+      if (self.mem.vow || self.hp > self.maxHp * 0.5 || self.hp <= 0 || !self.alive) return;
       self.mem.vow = 1;
       b.shieldUnit(self, self.maxHp * self.v([0.25, 0.3, 0.4]), 4, self, 'vow');
       b.fx('garrickVow', { u: self });
@@ -36,9 +36,11 @@ const garrick: Kit = {
     const hits = enemiesOnSegment(b, u, ax, az, u.x, u.z, 0.85);
     if (!hits.includes(t) && t.alive) hits.push(t);
     b.fx('garrickCharge', { u, x: ax, z: az, data: { tx: u.x, tz: u.z } });
+    // values are fixed at cast time so echoes (reduced power) keep their reduced damage
+    const dmg = mag(u, [160, 240, 380]) + u.stat('ad') * 0.6;
     b.schedule(6, () => {
       for (const e of hits) {
-        b.damage(u, e, mag(u, [160, 240, 380]) + u.stat('ad') * 0.6, 'phys');
+        b.damage(u, e, dmg, 'phys');
         b.status(e, 'knockup', 0.75, 0, u.uid);
       }
     });
@@ -47,11 +49,15 @@ const garrick: Kit = {
   special(b, u) {
     const col = u.col, row = u.row;
     b.fx('sunDome', { u, x: u.x, z: u.z, data: { dur: 4, r: 2 } });
-    for (const e of b.enemiesNear(u, col, row, 2)) b.status(e, 'taunt', 2, 0, u.uid);
+    const dps = mag(u, [40, 60, 100]);
     repeat(b, 8, 0.5, () => {
-      if (!u.alive && !b.flags['dome' + u.uid]) return;
+      if (!u.alive) return;
       for (const a of b.alliesNear(u, col, row, 2)) b.buff(a, { stat: 'dr', add: 0.35, dur: 0.55, key: 'dome' });
-      for (const e of b.enemiesNear(u, col, row, 2)) b.damage(u, e, mag(u, [40, 60, 100]) * 0.5, 'magic', { tag: 'dome' });
+      // enemies inside the dome stay taunted onto Garrick while they remain in it
+      for (const e of b.enemiesNear(u, col, row, 2)) {
+        b.status(e, 'taunt', 0.6, 0, u.uid);
+        b.damage(u, e, dps * 0.5, 'magic', { tag: 'dome' });
+      }
     });
   },
 };
@@ -82,11 +88,13 @@ const valka: Kit = {
     const t = b.byId.get(a.target);
     if (!t || !t.alive) return;
     b.fx('hookChain', { u, target: t });
+    const dmg = mag(u, [180, 270, 420]);
     b.projectile(u, t, 'hook', 16, (b, tt) => {
       if (!tt) return;
-      b.damage(u, tt, mag(u, [180, 270, 420]), 'magic');
-      const c = cellBeside(b, u, tt, false);
-      if (c && hexDist(c.col, c.row, tt.col, tt.row) > 0 && tt.ccImmune <= 0) b.placeAt(tt, c.col, c.row, 'pull', 0.35);
+      b.damage(u, tt, dmg, 'magic');
+      if (!tt.alive || !u.alive) return;
+      const c = hexDist(u.col, u.row, tt.col, tt.row) > 1 ? cellBeside(b, u, tt, false) : null;
+      if (c && hexDist(c.col, c.row, u.col, u.row) === 1 && tt.ccImmune <= 0) b.placeAt(tt, c.col, c.row, 'pull', 0.35);
       b.status(tt, 'stun', 1.35, 0, u.uid);
       b.fx('hookYank', { u, target: tt });
     });
@@ -182,7 +190,7 @@ const mirelle: Kit = {
   cast(b, u, a) {
     const t = b.byId.get(a.target) ?? u;
     const col = t.col, row = t.row;
-    b.fx('healingRain', { u, x: hexX(col, row), z: hexZ(row), data: { dur: 3, r: 2 } });
+    b.fx('healingRain', { u, x: hexX(col, row), z: hexZ(col, row), data: { dur: 3, r: 2 } });
     const heal = mag(u, [220, 320, 480]) / 6, dmg = mag(u, [110, 160, 240]) / 6;
     repeat(b, 6, 0.5, () => {
       for (const x of b.alliesNear(u, col, row, 2)) b.heal(x, heal, u);
@@ -198,9 +206,9 @@ const mirelle: Kit = {
     const t = b.byId.get(a.target) ?? b.nearestEnemy(u);
     if (!t) return;
     const col = t.col, row = t.row, x = t.x, z = t.z;
+    const total = mag(u, [300, 450, 700]);
     b.projectile(u, null, 'maelstromArrow', 14, () => {
       b.fx('maelstrom', { u, x, z, data: { dur: 2, r: 2 } });
-      const total = mag(u, [300, 450, 700]);
       repeat(b, 5, 0.4, (i) => {
         if (i % 2 === 0) for (const e of b.enemiesNear(u, col, row, 2)) pullToward(b, e, col, row, 0.3);
         for (const e of b.enemiesNear(u, col, row, 2)) b.damage(u, e, total / 5, 'magic', { tag: 'maelstrom' });
@@ -239,7 +247,7 @@ const korrin: Kit = {
   },
   special(b, u) {
     const col = u.mem.lc ?? u.col, row = u.mem.lr ?? u.row;
-    b.fx('mountainsWrath', { u, x: hexX(col, row), z: hexZ(row), data: { r: 2 } });
+    b.fx('mountainsWrath', { u, x: hexX(col, row), z: hexZ(col, row), data: { r: 2 } });
     for (const e of b.enemiesNear(u, col, row, 2)) {
       b.damage(u, e, mag(u, [340, 510, 800]), 'magic');
       b.status(e, 'knockup', 1.25, 0, u.uid);
@@ -307,8 +315,9 @@ const seren: Kit = {
     b.fx('riftLunge', { u, target: t, x: ox, z: oz, data: { tx: u.x, tz: u.z } });
     b.damage(u, t, mag(u, [300, 450, 800]), 'magic');
     for (const e of enemiesOnSegment(b, u, ox, oz, u.x, u.z, 0.6)) if (e !== t) b.damage(u, e, mag(u, [100, 150, 260]), 'magic');
+    const burn = 30 * ap(u);
     repeat(b, 4, 0.5, () => {
-      for (const e of b.enemiesNear(u, oc, or, 1)) b.damage(u, e, 30 * ap(u), 'magic', { tag: 'riftBurn' });
+      for (const e of b.enemiesNear(u, oc, or, 1)) b.damage(u, e, burn, 'magic', { tag: 'riftBurn' });
     });
   },
   specialTarget(b, u) {
@@ -319,12 +328,12 @@ const seren: Kit = {
   },
   special(b, u) {
     const col = u.mem.hc ?? u.col, row = u.mem.hr ?? u.row;
-    b.fx('eventHorizon', { u, x: hexX(col, row), z: hexZ(row), data: { dur: 1.5, r: 2 } });
+    b.fx('eventHorizon', { u, x: hexX(col, row), z: hexZ(col, row), data: { dur: 1.5, r: 2 } });
     repeat(b, 3, 0.5, () => {
       for (const e of b.enemiesNear(u, col, row, 3)) pullToward(b, e, col, row, 0.35);
     });
     b.schedule(45, () => {
-      b.fx('horizonCollapse', { u, x: hexX(col, row), z: hexZ(row), data: { r: 2 } });
+      b.fx('horizonCollapse', { u, x: hexX(col, row), z: hexZ(col, row), data: { r: 2 } });
       for (const e of b.enemiesNear(u, col, row, 2)) b.damage(u, e, mag(u, [420, 650, 1100]), 'magic');
     });
   },
@@ -334,7 +343,9 @@ const seren: Kit = {
 const oakheart: Kit = {
   init(b, u) {
     u.onTick.push((b, self) => {
-      if (b.tick - self.lastMoved > 20 && self.hp < self.maxHp) b.heal(self, (self.maxHp * self.v([0.02, 0.025, 0.03])) / SEC, self);
+      // pulses every 0.5s (one heal event instead of 15 tiny ones)
+      if (b.tick % 15 || b.tick - self.lastMoved <= 20 || self.hp >= self.maxHp) return;
+      b.heal(self, self.maxHp * self.v([0.02, 0.025, 0.03]) * 0.5, self);
     });
   },
   cast(b, u) {
@@ -369,6 +380,7 @@ const sol: Kit = {
   },
   cast(b, u) {
     const pool = b.enemies(u);
+    const dmg = mag(u, [140, 210, 600]);
     for (let i = 0; i < 5; i++) {
       b.schedule(1 + i * 3, () => {
         const live = pool.filter((e) => e.alive);
@@ -377,8 +389,8 @@ const sol: Kit = {
         b.projectile(u, t, 'sunflare', 10, (b, tt, x, z) => {
           b.fx('fireBlast', { u, x, z, data: { r: 0.6 } });
           if (tt) {
-            b.damage(u, tt, mag(u, [140, 210, 600]), 'magic');
-            for (const e of b.enemiesNear(u, tt.col, tt.row, 1)) if (e !== tt) b.damage(u, e, mag(u, [140, 210, 600]) * 0.4, 'magic');
+            b.damage(u, tt, dmg, 'magic');
+            for (const e of b.enemiesNear(u, tt.col, tt.row, 1)) if (e !== tt) b.damage(u, e, dmg * 0.4, 'magic');
           }
         }, { data: { i } });
       });
@@ -392,13 +404,14 @@ const sol: Kit = {
   },
   special(b, u) {
     const col = u.mem.mc ?? u.col, row = u.mem.mr ?? u.row;
-    const x = hexX(col, row), z = hexZ(row);
+    const x = hexX(col, row), z = hexZ(col, row);
     b.fx('meteor', { u, x, z, data: { fall: 0.8, r: 2 } });
+    const dmg = mag(u, [600, 900, 2400]), burn = 60 * ap(u);
     b.schedule(24, () => {
       b.fx('meteorImpact', { u, x, z, data: { r: 2, dur: 3 } });
-      for (const e of b.enemiesNear(u, col, row, 2)) b.damage(u, e, mag(u, [600, 900, 2400]), 'magic');
+      for (const e of b.enemiesNear(u, col, row, 2)) b.damage(u, e, dmg, 'magic');
       repeat(b, 6, 0.5, () => {
-        for (const e of b.enemiesNear(u, col, row, 2)) b.status(e, 'burn', 1, 60 * ap(u), u.uid);
+        for (const e of b.enemiesNear(u, col, row, 2)) b.status(e, 'burn', 1, burn, u.uid);
       });
     });
   },
