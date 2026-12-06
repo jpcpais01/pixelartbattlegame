@@ -2,6 +2,7 @@
  * Full-screen phase moments: battle result banner, augment draft (with hero
  * targeting), game over, and the legendary cinematic title cards.
  */
+import { earn, runReward } from '../meta/profile';
 import { h, clear, ordinal } from './core';
 import { icon } from './icons';
 import { heroCanvas } from './art';
@@ -273,6 +274,13 @@ export interface RunStats {
   team?: { hero: HeroId; star: number }[];
 }
 
+/** gold earned by the run (spent in the store), granted once when the screen opens */
+function runRewardChip(g: Game, stats: RunStats, place: number) {
+  const gold = runReward({ wins: stats.wins, place, players: g.players.length, rounds: g.round });
+  earn('gold', gold);
+  return h('div', { class: 'go-reward' }, icon('coin'), h('b', { class: 'mono' }, `+${gold}`), h('span', { class: 'mini dim' }, 'GOLD FOR THE STORE'));
+}
+
 export function gameOverScreen(parent: HTMLElement, g: Game, stats: RunStats, onAgain: () => void, onMenu: () => void) {
   const me = g.me;
   const place = me.alive ? 1 : me.place || 8;
@@ -286,6 +294,7 @@ export function gameOverScreen(parent: HTMLElement, g: Game, stats: RunStats, on
     h('div', { class: 'go-medal' }, icon(place === 1 ? 'crown' : top ? 'trophy' : 'skull', { scale: 3 })),
     h('div', { class: 'go-place' }, h('b', null, ordinal(place)), h('span', null, ' place')),
     h('div', { class: 'go-sub' }, titles[place - 1]),
+    runRewardChip(g, stats, place),
     h('div', { class: 'go-card panel' },
       h('div', { class: 'go-stats' }, stat('ROUNDS', g.round), stat('WINS', stats.wins), stat('BEST STREAK', stats.bestStreak), stat(g.isDraft ? 'ASCENSIONS' : 'FUSIONS', stats.fusions)),
       units.length ? h('div', { class: 'sec-h mini' }, 'FINAL WARBAND') : null,

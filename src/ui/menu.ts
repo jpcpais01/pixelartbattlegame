@@ -12,6 +12,10 @@ import type { Mode, Variant } from '../game/game';
 import { CLASSES, CLASS_IDS } from '../data/classes';
 import { TIER_INFO } from '../data/augments';
 import { installDraftStyle } from './draft';
+import { openHub } from './hub';
+import { installMetaStyle, walletBar } from './meta';
+import { dailyReady, profile } from '../meta/profile';
+import { preloadEquipped } from '../view/fx/skinned';
 
 export function loadingScreen(parent: HTMLElement) {
   const bar = h('i');
@@ -58,7 +62,10 @@ export function mainMenu(parent: HTMLElement, host: MenuHost) {
         h('span', { class: 'mode-top' }, h('b', { class: 'mode-name' }, name), h('span', { class: 'mode-sub mono' }, sub)),
         h('span', { class: 'mode-d', style: text ? '' : 'display:none' }, text)),
       h('span', { class: 'mode-check' }));
+  installMetaStyle();
+  preloadEquipped();
   const el = h('div', { class: 'menu' },
+    h('div', { class: 'menu-wallet' }, walletBar(() => openHub(parent, 'store', undefined))),
     h('div', { class: 'menu-top' },
       h('img', { class: 'logo', src: '/ui/logo.png', alt: 'Aetherfall Tactics' }),
       h('div', { class: 'tagline mini' }, 'DRAFT · FUSE · ASCEND')),
@@ -67,6 +74,11 @@ export function mainMenu(parent: HTMLElement, host: MenuHost) {
         modeCard('5v5', 'Skirmish', '5 v 5', blurb('5v5'), 'swords'),
         modeCard('10v10', 'Warfront', '10 v 10', blurb('10v10'), 'crown')),
       h('div', { class: 'seg mvars' }, variantBtn('classic', 'Classic'), variantBtn('draft', 'Draft', 'EXPERIMENTAL')),
+      // meta: summons, store, collection
+      h('div', { class: 'menu-row meta-row' },
+        h('button', { class: 'btn summon mbtn', onclick: () => { sfx.unlock(); sfx.play('click'); openHub(parent, 'summon'); } }, icon('star', { color: '#1e0a3a' }), h('span', null, 'Summon')),
+        h('button', { class: 'btn mbtn', onclick: () => { sfx.unlock(); sfx.play('click'); openHub(parent, 'store'); } }, icon('coin'), h('span', null, 'Store'), dailyReady() || !profile.welcome ? h('i', { class: 'meta-dot' }) : null),
+        h('button', { class: 'btn mbtn', onclick: () => { sfx.unlock(); sfx.play('click'); openHub(parent, 'collection'); } }, icon('crown'), h('span', null, 'Collection'))),
       h('button', { class: 'btn gold big play', onclick: () => { sfx.unlock(); sfx.play('fight', 0.6); host.play(mode, variant); } }, icon('play', { color: '#3a1e08' }), h('b', { class: 't2b' }, 'Play')),
       h('div', { class: 'menu-row' },
         h('button', { class: 'btn mbtn', onclick: () => { sfx.unlock(); sfx.play('click'); howToPlay(host.sheets); } }, icon('book'), h('span', null, 'How to play')),

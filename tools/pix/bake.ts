@@ -3,15 +3,33 @@
  * 8 true facings (no mirroring): 0=S 1=SE 2=E 3=NE 4=N 5=NW 6=W 7=SW.
  *   public/art/heroes/<id>.png + _n.png, src/gen/heroes/<id>.json
  * Usage: tsx tools/pix/bake.ts garrick   (then python3 tools/webp.py to convert)
+ * Skins (tools/pix/skins): tsx tools/pix/bake.ts garrick@celestial writes
+ *   public/art/heroes/garrick@celestial{.png,_n.png,_ui.png,.json}; the json
+ *   holds only the frame rects (the skeleton points are the base hero's) and
+ *   is fetched at runtime when the skin is first shown.
  */
 import { PNG } from 'pngjs';
 import fs from 'node:fs';
-import { Canvas, project, type V3 } from './core';
+import { Canvas, project, SWAP, hex, type V3 } from './core';
 import { HEROES } from './heroes';
+import { SKIN_ART } from './skins';
 import { PPU as GAME_PPU } from '../../src/render/proj';
 
-const id = process.argv[2] ?? 'garrick';
+const arg = process.argv[2] ?? 'garrick';
+const [id, skinId] = arg.split('@');
+const key = skinId ? `${id}@${skinId}` : id;
 const H = HEROES[id];
+const SK = skinId ? SKIN_ART[id]?.skins.find((s) => s.id === skinId) : undefined;
+if (skinId && !SK) throw new Error('unknown skin ' + arg);
+if (SK) {
+  const M = SKIN_ART[id].M;
+  for (const [k, m] of Object.entries(SK.mats)) {
+    if (!M[k]) throw new Error(`${arg}: hero has no material "${k}"`);
+    SWAP.set(M[k], m);
+  }
+}
+const INK = SK?.ink ? hex(SK.ink) : H.INK;
+const extra = (cv: Canvas, r: Record<string, V3>, t: number, anim: string, loop: boolean) => SK?.extra?.(cv, r, { t, anim, loop });
 if (!H) throw new Error('unknown hero ' + id);
 const DIRS = 8;
 
@@ -46,7 +64,8 @@ for (const [an, spec] of Object.entries(H.ANIMS)) {
       const view = { yaw: d * 45, ppu: H.PPU, ax, ay, W: CW, H: CH };
       const cv = new Canvas(view);
       const r = H.draw(cv, spec.pose(t), { trail: H.trail?.(spec, t), t, anim: an });
-      const { color, nrm } = cv.render(H.INK);
+      extra(cv, r, t, an, spec.loop);
+      const { color, nrm } = cv.render(INK);
       items.push(trim(color, nrm, CW, CH, ax, ay, `${an}|${d}|${f}`));
       const P = (p: V3): [number, number] => { const q = project(view, p); return [Math.round(q.x - ax), Math.round(q.y - ay)]; };
       pts[an][d][f] = Object.fromEntries(Object.entries(r).map(([k, q]) => [k, P(q)]));
@@ -59,8 +78,8 @@ const PS = H.PPU * (33 / 50);
 {
   const pv = { yaw: 30, ppu: PS * 2.2, ax: 96, ay: 228, W: 192, H: 240 };
   const cv = new Canvas(pv);
-  H.draw(cv, H.ANIMS.idle.pose(0));
-  const { color, nrm } = cv.render(H.INK);
+  extra(cv, H.draw(cv, H.ANIMS.idle.pose(0), { t: 0, anim: 'idle' }), 0, 'idle', true);
+  const { color, nrm } = cv.render(INK);
   // crop a 96x96 window around the helm/chest
   const cx = 96, cy = 228 - Math.round((H.BUST ?? 1.12) * PS * 2.2 * 0.82);
   const c = new Uint8ClampedArray(96 * 96 * 4), n = new Uint8ClampedArray(96 * 96 * 4);
@@ -73,8 +92,8 @@ const PS = H.PPU * (33 / 50);
   items.push({ key: 'portrait', w: 96, h: 96, ox: 0, oy: 0, color: c, nrm: n });
   const sv = { yaw: 25, ppu: PS * 2.6, ax: 170, ay: 350, W: 340, H: 380 };
   const cs = new Canvas(sv);
-  H.draw(cs, H.ANIMS.victory.pose(0.25));
-  const sr = cs.render(H.INK);
+  extra(cs, H.draw(cs, H.ANIMS.victory.pose(0.25), { t: 0.25, anim: 'victory' }), 0.25, 'victory', H.ANIMS.victory.loop);
+  const sr = cs.render(INK);
   items.push(trim(sr.color, sr.nrm, sv.W, sv.H, sv.ax, sv.ay, 'splash'));
 }
 
@@ -112,8 +131,8 @@ items.forEach((it, i) => {
 });
 meta.anims = anims;
 meta.size = [W, AH];
-fs.writeFileSync(`public/art/heroes/${id}.png`, PNG.sync.write(pc, { colorType: 6 }));
-fs.writeFileSync(`public/art/heroes/${id}_n.png`, PNG.sync.write(pn, { colorType: 6 }));
+fs.writeFileSync(`public/art/heroes/${key}.png`, PNG.sync.write(pc, { colorType: 6 }));
+fs.writeFileSync(`public/art/heroes/${key}_n.png`, PNG.sync.write(pn, { colorType: 6 }));
 // small UI atlas (portrait, splash, idle card frame): the UI never needs the big battle atlas
 {
   const por = items.find((i) => i.key === 'portrait')!, spl = items.find((i) => i.key === 'splash')!;
@@ -126,10 +145,17 @@ fs.writeFileSync(`public/art/heroes/${id}_n.png`, PNG.sync.write(pn, { colorType
     const si = (yy * it.w + xx) * 4, di = ((py + yy) * UW + px + xx) * 4;
     for (let k = 0; k < 4; k++) pu.data[di + k] = it.color[si + k];
   }
-  fs.writeFileSync(`public/art/heroes/${id}_ui.png`, PNG.sync.write(pu, { colorType: 6 }));
+  fs.writeFileSync(`public/art/heroes/${key}_ui.png`, PNG.sync.write(pu, { colorType: 6 }));
   meta.portrait = [0, 0, por.w, por.h, 0, 0];
   meta.card = [place[1][1], 0, card.w, card.h, card.ox, card.oy];
   meta.splash = [place[2][1], 0, spl.w, spl.h, spl.ox, spl.oy];
+}
+if (SK) {
+  // skins share the base skeleton: ship only what differs (rects, sizes)
+  const lean = { size: meta.size, portrait: meta.portrait, card: meta.card, splash: meta.splash, anims: Object.fromEntries(Object.entries(anims).map(([k, a]) => [k, a.dirs])) };
+  fs.writeFileSync(`public/art/heroes/${key}.json`, JSON.stringify(lean));
+  console.log(`${key}: ${items.length} frames, atlas ${W}x${AH}, ${Date.now() - t0}ms`);
+  process.exit(0);
 }
 fs.writeFileSync(`src/gen/heroes/${id}.json`, JSON.stringify(meta));
 // regenerate the sprite index

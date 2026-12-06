@@ -4,7 +4,8 @@
  */
 import { Renderer, Kind, type DrawItem, type RGBA } from '../render/renderer';
 import { Cam, PPU, PX, GROUND, HEIGHT } from '../render/proj';
-import { sheet, dirFor, dirCount, frameOf, hasSheet, touch, ensureTex } from '../render/sprites';
+import { sheet, dirFor, dirCount, frameOf, hasSheet, touch, ensureTex, skinKey } from '../render/sprites';
+import { unitSkin } from './fx/skinned';
 import type { FrameRect } from '../render/spriteTypes';
 import { makePixFont, type PixFont } from '../render/pixfont';
 import { texFromImage, loadImage, type Tex } from '../render/gl';
@@ -218,6 +219,8 @@ export class Stage {
 
   startBattle(b: Battle) {
     void ensureTex(b.units.map((u) => u.hero));
+    // and the skins the player's units wear (skinKey starts loading any that are missing)
+    void ensureTex(b.units.map((u) => skinKey(u.hero, unitSkin(u.hero, u.team))).filter((k) => k.includes('@')));
     this.resetCinema();
     this.healAcc.clear();
     this.battle = b;
@@ -910,8 +913,11 @@ export class Stage {
   }
 
   private drawUnit(u: VUnit, geo: DrawItem[], over: DrawItem[]) {
-    if (!hasSheet(u.hero) || !touch(u.hero)) return;
-    const sh = sheet(u.hero);
+    // the player's units wear their equipped skins (base look until the skin's atlas is ready)
+    let key = skinKey(u.hero, unitSkin(u.hero, u.team));
+    if (key !== u.hero && !touch(key)) key = u.hero;
+    if (!hasSheet(key) || !touch(key)) return;
+    const sh = sheet(key);
     const st = this.state(u.key);
     // ease the visible facing toward the sim's so turns sweep instead of snapping
     const want = Math.atan2(u.fx, u.fz);

@@ -8,7 +8,7 @@ import { track, offset, E, type Pose, type Key } from './anim';
 import { HUMAN, basePose, solve as solveH, n1, legs, arm, head, hpt, cpt, ppt, cape, flow, strand, facing, idleAnim, runAnim, hitKeys, deathKeys, withSecondary, twoHand, type Body, type AnimSpec, type HeroArt } from './humanoid';
 
 export const INK = hex('#140a0a');
-const M = {
+export const M = {
   coat: mat(['#1e0c0c', '#3a1414', '#5c1e1a', '#842c22', '#b44a30'], 'cloth'),
   coatIn: mat(['#100808', '#201010', '#341a16', '#4a2620', '#64362a'], 'cloth'),
   shirt: mat(['#1a1418', '#2e2428', '#4a3a3a', '#665252', '#8a7270'], 'cloth'),

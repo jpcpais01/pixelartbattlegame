@@ -9,7 +9,7 @@ import { track, offset, E, type Pose } from './anim';
 import { HUMAN, basePose, solve as solveH, n1, v3, legs, arm, hpt, cpt, ppt, cape, flow, strand, ring, smear, facing, idleAnim, runAnim, hitKeys, deathKeys, withSecondary, trailOf, type Body, type AnimSpec, type HeroArt, type Rig } from './humanoid';
 
 export const INK = hex('#0b0a18');
-const M = {
+export const M = {
   cloak: mat(['#0e1236', '#1a2160', '#28338a', '#3c4cb0', '#6276d4'], 'cloth'),
   cloakIn: mat(['#07081a', '#0e1030', '#161a46', '#20265c', '#2e3676'], 'cloth'),
   suit: mat(['#10131f', '#1c2236', '#2c3352', '#404a70', '#5e6a94'], 'cloth'),
