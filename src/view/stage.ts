@@ -127,7 +127,7 @@ const RUN_CYCLE_PER_UNIT = 0.81;
 const TURN_RATE = 11;
 const TEAM_COL: [C3, C3] = [[0.35, 0.85, 1], [1, 0.38, 0.4]];
 /** contact shadow width (art px) per hero footprint */
-const SHADOW_W: Record<string, number> = { garrick: 22, valka: 22, vex: 20, mirelle: 20, korrin: 26, lirael: 22, seren: 26, oakheart: 34, sol: 24, astra: 22, pip: 16, kira: 22, morwen: 22, brakka: 36, nyra: 24, tobin: 26, zahra: 20, glim: 28, fenn: 16, akane: 22, wren: 20, gorrum: 28, ren: 22, drakhar: 36, chronia: 22 };
+const SHADOW_W: Record<string, number> = { halvard: 24, elowen: 20, rook: 22, hilde: 24, sayo: 22, tomo: 30, vesper: 22, grimmet: 32, sable: 24, lumi: 22 };
 
 const DOT_SLOT: Record<string, number> = { burn: 0, bleed: 1, poison: 2, phys: 3, magic: 4, true: 5 };
 const DOT_COL: Record<string, C3> = { burn: [1, 0.6, 0.25], bleed: [1, 0.38, 0.38], poison: [0.6, 0.95, 0.35] };
@@ -1024,7 +1024,7 @@ export class Stage {
         animT = Math.min(0.999, (this.time - st.deathT) / 0.9);
       } else if (u.action) {
         const a = u.action;
-        anim = a.slot === 'attack' ? 'attack' : a.slot === 'cast' ? 'cast' : 'special';
+        anim = a.slot === 'attack' ? (a.variant > 0 && sheet(u.hero)?.meta.anims.attack2 ? 'attack2' : 'attack') : a.slot === 'cast' ? 'cast' : 'special';
         animT = Math.max(0, Math.min(0.999, (T - a.start) / Math.max(1, a.end - a.start)));
       } else if ((u.motion && T < u.motion.end && (u.motion.kind === 'walk' || u.motion.kind === 'dash')) || (!u.motion && b.tick - u.lastMoved <= 2 && u.vx * u.vx + u.vz * u.vz > 0.2)) {
         anim = 'run';
@@ -1324,7 +1324,7 @@ export class Stage {
       const dt = Math.max(0, this.time - (st.faceT ?? this.time));
       let dd = want - st.face;
       dd = Math.atan2(Math.sin(dd), Math.cos(dd));
-      const step = TURN_RATE * dt * (u.anim === 'attack' || u.anim === 'cast' || u.anim === 'special' ? 2 : 1);
+      const step = TURN_RATE * dt * (u.anim === 'attack' || u.anim === 'attack2' || u.anim === 'cast' || u.anim === 'special' ? 2 : 1);
       st.face += Math.abs(dd) <= step ? dd : Math.sign(dd) * step;
     }
     st.faceT = this.time;

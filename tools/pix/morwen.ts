@@ -237,3 +237,4 @@ export const PPU = 50;
 const art: HeroArt = { INK, PPU, CELL, STRIDE, ANIMS, draw, BUST: 1.15 };
 export default art;
 void ppt;
+export const BODY = B;

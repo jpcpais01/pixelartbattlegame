@@ -40,7 +40,7 @@ for (let g = 0; g < 400; g++) {
 console.log(`${total} battles, ${draws} draws, avg ${(ticks / total / 30).toFixed(1)}s, ${Date.now() - t0}ms`);
 for (const [h, [w, n]] of Object.entries(wins).sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1])) console.log(h.padEnd(9), HEROES[h as keyof typeof HEROES].cost, (w / n * 100).toFixed(0) + '%');
 // determinism
-const mk = () => new Battle([{ uid: 1, hero: 'sol', star: 2, team: 0, col: 3, row: 6, augments: ['chrono'] }, { uid: 2, hero: 'garrick', star: 2, team: 0, col: 3, row: 4, augments: ['phoenix'] }, { uid: 3, hero: 'seren', star: 2, team: 1, col: 3, row: 1, augments: ['blackSun'] }, { uid: 4, hero: 'astra', star: 1, team: 1, col: 1, row: 0, augments: ['starfall'] }], 7);
+const mk = () => new Battle([{ uid: 1, hero: 'rook', star: 2, team: 0, col: 3, row: 6, augments: ['chrono'] }, { uid: 2, hero: 'halvard', star: 2, team: 0, col: 3, row: 4, augments: ['phoenix'] }, { uid: 3, hero: 'sable', star: 2, team: 1, col: 3, row: 1, augments: ['blackSun'] }, { uid: 4, hero: 'lumi', star: 1, team: 1, col: 1, row: 0, augments: ['starfall'] }], 7);
 const a = mk(), c = mk();
 a.runToEnd(); c.runToEnd();
 if (a.tick !== c.tick || a.events.length !== c.events.length) throw new Error('non-deterministic');

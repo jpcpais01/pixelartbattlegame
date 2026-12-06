@@ -538,7 +538,7 @@ export function previewBattle(c: Cosmetic, host: HTMLElement = document.getEleme
     while (out.length < n && pool.length) { s = (s * 1103515245 + 12345) >>> 0; out.push(pool.splice(s % pool.length, 1)[0]); }
     return out;
   };
-  const lead = c.kind === 'hero' ? c.hero : 'garrick';
+  const lead = c.kind === 'hero' ? c.hero : 'halvard';
   const rest = ids.filter((i) => i !== lead);
   const allies = pickFrom(rest, 2), foes = pickFrom(rest, 3);
   const q = new URLSearchParams({ a: [lead, ...allies].join(','), b: foes.join(','), wear: c.id, seed: String(3 + (seed % 50)), spread: '' });

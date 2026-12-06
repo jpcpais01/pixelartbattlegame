@@ -47,12 +47,12 @@ const MODES: Record<Mode, { name: string; vs: string; ic: string; blurb: string;
   '5v5': {
     name: 'Skirmish', vs: '5 V 5', ic: 'swords', blurb: 'Lean warbands, sharp and quick fights.',
     facts: [['unit', 'UP TO 5 HEROES'], ['crown', '8 COMMANDERS'], ['timer', 'QUICK RUNS']],
-    sky: ['#ffb35c', '#7a2e5a'], heroes: ['korrin', 'valka', 'garrick', 'lirael', 'sol'],
+    sky: ['#ffb35c', '#7a2e5a'], heroes: ['grimmet', 'elowen', 'halvard', 'sayo', 'rook'],
   },
   '10v10': {
     name: 'Warfront', vs: '10 V 10', ic: 'crown', blurb: 'Full armies clash across the plaza.',
     facts: [['unit', 'UP TO 10 HEROES'], ['crown', '8 COMMANDERS'], ['fight', 'EPIC BATTLES']],
-    sky: ['#ff6a8a', '#2a1e6a'], heroes: ['brakka', 'nyra', 'drakhar', 'seren', 'astra', 'pip', 'akane', 'oakheart', 'mirelle', 'vex'],
+    sky: ['#ff6a8a', '#2a1e6a'], heroes: ['tomo', 'vesper', 'grimmet', 'sable', 'lumi', 'hilde', 'sayo', 'halvard', 'elowen', 'rook'],
   },
 };
 const VARIANTS: Record<Variant, { name: string; desc: string; tag?: string }> = {
@@ -156,7 +156,7 @@ function commanderPlate(onTap: () => void) {
   const fill = h('i');
   const draw = () => {
     clear(av);
-    av.appendChild(faceCanvas(profile.avatar in HEROES ? profile.avatar : 'garrick', 22, 22));
+    av.appendChild(faceCanvas(profile.avatar in HEROES ? profile.avatar : 'halvard', 22, 22));
     name.textContent = profile.name || 'Commander';
     const L = levelOf();
     lv.textContent = String(L.lv);

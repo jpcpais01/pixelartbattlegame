@@ -12,12 +12,8 @@ export const ELEMENT_INFO: Record<Element, { name: string; color: string; tip: s
   venom: { name: 'Venom', color: '#a6f05a', tip: 'Bursts into a Blight when another hero\'s fire touches it.' },
 };
 export const ELEMENTS: Partial<Record<HeroId, Element[]>> = {
-  sol: ['fire'],
-  drakhar: ['fire'],
-  valka: ['frost'],
-  tobin: ['frost'],
-  zahra: ['frost'],
-  glim: ['frost'],
-  chronia: ['frost'],
-  fenn: ['venom', 'frost'],
+  rook: ['fire'],
+  sayo: ['fire'],
+  vesper: ['venom'],
+  lumi: ['frost'],
 };

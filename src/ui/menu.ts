@@ -69,7 +69,7 @@ export function howToPlay(sheets: Sheets) {
     ] },
     { t: 'Fuse', ic: 'star', body: [
       h('p', null, 'Three copies of a hero fuse into a stronger ', h('b', { class: 'hot' }, '2★'), '. Three 2★ make a ', h('b', { class: 'cyan' }, '3★'), '.'),
-      h('div', { class: 'fuse-demo' }, heroCanvas('garrick', 24, 24), heroCanvas('garrick', 24, 24), heroCanvas('garrick', 24, 24), h('b', { class: 't2' }, '→'), heroCanvas('garrick', 30, 30)),
+      h('div', { class: 'fuse-demo' }, heroCanvas('halvard', 24, 24), heroCanvas('halvard', 24, 24), heroCanvas('halvard', 24, 24), h('b', { class: 't2' }, '→'), heroCanvas('halvard', 30, 30)),
       h('p', null, 'A glowing shop card completes a fusion when you buy it.'),
     ] },
     { t: 'Deploy', ic: 'unit', body: [

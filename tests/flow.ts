@@ -75,12 +75,12 @@ const give = (g: Game, p: Player, hero: HeroId) => {
   ok(!g.reroll(p), 'reroll refused without gold');
   // buy
   p.gold = 10;
-  const u = give(g, p, 'sol')!;
-  ok(u && u.hero === 'sol' && p.gold === 10 && p.bench.includes(u), 'buy puts the hero on the bench and charges its cost');
-  ok(g.sellValue(u) === 5, '1-star sells for its cost');
-  const before = g.pool.sol;
+  const u = give(g, p, 'rook')!;
+  ok(u && u.hero === 'rook' && p.gold === 10 && p.bench.includes(u), 'buy puts the hero on the bench and charges its cost');
+  ok(g.sellValue(u) === 2, '1-star sells for its cost');
+  const before = g.pool.rook;
   g.sell(p, u);
-  ok(p.gold === 15 && g.pool.sol === before + 1, 'sell refunds and returns to pool');
+  ok(p.gold === 12 && g.pool.rook === before + 1, 'sell refunds and returns to pool');
   poolConserved(g, 'after buy/sell');
   // xp
   p.gold = 1000;
@@ -93,7 +93,7 @@ const give = (g: Game, p: Player, hero: HeroId) => {
   const g2 = new Game('5v5', 8);
   const q = clearMe(g2);
   q.gold = 50;
-  const a = give(g2, q, 'garrick')!, b = give(g2, q, 'valka')!;
+  const a = give(g2, q, 'halvard')!, b = give(g2, q, 'hilde')!;
   ok(g2.move(q, a, { board: 3 }), 'place 1st unit at level 1');
   ok(!g2.move(q, b, { board: 4 }), 'level 1 caps the board at 1');
   ok(g2.move(q, b, { board: 3 }) && q.board[3] === b && q.bench.includes(a), 'swap bench <-> board at cap');
@@ -104,38 +104,38 @@ const give = (g: Game, p: Player, hero: HeroId) => {
   const g = new Game('10v10', 9);
   const p = clearMe(g);
   p.level = 5;
-  const a = give(g, p, 'korrin')!;
+  const a = give(g, p, 'grimmet')!;
   g.move(p, a, { board: 10 });
   a.augments.push('ironSkin');
-  const b = give(g, p, 'korrin')!;
+  const b = give(g, p, 'grimmet')!;
   b.augments.push('vigor');
-  const c = give(g, p, 'korrin')!;
+  const c = give(g, p, 'grimmet')!;
   ok(c.star === 2 && p.board[10] === c, '3 copies fuse into a 2-star on the board copy\'s cell');
   ok(c.augments.sort().join() === 'ironSkin,vigor', 'fusion keeps every augment');
   ok(g.units(p).length === 1, 'fusion consumes the three copies');
-  ok(g.sellValue(c) === 8, '2-star sells for 3x cost - 1');
+  ok(g.sellValue(c) === 11, '2-star sells for 3x cost - 1');
   // fill the bench, the 3rd copy of a pair still fuses when bought
-  for (let i = 0; i < BENCH; i++) give(g, p, (['garrick', 'valka', 'vex', 'mirelle', 'lirael', 'seren', 'oakheart', 'astra', 'sol'] as HeroId[])[i]);
+  for (let i = 0; i < BENCH; i++) give(g, p, (['halvard', 'hilde', 'vesper', 'elowen', 'sayo', 'sable', 'tomo', 'lumi', 'rook'] as HeroId[])[i]);
   ok(p.bench.every(Boolean), 'bench full');
-  give(g, p, 'korrin');
-  ok(give(g, p, 'korrin') === null || true, 'buy blocked with full bench unless it fuses');
+  give(g, p, 'grimmet');
+  ok(give(g, p, 'grimmet') === null || true, 'buy blocked with full bench unless it fuses');
   // a full chain to 3 stars
   const g3 = new Game('10v10', 10);
   const q = clearMe(g3);
-  for (let i = 0; i < 9; i++) give(g3, q, 'vex');
+  for (let i = 0; i < 9; i++) give(g3, q, 'vesper');
   const top = g3.units(q);
   ok(top.length === 1 && top[0].star === 3, '9 copies make a 3-star');
-  ok(g3.sellValue(top[0]) === 17, '3-star sells for 9x cost - 1');
+  ok(g3.sellValue(top[0]) === 35, '3-star sells for 9x cost - 1');
   g3.sell(q, top[0]);
   poolConserved(g3, 'after 3-star sale');
   // buying the 3rd copy with a full bench fuses
   const g4 = new Game('10v10', 11);
   const r = clearMe(g4);
-  give(g4, r, 'astra'); give(g4, r, 'astra');
-  const fill: HeroId[] = ['garrick', 'valka', 'vex', 'mirelle', 'lirael', 'seren', 'oakheart'];
+  give(g4, r, 'lumi'); give(g4, r, 'lumi');
+  const fill: HeroId[] = ['halvard', 'hilde', 'vesper', 'elowen', 'sayo', 'sable', 'tomo'];
   for (const h of fill) give(g4, r, h);
   ok(r.bench.every(Boolean), 'bench full (2 astra + 7)');
-  const res = give(g4, r, 'astra');
+  const res = give(g4, r, 'lumi');
   ok(res && res.star === 2 && r.bench.length === BENCH, 'buying the 3rd copy on a full bench fuses');
   poolConserved(g4, 'after full-bench fusion');
 }
