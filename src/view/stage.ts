@@ -707,6 +707,11 @@ export class Stage {
           const push = dv.mem.giant ? 0.18 : 0.42;
           ds.dieDx = (dx / l) * push; ds.dieDz = (dz / l) * push;
         } else { ds.dieDx = 0; ds.dieDz = 0; }
+        // on a snowy plaza the fall throws up a spray of powder along the skid
+        if (dv && this.snowCover > 0.2) {
+          this.vfx.burst({ x: dv.x + ds.dieDx * 0.8, z: dv.z + ds.dieDz * 0.8 + 0.02, y: 0.05, n: 9, speed: [0.3, 1.1], up: [0.3, 0.9], life: [0.45, 0.8], size: [2, 4], colors: [[0.97, 0.98, 1], [0.84, 0.89, 0.97]], kind: 'smoke', drag: 4, additive: false, radius: 0.25 });
+          for (let i = 0; i < 3; i++) this.footprint(dv.x + ds.dieDx * (0.3 + i * 0.3), dv.z + ds.dieDz * (0.3 + i * 0.3));
+        }
       }
         commonFx.death(c, e.u);
         {
