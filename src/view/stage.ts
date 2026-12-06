@@ -842,6 +842,7 @@ export class Stage {
       let tint: [number, number, number] = [1, 1, 1];
       if (u.has('freeze')) tint = [0.72, 0.9, 1.08];
       else if (u.has('chill')) tint = [0.85, 0.95, 1.12];
+      else if (u.has('poison')) tint = [0.9, 1.06, 0.86];
       if (u.has('timestop')) tint = [0.7, 0.7, 0.78];
       let alpha = 1;
       if (!u.alive) alpha = Math.max(0, 1 - Math.max(0, this.time - st.deathT - 1.3) / 0.8);
