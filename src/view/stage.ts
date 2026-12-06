@@ -1154,6 +1154,15 @@ export class Stage {
       P.glowMax += (want - P.glowMax) * Math.min(1, (want < P.glowMax ? 12 : 3) * Math.max(0.016, this.lastDt ?? 0.016));
     }
     this.drawNumbers(over);
+    // the overlay draws after post: anything that would float over the cinematic letterbox bars is dropped
+    const lb = this.r.post.letter * 0.14 * this.r.sh;
+    if (lb > 1) {
+      const sh = this.r.sh;
+      for (let i = over.length - 1; i >= 0; i--) {
+        const it = over[i].i, cy = it.y + (it.h ?? 0) / 2;
+        if (cy < lb || cy > sh - lb) over.splice(i, 1);
+      }
+    }
     // sort: geometry by depth handled by depth buffer + painter order for equal depths
     this.r.lights = out.lights.slice(0, 48);
     this.r.render(geo, fx, add, over, this.mulItems);
