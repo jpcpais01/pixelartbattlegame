@@ -666,7 +666,8 @@ export class Stage {
         break;
       }
       case 'heal':
-        this.healNumber(e.u, e.amount);
+        // in a 10v10 brawl, trickle heals gather until they reach ~5% of max health (green digits buried the fight)
+        this.healNumber(e.u, e.amount, b.units.length > 12 ? Math.max(25, (b.byId.get(e.u)?.maxHp ?? 0) * 0.05) : 25);
         commonFx.heal(c, e.u, e.amount);
         break;
       case 'shield':
@@ -776,7 +777,7 @@ export class Stage {
   }
 
   /** heals tick often: merge into one rising number per unit instead of a stack of tiny ones */
-  private healNumber(uid: number, amount: number) {
+  private healNumber(uid: number, amount: number, min = 25) {
     const live = this.nums.find((n) => n.heal === uid && n.t < 0.45);
     if (live) {
       live.amt = (live.amt ?? 0) + amount;
@@ -784,7 +785,7 @@ export class Stage {
       return;
     }
     const pend = (this.healAcc.get(uid) ?? 0) + amount;
-    if (pend < 25) { this.healAcc.set(uid, pend); return; }
+    if (pend < min) { this.healAcc.set(uid, pend); return; }
     this.healAcc.delete(uid);
     this.number(uid, '+' + pend, [0.45, 1, 0.5], false);
     const n = this.nums[this.nums.length - 1];
