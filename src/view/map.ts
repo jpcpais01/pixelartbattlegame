@@ -324,7 +324,7 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
         for (let k = 0; k < 2; k++) {
           const p = (t * 0.45 + k * 0.5 + i * 0.27) % 1;
           const a = puffA(p);
-          spr(out.geo, 'puff', 0, sx + Math.round((k ? 3 : -3) + Math.sin(t * 1.3 + k * 2 + i) * 1.5), sy + c.land - Math.round(p * 7), cam.depth(c.z + 0.3), [1, 1, 1, a], false, true);
+          spr(out.fx, 'puff', 0, sx + Math.round((k ? 3 : -3) + Math.sin(t * 1.3 + k * 2 + i) * 1.5), sy + c.land - Math.round(p * 7), cam.depth(c.z + 0.3), [1, 1, 1, a], false, true);
         }
       });
       META.sideFalls.forEach((c, i) => {
@@ -338,7 +338,7 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
           const cx = dir * (sideArc(d) + Math.min(7, d * 0.075) + sideArc(Math.max(0, d - 27)) - Math.min(5, d * 0.065)) / 2;
           const x = sx + Math.round(cx + dir * p * 10 + (hh(k + 7 + i) - 0.5) * 16 + Math.sin(t * 0.7 + k) * 2);
           const a = puffA(p);
-          spr(out.geo, 'puff', Math.min(3, Math.floor(p * 3 + hh(k + i * 5) * 1.4)), x, sy + Math.round(d), 0.9879, [1, 1, 1, a], false, true);
+          spr(out.fx, 'puff', Math.min(3, Math.floor(p * 3 + hh(k + i * 5) * 1.4)), x, sy + Math.round(d), 0.9879, [1, 1, 1, a], false, true);
         }
         // droplets flung off the brink
         for (let k = 0; k < 6; k++) {
@@ -360,7 +360,7 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
           const d = 128 + hh(k * 3 + i * 11) * 40 + p * 30;
           const x = sx + Math.round((hh(k + 3 + i) - 0.5) * 16 + (k & 1 ? 1 : -1) * p * 9);
           const a = puffA(p);
-          spr(out.geo, 'puff', Math.min(3, 1 + Math.floor(p * 2.6 + hh(k + 9) * 0.8)), x, sy + Math.round(d), 0.9879, [1, 1, 1, a], false, true);
+          spr(out.fx, 'puff', Math.min(3, 1 + Math.floor(p * 2.6 + hh(k + 9) * 0.8)), x, sy + Math.round(d), 0.9879, [1, 1, 1, a], false, true);
         }
         for (let k = 0; k < 4; k++) {
           const p = (t * 1.1 + k / 4 + i * 0.5) % 1;
