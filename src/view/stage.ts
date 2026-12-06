@@ -464,6 +464,12 @@ export class Stage {
     }
     // sim
     const b = this.battle;
+    // overtime pressure on screen: ramps in over 3 s, breathes, and lets go when the battle ends
+    {
+      const ot = b && !this.battleDone && b.winner === null && b.tick > b.ot ? Math.min(1, (b.tick - b.ot) * DT / 3) : 0;
+      const want = ot * (0.42 + 0.14 * Math.sin(this.time * 3.6));
+      this.r.post.danger += (want - this.r.post.danger) * Math.min(1, dt * 4);
+    }
     if (b && !this.battleDone) {
       this.acc += bdt * this.simSpeedV;
       let guard = 0;
