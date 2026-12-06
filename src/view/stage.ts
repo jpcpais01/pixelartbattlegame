@@ -114,6 +114,9 @@ const TEAM_COL: [C3, C3] = [[0.35, 0.85, 1], [1, 0.38, 0.4]];
 /** contact shadow width (art px) per hero footprint */
 const SHADOW_W: Record<string, number> = { garrick: 22, valka: 22, vex: 20, mirelle: 20, korrin: 26, lirael: 22, seren: 26, oakheart: 34, sol: 24, astra: 22, pip: 16, kira: 22, morwen: 22, brakka: 36, nyra: 24, tobin: 26, zahra: 20, glim: 28, fenn: 16, akane: 22, wren: 20, gorrum: 28, ren: 22, drakhar: 36, chronia: 22 };
 
+const DOT_SLOT: Record<string, number> = { burn: 0, bleed: 1, poison: 2, phys: 3, magic: 4, true: 5 };
+const DOT_COL: Record<string, C3> = { burn: [1, 0.6, 0.25], bleed: [1, 0.38, 0.38], poison: [0.6, 0.95, 0.35] };
+
 /** storm puddle spots on the plaza: world x, z and size (units) */
 const PUDDLES: [number, number, number][] = [
   [-3.2, -3.6, 1.2], [2.6, -2.4, 0.9], [-1.5, 0.9, 0.8], [3.4, 1.8, 1.1], [-3.6, 2.9, 1.0],
@@ -246,6 +249,7 @@ export class Stage {
     void ensureTex(b.units.map((u) => skinKey(u.hero, unitSkin(u.hero, u.team))).filter((k) => k.includes('@')));
     this.resetCinema();
     this.healAcc.clear();
+    this.dotAcc.clear();
     this.battle = b;
     this.evIdx = 0;
     this.acc = 0;
@@ -578,7 +582,9 @@ export class Stage {
           else if (armored && k < 2) sfx.play('clang', 0.32, 0.92 + k * 0.08);
           else sfx.play('hit', src.melee ? 0.4 : 0.26, 0.88 + k * 0.06);
         }
-        this.dmgNumber(e.u, e.amount, e.dtype, !!e.crit);
+        if (e.tag === 'burn' || e.tag === 'bleed' || e.tag === 'poison') this.dotNumber(e.u, e.amount, e.tag, u.maxHp);
+        else if (!e.crit && b.units.length > 12 && e.amount < u.maxHp * 0.025) this.dotNumber(e.u, e.amount, e.dtype, u.maxHp);
+        else this.dmgNumber(e.u, e.amount, e.dtype, !!e.crit);
         break;
       }
       case 'heal':
@@ -690,6 +696,28 @@ export class Stage {
     const n = this.nums[this.nums.length - 1];
     if (n && !crit) { n.dmg = uid; n.dt = dtype; n.amt = amount; }
   }
+
+  /**
+   * damage-over-time ticks (and, in crowded 10v10 fights, chip hits) gather quietly per unit and only print
+   * once they add up to something worth reading, in the status colour: fewer tiny digits, same information
+   */
+  private dotNumber(uid: number, amount: number, kind: string, maxHp: number) {
+    const key = uid * 8 + (DOT_SLOT[kind] ?? 7);
+    const live = this.nums.find((n) => n.dmg === uid && n.dt === kind && n.t < 0.5);
+    if (live) {
+      live.amt = (live.amt ?? 0) + amount;
+      live.text = String(live.amt);
+      return;
+    }
+    const pend = (this.dotAcc.get(key) ?? 0) + amount;
+    if (pend < Math.max(20, maxHp * 0.04)) { this.dotAcc.set(key, pend); return; }
+    this.dotAcc.delete(key);
+    const col: C3 = DOT_COL[kind] ?? (kind === 'phys' ? [1, 0.92, 0.85] : kind === 'magic' ? [0.75, 0.55, 1] : [1, 1, 1]);
+    this.number(uid, String(pend), col, false);
+    const n = this.nums[this.nums.length - 1];
+    if (n) { n.dmg = uid; n.dt = kind; n.amt = pend; }
+  }
+  private dotAcc = new Map<number, number>();
 
   /** reaction word over a unit's head: centred, a touch higher than damage numbers */
   private word(uid: number, text: string, col: C3) {
