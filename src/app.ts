@@ -4,7 +4,7 @@
  *
  * URL flags (debug / automation):
  *   ?fast            no planning timer, 4x battles, short banners
- *   ?play=5v5|10v10  skip the menu and start a run
+ *   ?play=5v5|10v10  skip the menu and start a run (add &draft for draft mode)
  *   ?seed=N          run seed      ?gold=N  starting gold (with ?fast)
  * Recording hooks (same as the lab): window.__manual = true stops the RAF
  * loop; window.__frame(dt) advances one frame. window.__app exposes the app.
@@ -17,7 +17,8 @@ import { Battle, type UnitSpec } from './sim/battle';
 import { HERO_IDS, HEROES, type HeroId } from './data/heroes';
 import { Rng } from './sim/rng';
 import { classCounts } from './sim/traits';
-import { Game, type Mode } from './game/game';
+import { Game, type Mode, type Variant } from './game/game';
+import { DraftUI } from './ui/draft';
 import { sfx } from './audio/sfx';
 import { h, measure, U } from './ui/core';
 import { installStyle } from './ui/style';
@@ -64,6 +65,7 @@ class App {
   sheets: Sheets;
   hud: Hud | null = null;
   aug: AugmentUI | null = null;
+  draft: DraftUI | null = null;
   game!: Game;
   speed = 1;
   fast: boolean;
@@ -90,7 +92,8 @@ class App {
     this.sheets = new Sheets(ui, {
       get game() { return app.screen === 'game' ? app.game : null; },
       buy: (slot) => this.hud?.buy(slot),
-      sell: (u) => this.hud?.sellUnit(u),
+      // draft mode has no selling: no sell button on the hero sheet
+      get sell() { return app.screen === 'game' && app.game?.isDraft ? undefined : (u: import('./game/game').UnitInst) => app.hud?.sellUnit(u); },
     });
     const app = this;
     // world sounds stay quiet behind the menu
@@ -143,7 +146,7 @@ class App {
 
   boot() {
     const play = this.q.get('play');
-    if (play === '5v5' || play === '10v10') this.play(play);
+    if (play === '5v5' || play === '10v10') this.play(play, this.q.has('draft') ? 'draft' : 'classic');
     else this.menu();
   }
 
@@ -153,6 +156,7 @@ class App {
   }
 
   onResize() {
+    this.draft?.onResize();
     this.hud?.relayout();
     this.updateReserve();
   }
@@ -174,6 +178,7 @@ class App {
     st.update(dt * sp);
     this.hud?.update(dt);
     this.aug?.update();
+    this.draft?.update(dt);
     this.words.update(dt);
     st.render(dt * sp);
   }
@@ -203,10 +208,12 @@ class App {
     this.hud = null;
     this.aug?.destroy();
     this.aug = null;
+    this.draft?.destroy();
+    this.draft = null;
     this.overEl?.remove();
     this.overEl = null;
     this.stage.endBattle();
-    this.menuEl = mainMenu(this.layer, { sheets: this.sheets, play: (m) => this.play(m), applySettings: () => this.applySettings() });
+    this.menuEl = mainMenu(this.layer, { sheets: this.sheets, play: (m, v) => this.play(m, v), applySettings: () => this.applySettings() });
     requestAnimationFrame(() => this.updateReserve());
     this.startDemo();
   }
@@ -231,7 +238,9 @@ class App {
   }
 
   // ------------------------------------------------------------------ run
-  play(mode: Mode) {
+  play(mode: Mode, variant: Variant = 'classic') {
+    this.draft?.destroy();
+    this.draft = null;
     this.menuEl?.remove();
     this.menuEl = null;
     this.overEl?.remove();
@@ -243,17 +252,36 @@ class App {
     this.screen = 'game';
     this.quietWorld = false;
     const seed = this.q.has('seed') ? Number(this.q.get('seed')) : undefined;
-    this.game = new Game(mode, seed, settings.name || 'You');
+    this.game = new Game(mode, seed, settings.name || 'You', variant);
     if (this.fast && this.q.has('gold')) { this.game.me.gold = Number(this.q.get('gold')); this.game.changed(); }
     this.stats = { wins: 0, losses: 0, draws: 0, bestStreak: 0, fusions: 0, augments: 0, rerolls: 0, dealt: 0 };
     this.history = [];
     this.words.clear();
     this.speed = settings.battleSpeed;
+    this.hud = null;
+    if (this.game.isDraft) {
+      // the draft table sits over the empty arena; the HUD arrives with the warband
+      this.resTarget = { top: 60 * U.px, bottom: 120 * U.px };
+      this.draft = new DraftUI({ game: this.game, sheets: this.sheets, fast: this.fast, openPause: () => this.openPause(), done: () => this.draftDone() }, this.layer);
+      return;
+    }
     this.hud = new Hud(this, this.layer);
     this.hud.setMode('plan');
     this.hud.startTimer();
     this.updateReserve();
     this.roundSplash();
+  }
+
+  private draftDone() {
+    this.draft?.destroy();
+    this.draft = null;
+    if (this.screen !== 'game' || this.game.phase !== 'plan') return;
+    this.hud = new Hud(this, this.layer);
+    this.hud.setMode('plan');
+    this.hud.startTimer();
+    this.updateReserve();
+    const t = this.hud.summon(this.fast ? 0.02 : 0.16);
+    setTimeout(() => { if (this.screen === 'game') this.roundSplash(); }, this.fast ? 50 : Math.round(t * 1000) + 150);
   }
 
   setSpeed(s: number) {
@@ -308,7 +336,7 @@ class App {
     this.hud?.render();
     resultBanner(this.layer, {
       res, oppName: opp?.name ?? 'Ghost', oppColor: opp?.color ?? '#888', dmgTaken: me.lastDamage, dmgDealt: opp?.lastDamage ?? 0,
-      hpBefore, hpAfter: me.hp, income, streak: me.streak,
+      hpBefore, hpAfter: me.hp, income, streak: me.streak, noGold: g.isDraft,
     }, () => this.afterResult(), this.fast, this.words);
   }
 
@@ -347,7 +375,7 @@ class App {
     this.hud = null;
     this.screen = 'over';
     this.resTarget = { top: 40, bottom: 40 };
-    this.overEl = gameOverScreen(this.layer, g, this.stats, () => this.play(g.mode), () => this.menu());
+    this.overEl = gameOverScreen(this.layer, g, this.stats, () => this.play(g.mode, g.variant), () => this.menu());
   }
 
   /** "ROUND N" typed in the rune face; special augment rounds get a small tier kicker */

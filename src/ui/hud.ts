@@ -101,6 +101,7 @@ export class Hud {
     parent.appendChild(this.root);
     this.build();
     const g = host.game;
+    this.root.classList.toggle('draft', g.isDraft); // draft mode: no shop, gold or selling
     this.fusionSeen = g.fusions.length;
     this.lastLevel = g.me.level;
     this.goldShown = g.me.gold;
@@ -152,6 +153,7 @@ export class Hud {
     const m = this.metrics();
     const top = (m.topH + 6) * U.px + U.safe.top;
     if (mode === 'battle') return { top: 24 * U.px + U.safe.top, bottom: 26 * U.px + U.safe.bottom };
+    if (this.game.isDraft) return { top, bottom: (m.tabH + 10) * U.px + U.safe.bottom };
     return { top, bottom: (m.dockH + m.tabH + 2) * U.px + U.safe.bottom };
   }
 
@@ -632,6 +634,7 @@ export class Hud {
 
   sellUnit(u: UnitInst) {
     const g = this.game;
+    if (g.isDraft) return;
     const v = g.sellValue(u);
     const view = this.vus.get(u.uid);
     const at = view ? this.stage.screenOf(view.x, view.z, 1) : null;
@@ -780,6 +783,30 @@ export class Hud {
     });
   }
 
+  /** draft mode: the warband appears on the field one hero at a time, each in a pillar of its own colour */
+  summon(stagger = 0.16) {
+    this.syncUnits(0);
+    const units = this.game.me.board.filter((u): u is UnitInst => !!u);
+    const views = units.map((u) => this.vus.get(u.uid)).filter((v): v is VUnit => !!v);
+    for (const v of views) v.alpha = 0;
+    views.forEach((v, i) => setTimeout(() => {
+      const d = HEROES[v.hero as HeroId];
+      const col = [1, 0.85, 0.4] as [number, number, number];
+      const n = parseInt(d.color.slice(1), 16);
+      const hc = [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] as [number, number, number];
+      v.alpha = 1;
+      v.flash = 1.3;
+      const vfx = this.stage.vfx;
+      vfx.shape({ kind: Kind.Beam, x: v.x, z: v.z + 0.01, y: 3, w: 110, h: (k) => 18 * (1 - k), rot: Math.PI / 2, col: [1, 1, 1], col2: hc, p2: 0.4, life: 0.5, inten: 2.2 });
+      vfx.shape({ kind: Kind.Shock, layer: 'add', flat: true, x: v.x, z: v.z, y: 0.02, w: (k) => 8 + 44 * (1 - (1 - k) * (1 - k)), p1: 0.2, p2: (k) => k * k, col: [1, 1, 1], col2: hc, life: 0.5, inten: 2 });
+      vfx.burst({ x: v.x, z: v.z, y: 0.3, n: 22, speed: [0.3, 1.8], up: [1.2, 3.5], life: [0.4, 0.9], size: [1, 2], colors: [[1, 1, 1], hc, col], kind: 'star', gravity: 4, drag: 1.5, inten: 2 });
+      vfx.light({ x: v.x, z: v.z, y: 0.8, col: hc, r: 3, i: 2, life: 0.5 });
+      sfx.play('place', 0.9, 0.9 + i * 0.05);
+      if (i === views.length - 1) { sfx.play('powerup', 0.6); this.stage.director.flash([1, 0.95, 0.8], settings.reducedFx ? 0.06 : 0.14, 0.2); }
+    }, (0.15 + i * stagger) * 1000));
+    return 0.15 + views.length * stagger;
+  }
+
   private levelUp() {
     sfx.play('levelup');
     buzz([8, 30, 8]);
@@ -852,6 +879,7 @@ export class Hud {
     const k = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); this.doUndo(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this.game.isDraft && k !== ' ' && k !== 'enter' && k !== 'escape') return;
     if (k === 'd' || k === 'r') this.reroll();
     else if (k === 'f') this.buyXp();
     else if (k === 'l') this.toggleLock();
@@ -866,6 +894,7 @@ export class Hud {
     return (this.dock.querySelector('.dock-body') as HTMLElement).getBoundingClientRect();
   }
   private overDock(x: number, y: number) {
+    if (this.game.isDraft) return false;
     const r = this.dockRect();
     return y >= r.top - 6 && x >= r.left - 20 && x <= r.right + 20;
   }
