@@ -186,6 +186,10 @@ export class Stage {
   private zoomTr: (Track & { x: number; z: number }) | null = null;
   private darkTr: Track | null = null;
   private desatTr: Track | null = null;
+  /** latest special caster (desat spotlight) */
+  private focusU = -1;
+  private focusT = -99;
+  private keepU = -1;
   private tintTr: (Track & { col: C3 }) | null = null;
   private skyTr: (Track & { top: C3; bot: C3; cloud: C3; dark: number }) | null = null;
   private letter = 0;
@@ -415,7 +419,11 @@ export class Stage {
       this.zoomTr = { from: this.zoomNow, to, t: 0, inD: dur, hold, outD: back, x, z };
     },
     darken: (a, i, h, o) => { this.darkTr = { from: 0, to: a, t: 0, inD: i, hold: h, outD: o }; },
-    desat: (a, i, h, o) => { this.desatTr = { from: 0, to: a, t: 0, inD: i, hold: h, outD: o }; },
+    desat: (a, i, h, o) => {
+      this.desatTr = { from: 0, to: a, t: 0, inD: i, hold: h, outD: o };
+      // the special's caster keeps its colour inside a soft spotlight while the world greys out
+      this.keepU = this.time - this.focusT < 2.5 ? this.focusU : -1;
+    },
     letterbox: (on) => { this.letterTo = on ? 1 : 0; },
     speedLines: (a, dur, x = 0, z = 0) => { this.speedA = a; this.speedT = dur; this.speedX = x; this.speedZ = z; },
     tint: (col, i, h, o) => { this.tintTr = { from: 0, to: 1, t: 0, inD: i, hold: h, outD: o, col }; },
@@ -598,6 +606,7 @@ export class Stage {
         const u = b.byId.get(e.u);
         if (!u) break;
         const hf = HERO_FX[u.hero];
+        if (e.slot === 'special') { this.focusU = e.u; this.focusT = this.time; }
         if (hf?.act) hf.act(c, e);
         else commonFx.act(c, e);
         this.pendingImpacts.push(e);
@@ -885,6 +894,11 @@ export class Stage {
     const amb = pal.amb.map((v) => v * (1 - dark)) as [number, number, number];
     P.amb = amb;
     P.desat = ds;
+    {
+      const kp = ds > 0.01 && this.keepU >= 0 && this.battle?.byId.get(this.keepU)?.alive ? this.posOf(this.keepU) : null;
+      P.keep = kp ? [this.cam.sx(kp.x), this.cam.sy(kp.z, kp.y + 0.9), 58] : [0, 0, 0];
+      if (!kp && ds <= 0.01) this.keepU = -1;
+    }
     const tc = this.tintTr?.col ?? [1, 1, 1];
     P.tint = [1 + (tc[0] - 1) * ti, 1 + (tc[1] - 1) * ti, 1 + (tc[2] - 1) * ti];
     const sTr = this.skyTr;
