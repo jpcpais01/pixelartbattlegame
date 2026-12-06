@@ -1,5 +1,5 @@
 /** Vex skins: Crimson Tempest (epic), Neon Phantom (legendary). */
-import { pauldrons, kneeSpikes, mandala, crest, collar, backFan, streamers, metal, cloth } from './shape';
+import { pauldrons, kneeSpikes, mandala, crest, collar, backFan, streamers, cloak, metal, cloth } from './shape';
 import { M } from '../vex';
 import { recolor as rc, tones, glow, motes, orbit, horns, type HeroSkins } from './kit';
 const S: HeroSkins = { hero: 'vex', M, skins: [
@@ -18,7 +18,8 @@ const S: HeroSkins = { hero: 'vex', M, skins: [
     backFan(cv, steel, c, { n: 4, len: 0.22, spread: 80, w: 0.02, hilt: red, dist: 0.14, y: -0.05 });
     collar(cv, red, { n: 7, back: true, len: 0.08, w: 0.03, up: 0.5 });
     kneeSpikes(cv, steel, { len: 0.06 });
-    horns(cv, P, metal(['#1a0408', '#3a0a10', '#6a1018', '#a02028', '#e05a5a']), { len: 0.2, curl: 0.7, w: 0.032, y: 0.1, x: 0.12 });
+    horns(cv, P, metal(['#1a0408', '#3a0a10', '#6a1018', '#a02028', '#e05a5a']), { len: 0.28, curl: 0.8, w: 0.04, y: 0.1, x: 0.12 });
+    cloak(cv, red, cloth(['#0e0204', '#1e0408', '#3a0a10', '#5a1018', '#7a1a22']), { len: 0.62, w1: 0.32, tattered: true });
     pauldrons(cv, steel, { r: 0.07, flare: 1.3, rim: red, spikes: 2, spikeLen: 0.08 });
  motes(cv, P, glow(['#6a0a14', '#d01a2a', '#ff5a5a', '#ffb0a8', '#ffffff']), c, { n: 4, r: 0.3, cycles: 2 }); } },
   { id: 'neon', ink: '#06040c', mats: {
