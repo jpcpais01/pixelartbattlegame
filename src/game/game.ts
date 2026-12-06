@@ -265,12 +265,12 @@ export class Game {
         if (si >= 0) p.bench[si] = u === keep ? merged : null;
       }
       last = merged;
-      if (!p.isBot) this.fusions.push({ uid: merged.uid, star: merged.star, hero: merged.hero, t: performance.now?.() ?? 0 });
+      if (!p.isBot) this.fusions.push({ uid: merged.uid, star: merged.star, hero: merged.hero, t: performance.now?.() ?? 0, from: found.filter((u) => u !== keep).map((u) => u.uid) });
     }
     return last;
   }
   /** recent fusion events for the view to celebrate */
-  fusions: { uid: number; star: number; hero: HeroId; t: number }[] = [];
+  fusions: { uid: number; star: number; hero: HeroId; t: number; from?: number[] }[] = [];
 
   sellValue(u: UnitInst) {
     const c = HEROES[u.hero].cost;
