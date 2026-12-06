@@ -8,6 +8,7 @@ import { h, clear, p } from './core';
 import { frameURL, INK, lighten, darken, type FrameSpec } from './art';
 import { icon, iconURL } from './icons';
 import { sfx } from '../audio/sfx';
+import { navBar, navHooks } from './nav';
 import { profile, onProfile, type Currency } from '../meta/profile';
 import { RARITY, COSMETIC, AUG_NAMES, type Cosmetic, type Rarity } from '../data/skins';
 import { HEROES } from '../data/heroes';
@@ -54,13 +55,13 @@ export const fmt = (n: number) => n.toLocaleString('en-US');
 export const price = (c: Currency | 'ticket', n: number) => h('span', { class: 'mt-price' }, curIcon(c), h('b', null, fmt(n)));
 
 /** wallet chips, live */
-export function walletBar(onShards?: () => void) {
+export function walletBar(onShards?: () => void, only: Currency[] = ['gold', 'shards', 'dust']) {
   const chip = (c: Currency) => {
     const v = h('b', null, fmt(profile[c]));
     const el = h('div', { class: 'mt-chip', 'data-c': c }, curIcon(c), v, c === 'shards' && onShards ? h('button', { class: 'mt-plus', onclick: onShards }, '+') : null);
     return { el, v, c };
   };
-  const chips = (['gold', 'shards', 'dust'] as Currency[]).map(chip);
+  const chips = only.map(chip);
   const el = h('div', { class: 'mt-wallet' }, chips.map((c) => c.el));
   const shown: Record<string, number> = { gold: profile.gold, shards: profile.shards, dust: profile.dust };
   const off = onProfile(() => {
@@ -377,6 +378,7 @@ export class Hub {
       this.body, this.nav);
     parent.appendChild(this.el);
     this.go(start);
+    const off = onProfile(() => { if (!this.el.isConnected) { off(); return; } this.renderNav(); });
     requestAnimationFrame(() => this.el.classList.add('in'));
   }
   /** scroll target inside the store (e.g. 'shards') */
@@ -391,11 +393,13 @@ export class Hub {
     this.renderNav();
   }
   renderNav() {
-    clear(this.nav);
-    for (const [k, v] of Object.entries(this.tabs) as [HubTab, HubTabImpl][]) {
-      this.nav.appendChild(h('button', { class: 'mt-tab' + (k === this.tab ? ' on' : ''), onclick: () => { if (k !== this.tab) { sfx.play('click'); this.go(k); } } },
-        icon(v.ic, { scale: 1 }), h('span', { class: 'mini' }, v.title.toUpperCase()), k === 'store' && profile.daily !== new Date().toISOString().slice(0, 10) ? h('i', { class: 'dot' }) : null));
-    }
+    const n = navBar(this.tab, (id) => {
+      if (id === 'battle') { if (navHooks.battle) navHooks.battle(); else this.close(); return; }
+      if (id === 'codex') { navHooks.codex?.(); return; }
+      if (id !== this.tab) this.go(id);
+    });
+    this.nav.replaceWith(n);
+    this.nav = n;
   }
   close() {
     this.el.classList.remove('in');
