@@ -920,6 +920,19 @@ export class Hud {
     const r = el?.getBoundingClientRect();
     this.floatText('+1', r ? { x: r.left + r.width / 2, y: r.top - 4 * U.px } : null, 'lvlf');
     markTip('level');
+    // the field answers: the placement grid breathes in and a ripple of light rolls across the empty cells
+    this.stage.gridFlash = 1;
+    const me = this.game.me, vfx = this.stage.vfx;
+    const cx = hexX(3), cz = (hexZ(3, 4) + hexZ(3, 7)) / 2;
+    for (let i = 0; i < COLS * 4; i++) {
+      const col = i % COLS, row = 4 + Math.floor(i / COLS);
+      const x = hexX(col, row), z = hexZ(col, row);
+      const d = Math.hypot(x - cx, z - cz);
+      const empty = !me.board[i];
+      if (!empty) continue;
+      vfx.shape({ kind: Kind.Glow, layer: 'add', flat: true, x, z, y: 0.03, w: (k) => 8 + 22 * Math.sqrt(k), h: (k) => 6 + 16 * Math.sqrt(k), col: [0.75, 1, 1], col2: [0.2, 0.55, 0.9], alpha: (k) => 1 - k, life: 0.5, delay: d * 0.06, inten: 0.8 });
+      vfx.burst({ x, z, y: 0.05, n: 2, speed: [0, 0.1], up: [0.6, 1.4], life: [0.4, 0.7], size: [1, 2], colors: [[1, 1, 1], [0.6, 0.95, 1]], kind: 'star', radius: 0.3, inten: 1.4, delay: d * 0.06 + 0.05 });
+    }
   }
 
   // ------------------------------------------------------------------ coach hints (first run only)

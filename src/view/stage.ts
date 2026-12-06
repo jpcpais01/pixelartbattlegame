@@ -1122,14 +1122,19 @@ export class Stage {
 
   /** plan-phase placement overlay: eases in while planning, fades out over ~0.4 s when the battle starts */
   private gridAlpha = 0;
+  /** level-up: the placement grid breathes in for a moment (1 -> 0) */
+  gridFlash = 0;
   private gridT = -1;
   private drawGrid(_geo: DrawItem[]) {
     const dt = this.gridT < 0 ? 0 : Math.max(0, Math.min(0.1, this.time - this.gridT));
     this.gridT = this.time;
     this.gridAlpha = this.showGrid ? Math.min(1, this.gridAlpha + dt / 0.25) : Math.max(0, this.gridAlpha - dt / 0.4);
     if (this.showGrid && dt === 0 && this.gridAlpha === 0) this.gridAlpha = 1;
-    if (this.gridAlpha <= 0 || !this.out) return;
-    const a = this.gridAlpha * this.gridAlpha * (3 - 2 * this.gridAlpha);
+    this.gridFlash = Math.max(0, this.gridFlash - dt / 1.1);
+    const fl = this.battle ? 0 : Math.sin(Math.PI * Math.min(1, (1 - this.gridFlash) * 1.6)) * (this.gridFlash > 0 ? 1 : 0);
+    if ((this.gridAlpha <= 0 && fl <= 0) || !this.out) return;
+    const ga = Math.max(this.gridAlpha, fl);
+    const a = ga * ga * (3 - 2 * ga);
     this.map.drawGrid?.(this.out, a, this.highlight, this.benchHighlight);
   }
 
