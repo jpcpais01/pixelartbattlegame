@@ -304,7 +304,8 @@ void main(){
     if (mod(vQ.z, 2.0) >= 1.0) nx = 1.0 - nx; // mirrored sprite: flip normal x
     float unlit = mod(floor(vQ.z / 2.0), 2.0);
     oC = vec4(col, 1.0);
-    oN = vec4(nx, n.g, max(n.b, vE.x), unlit > 0.5 ? 0.5 : 1.0);
+    // e3 > 0 scales the atlas emissive (skins)
+    oN = vec4(nx, n.g, max(n.b * (vE.w > 0.0 ? vE.w : 1.0), vE.x), unlit > 0.5 ? 0.5 : 1.0);
     return;
   }
   vec4 s = shape(kind, vL, vSize, vCol, vCol2, vP, vE);
