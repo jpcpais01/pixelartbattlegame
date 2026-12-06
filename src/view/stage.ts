@@ -269,6 +269,8 @@ export class Stage {
     this.resetCinema();
     this.healAcc.clear();
     this.dotAcc.clear();
+    this.multiKill.clear();
+    this.lastStand.clear();
     this.battle = b;
     this.evIdx = 0;
     this.acc = 0;
@@ -694,6 +696,30 @@ export class Stage {
             c.dir.shock(v.x, v.z, 0.35);
             sfx.play('boom', 0.35, 0.8);
           }
+          // multi-kills: a hero felling foes in quick succession gets a word over its head
+          const ks = b.byId.get(e.src);
+          if (v && ks && ks.alive && ks.team !== v.team) {
+            const mk = this.multiKill.get(ks.uid);
+            const n = mk && this.time - mk.t < 2.6 ? mk.n + 1 : 1;
+            this.multiKill.set(ks.uid, { n, t: this.time });
+            if (n >= 2) {
+              const w = n === 2 ? 'DOUBLE' : n === 3 ? 'TRIPLE' : 'RAMPAGE';
+              const who = ks.uid;
+              setTimeout(() => { if (this.battle === b) this.word(who, w, n >= 4 ? [1, 0.45, 0.35] : [1, 0.8, 0.35]); }, 120);
+              sfx.play('crit', 0.3, 1 + n * 0.12);
+            }
+          }
+          // last stand: one hero left against a crowd
+          if (v && !this.finalBlow) {
+            const mine = b.units.filter((o) => o.alive && o.team === v.team);
+            const theirs = b.units.filter((o) => o.alive && o.team !== v.team).length;
+            if (mine.length === 1 && theirs >= 3 && !this.lastStand.has(v.team)) {
+              this.lastStand.add(v.team);
+              const who = mine[0].uid;
+              setTimeout(() => { if (this.battle === b && b.byId.get(who)?.alive) this.word(who, 'LAST STAND', [1, 0.55, 0.4]); }, 300);
+              sfx.play('holy', 0.25, 0.7);
+            }
+          }
         }
         break;
       case 'revive':
@@ -765,6 +791,9 @@ export class Stage {
     if (n) { n.heal = uid; n.amt = pend; }
   }
   private healAcc = new Map<number, number>();
+  /** recent kills per hero (multi-kill words) and teams already given a LAST STAND word this battle */
+  private multiKill = new Map<number, { n: number; t: number }>();
+  private lastStand = new Set<number>();
 
   /**
    * damage numbers: hits on the same unit within a short window fold into one rising number that
