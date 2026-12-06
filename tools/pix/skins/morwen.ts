@@ -1,7 +1,8 @@
 /** Morwen skins: Blood Moon (epic), Starlit Coven (legendary). */
-import { mandala, collar, orbAt, soft } from './shape';
+import { mandala, collar, orbAt, cloak, cloth, soft } from './shape';
 import { M } from '../morwen';
 import { recolor as rc, tones, glow, motes, orbit, horns, wings, type HeroSkins } from './kit';
+const metal2 = () => soft(['#140204', '#2e060c', '#5a0e18', '#8a1a24', '#c03a3a']);
 const S: HeroSkins = { hero: 'morwen', M, skins: [
   { id: 'bloodmoon', ink: '#0c0204', mats: {
     gown: rc(M.gown, { h: 352, s: 0.65, l: 1.1 }),
@@ -16,7 +17,10 @@ const S: HeroSkins = { hero: 'morwen', M, skins: [
     const blood = glow(['#6a0a14', '#d01a2a', '#ff5a5a', '#ffb0a8', '#ffffff'], 2, 1, '#2a0408');
     collar(cv, feather, { n: 11, back: true, len: 0.16, w: 0.035, up: 0.6, out: 0.8 });
     mandala(cv, blood, c, { r: 0.16, y: 0.34, dist: 0.18, w: 0.03 });
-    horns(cv, P, feather, { len: 0.14, curl: 0.5, w: 0.026, y: 0.0, x: 0.13 });
+    horns(cv, P, metal2(), { len: 0.24, curl: 0.7, w: 0.036, y: 0.0, x: 0.13 });
+    // blood-moon bat wings and a tattered mantle
+    wings(cv, P, feather, blood, c, { span: 0.42, feathers: 4, y: 0.06, flap: 6, width: 0.05 });
+    cloak(cv, cloth(['#0c0204', '#1e060a', '#3a0a14', '#5a1020', '#7a1a2a']), cloth(['#3a0408', '#6a0a14', '#a01a24', '#d03a3a', '#ff7a6a']), { len: 0.6, w1: 0.3, tattered: true });
     orbAt(cv, P.lantern, blood, { r: 0.05 });
  motes(cv, P, glow(['#6a0a14', '#d01a2a', '#ff5a5a', '#ffb0a8', '#ffffff']), c, { n: 6, r: 0.34, rise: true, y0: 0.6, y1: -0.8, tone: 2 }); } },
   { id: 'starlit', ink: '#04061a', mats: {

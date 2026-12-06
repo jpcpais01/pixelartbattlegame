@@ -1,5 +1,5 @@
 /** Pip skins: Chrome Tinker (epic), Gilded Inventor (legendary). */
-import { pauldrons, mandala, crest, backFan, metal } from './shape';
+import { pauldrons, mandala, crest, backFan, gauntlet, metal } from './shape';
 import { M } from '../pip';
 import { recolor as rc, tones, glow, motes, orbit, crown, wings, type HeroSkins } from './kit';
 const S: HeroSkins = { hero: 'pip', M, skins: [
@@ -16,8 +16,10 @@ const S: HeroSkins = { hero: 'pip', M, skins: [
     const chrome = metal(['#1a2a30', '#3a5a64', '#6a9aa4', '#b0e0e8', '#ffffff']);
     const cy = glow(['#0a6a7a', '#2af0ff', '#a8fcff', '#ffffff', '#ffffff'], 2, 1, '#06303a');
     pauldrons(cv, chrome, { r: 0.07, flare: 1.4, rim: cy, spikes: 1, spikeLen: 0.06 });
-    crest(cv, chrome, { h: 0.07, n: 4, w: 0.016, sweep: 0.2, y: 0.03 });
-    backFan(cv, chrome, c, { n: 3, len: 0.16, spread: 70, w: 0.025, edge: cy, dist: 0.12, y: 0.0 });
+    crest(cv, chrome, { h: 0.11, n: 5, w: 0.02, sweep: 0.3, y: 0.03 });
+    // twin-fin jetpack and a chrome power glove
+    backFan(cv, chrome, c, { n: 4, len: 0.36, spread: 110, w: 0.045, edge: cy, dist: 0.16, y: 0.04 });
+    gauntlet(cv, P, chrome, { r: 0.06, claws: 3, clawM: cy, len: 0.06 });
  motes(cv, P, glow(['#0a6a7a', '#2af0ff', '#a8fcff', '#ffffff', '#ffffff']), c, { n: 4, r: 0.24, cycles: 2 }); } },
   { id: 'gilded', ink: '#1a0a20', mats: {
     brass: tones(M.brass, ['#6a3a10', '#b8781e', '#f6c444', '#ffe88a', '#fffbe0'], { emis: 0.15 }),

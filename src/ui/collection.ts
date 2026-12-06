@@ -21,10 +21,10 @@ function heroDetail(body: HTMLElement, hub: Hub, hero: HeroId) {
   let sel: HeroSkin | null = equippedSkin(hero);
   const stage = h('div', { class: 'cl-stage' });
   const info = h('div', { class: 'cl-info' });
-  let anim = heroAnim(sel?.id ?? hero, 150, 120, { scale: 2, dir: 1 });
+  let anim = heroAnim(sel?.id ?? hero, 200, 196, { scale: 3, dir: 1 });
   const draw = () => {
     clear(stage);
-    anim = heroAnim(sel?.id ?? hero, 150, 120, { scale: 2, dir: 1 });
+    anim = heroAnim(sel?.id ?? hero, 200, 196, { scale: 3, dir: 1 });
     stage.append(
       h('button', { class: 'btn icon-btn cl-rot l', onclick: () => { sfx.play('click', 0.5, 1.3); anim.turn(1); } }, '‹'),
       anim.el,
@@ -125,7 +125,7 @@ function installCollStyle() {
 .cl-dots i{width:${P(4)};height:${P(4)};background:#1e1838;box-shadow:inset 0 0 0 ${P(1)} #3b3170}
 .cl-dots i.on{box-shadow:inset 0 0 0 ${P(1)} var(--ink)}
 .cl-top{display:flex;margin:${P(2)} 0 ${P(2)}}
-.cl-stage{position:relative;display:flex;justify-content:center;align-items:flex-end;height:${P(124)};background:radial-gradient(ellipse 50% 18% at 50% 92%,color-mix(in srgb,var(--lc) 45%,transparent),transparent 70%),radial-gradient(ellipse 60% 60% at 50% 60%,color-mix(in srgb,var(--lc) 22%,transparent),transparent 70%)}
+.cl-stage{position:relative;display:flex;justify-content:center;align-items:flex-end;height:${P(198)};background:radial-gradient(ellipse 50% 18% at 50% 92%,color-mix(in srgb,var(--lc) 45%,transparent),transparent 70%),radial-gradient(ellipse 60% 60% at 50% 60%,color-mix(in srgb,var(--lc) 22%,transparent),transparent 70%)}
 .cl-rot{position:absolute;top:50%;transform:translateY(-50%);font-weight:700;font-size:${P(20)}}
 .cl-rot.l{left:0}.cl-rot.r{right:0}
 .cl-info{display:flex;flex-direction:column;align-items:center;gap:${P(3)};text-align:center;margin-top:${P(2)}}

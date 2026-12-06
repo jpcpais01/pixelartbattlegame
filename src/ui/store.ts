@@ -21,14 +21,15 @@ const PACKS = [
   { n: 12960, bonus: 4000, eur: '99.99', tag: '' },
 ];
 
-/** today's skin offers: 2 epics + the featured legendaries */
+/** today's skin offers: the 3 featured legendaries + 3 epics (a full 2x3 grid) */
 function offers(): Cosmetic[] {
   const day = today();
   let s = 0;
   for (const c of day) s = (s * 31 + c.charCodeAt(0)) >>> 0;
   const epics = HERO_SKINS.filter((x) => x.rarity === 'epic');
-  const a = epics[s % epics.length], b = epics[(s * 7 + 3) % epics.length];
-  return [...featured(day), a, b === a ? epics[(s + 1) % epics.length] : b];
+  const pool = [...epics], pick: Cosmetic[] = [];
+  for (let i = 0; i < 3 && pool.length; i++) { s = (s * 1103515245 + 12345) >>> 0; pick.push(pool.splice(s % pool.length, 1)[0]); }
+  return [...featured(day), ...pick];
 }
 
 function buySkin(c: Cosmetic, cur: Currency, n: number, hub: Hub, from: HTMLElement) {
