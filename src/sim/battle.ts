@@ -254,9 +254,11 @@ export class Battle {
   private projId = 0;
   /** flags for traits/augments (e.g. fate's grace used) */
   flags: Record<string, number> = {};
-  /** names of players for UI */
+  /** tick overtime starts: 30 s, earlier for tiny early-round fights (a 1v1 tank duel would otherwise drag on) */
+  ot: number;
   constructor(specs: UnitSpec[], seed: number, public opts: { traits?: [Record<string, number>, Record<string, number>] } = {}) {
     this.rng = new Rng(seed);
+    this.ot = Math.min(OVERTIME, sec(16 + 2 * specs.length));
     for (const s of [...specs].sort((a, b) => a.uid - b.uid)) {
       const u = new Unit(s.uid, s.hero, s.star, s.team, s.col, s.row, s.augments);
       this.units.push(u);
@@ -457,7 +459,9 @@ export class Battle {
 
   heal(u: Unit, amt: number, src?: Unit) {
     if (!u.alive || amt <= 0) return;
-    const a = amt * u.stat('healAmp') * (u.has('grievous') ? 0.5 : 1);
+    // overtime: healing fades out (to 25% by ~8 s in) while damage ramps up, so stalled duels end
+    const ot = this.tick > this.ot ? Math.max(0.25, 1 - (this.tick - this.ot) / sec(10)) : 1;
+    const a = amt * u.stat('healAmp') * (u.has('grievous') ? 0.5 : 1) * ot;
     const real = Math.min(a, u.maxHp - u.hp);
     u.hp += real;
     if (src) src.healed += real;
@@ -477,7 +481,7 @@ export class Battle {
       if (src && (o.attack || o.canCrit) && !crit && this.rng.chance(src.stat('crit'))) crit = true;
       if (crit && src) amt *= src.stat('critDmg');
       if (src) amt *= src.stat('amp');
-      if (this.tick > OVERTIME) amt *= 1 + (this.tick - OVERTIME) / sec(8);
+      if (this.tick > this.ot) amt *= 1 + (this.tick - this.ot) / sec(6);
       if (t.has('mark')) amt *= 1 + t.statuses.get('mark')!.value;
       amt *= Math.max(0.1, 1 - t.stat('dr'));
     }

@@ -122,6 +122,10 @@ class App {
       });
     };
     stage.onBattleEnd = () => this.battleEnded();
+    stage.onOvertime = () => {
+      if (this.screen !== 'game' || this.words.titleActive) return;
+      this.words.banner('Overtime', '#ff8a5a', { y: Math.round(innerHeight * 0.2), scale: 2, hold: 0.6, speed: 0.05 });
+    };
     this.applySettings();
     const w = window as unknown as W;
     w.__stage = stage;

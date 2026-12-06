@@ -130,6 +130,8 @@ export class Stage {
   battleDone = false;
   onTitle: (name: string, sub: string, color: string, dur: number) => void = () => {};
   onBattleEnd: () => void = () => {};
+  /** overtime began (damage ramps, healing fades) */
+  onOvertime?: () => void;
   // ui: a hero's special just started (name callouts)
   onSpecial?: (uid: number, heroId: string) => void;
   // director state
@@ -421,6 +423,7 @@ export class Stage {
       while (this.acc >= DT && guard++ < 8 && !this.battleDone) {
         this.acc -= DT;
         b.step();
+        if (b.tick === b.ot + 1 && b.winner === null) this.onOvertime?.();
         this.consumeEvents();
         if (this.cineBreak) { this.cineBreak = false; this.acc = 0; break; }
       }
