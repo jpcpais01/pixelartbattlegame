@@ -70,206 +70,227 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
   const base = solo('vesper');
   const v0 = U(base, 1);
   const stat = (aug: string, s: Parameters<Unit['stat']>[0]) => U(solo('vesper', [aug]), 1).stat(s);
-  near(stat('ironSkin', 'armor') - v0.stat('armor'), 30, 0.01, 'Iron Skin +30 armor');
-  near(stat('spellward', 'mr') - v0.stat('mr'), 30, 0.01, 'Spellward +30 MR');
-  near(U(solo('vesper', ['vigor']), 1).maxHp - v0.maxHp, 160, 0.01, 'Heart of Oak +160 HP');
-  near(U(solo('vesper', ['vigor']), 1).hp, U(solo('vesper', ['vigor']), 1).maxHp, 0.01, 'Heart of Oak starts at full HP');
-  near(stat('whetstone', 'ad') / v0.stat('ad'), 1.18, 0.001, 'Whetstone +18% AD');
-  near(stat('quickdraw', 'as') / v0.stat('as'), 1.18, 0.001, 'Quickdraw +18% AS');
-  near(stat('focusCrystal', 'ap') - v0.stat('ap'), 20, 0.01, 'Focus Crystal +20 AP');
-  near(stat('keenEye', 'crit') - v0.stat('crit'), 0.25, 0.001, 'Keen Eye +25% crit');
-  near(U(solo('vesper', ['battery']), 1).mana - v0.mana, 25, 0.01, 'Battery +25 mana');
-  near(stat('brutal', 'critDmg') - v0.stat('critDmg'), 0.3, 0.001, 'Brutal +30% crit dmg');
-  near(stat('leech', 'vamp'), 0.12, 0.001, 'Leech 12% omnivamp');
-  near(stat('banner', 'amp') / v0.stat('amp'), 1.1, 0.001, 'Banner +10% dmg');
-  near(stat('boots', 'speed') / v0.stat('speed'), 1.4, 0.001, 'Boots +40% speed');
-  near(stat('boots', 'as') / v0.stat('as'), 1.08, 0.001, 'Boots +8% AS');
+  near(stat('temperedPlate', 'armor') - v0.stat('armor'), 30, 0.01, 'Tempered Plate +30 armor');
+  near(stat('hexweave', 'mr') - v0.stat('mr'), 30, 0.01, 'Hexweave +30 MR');
+  near(U(solo('vesper', ['oakheart']), 1).maxHp - v0.maxHp, 180, 0.01, 'Oakheart +180 HP');
+  near(U(solo('vesper', ['oakheart']), 1).hp, U(solo('vesper', ['oakheart']), 1).maxHp, 0.01, 'Oakheart starts at full HP');
+  near(stat('honedEdge', 'ad') / v0.stat('ad'), 1.18, 0.001, 'Honed Edge +18% AD');
+  near(stat('swiftstring', 'as') / v0.stat('as'), 1.18, 0.001, 'Swiftstring +18% AS');
+  near(stat('inkwell', 'ap') - v0.stat('ap'), 20, 0.01, 'Inkwell +20 AP');
+  near(stat('falconEye', 'crit') - v0.stat('crit'), 0.25, 0.001, 'Falcon Eye +25% crit');
+  near(U(solo('vesper', ['dawnDew']), 1).mana - v0.mana, 25, 0.01, 'Dawn Dew +25 mana');
+  near(stat('leechthorn', 'vamp'), 0.12, 0.001, 'Leechthorn 12% omnivamp');
+  near(stat('warPaint', 'amp') / v0.stat('amp'), 1.1, 0.001, 'War Paint +10% dmg');
+  near(stat('mossrunner', 'speed') / v0.stat('speed'), 1.4, 0.001, 'Mossrunner +40% speed');
+  near(stat('mossrunner', 'as') / v0.stat('as'), 1.12, 0.001, 'Mossrunner +12% AS');
+  let b = solo('vesper', ['cairnstone']);
+  run(b, 2);
+  near(U(b, 1).shield, 320, 1, 'Cairnstone 320 shield');
   // duplicates stack (fusion merges augment lists)
-  near(U(solo('vesper', ['ironSkin', 'ironSkin']), 1).stat('armor') - v0.stat('armor'), 60, 0.01, 'two Iron Skins stack');
-  near(U(solo('vesper', ['whetstone', 'whetstone']), 1).stat('ad') / v0.stat('ad'), 1.18 * 1.18, 0.001, 'two Whetstones stack');
+  near(U(solo('vesper', ['temperedPlate', 'temperedPlate']), 1).stat('armor') - v0.stat('armor'), 60, 0.01, 'two Tempered Plates stack');
+  near(U(solo('vesper', ['honedEdge', 'honedEdge']), 1).stat('ad') / v0.stat('ad'), 1.18 * 1.18, 0.001, 'two Honed Edges stack');
   // leech actually heals
-  const b = battle([{ hero: 'vesper', col: 3, row: 4, augments: ['leech'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }]);
+  b = battle([{ hero: 'vesper', col: 3, row: 4, augments: ['leechthorn'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }]);
   const u = U(b, 1);
   u.hp = 100;
   const dealt = b.damage(u, U(b, 2), 200, 'true');
-  near(u.hp, 100 + dealt * 0.12, 0.5, 'Leech heals 12% of damage dealt');
+  near(u.hp, 100 + dealt * 0.12, 0.5, 'Leechthorn heals 12% of damage dealt');
 }
 
 // ====================================================================== silver
 {
-  // Second Wind: heals once below 40%, not on a lethal hit
-  let b = solo('vesper', ['secondWind']);
+  // Second Breath: heals once below 40%, not on a lethal hit
+  let b = solo('vesper', ['secondBreath']);
   let u = U(b, 1);
   b.damage(null, u, u.maxHp * 0.65, 'true');
-  near(u.hp, u.maxHp * 0.35 + u.maxHp * 0.3, 1, 'Second Wind heals 30% below 40%');
+  near(u.hp, u.maxHp * 0.35 + u.maxHp * 0.24, 1, 'Second Breath heals 24% below 40%');
   const hp = u.hp;
   b.damage(null, u, u.maxHp * 0.4, 'true');
-  ok(u.hp < hp - u.maxHp * 0.39, 'Second Wind only once');
-  b = solo('vesper', ['secondWind']);
+  ok(u.hp < hp - u.maxHp * 0.39, 'Second Breath only once');
+  b = solo('vesper', ['secondBreath']);
   u = U(b, 1);
   b.damage(null, u, u.maxHp * 2, 'true');
-  ok(!u.alive, 'Second Wind does not save from a lethal hit');
+  ok(!u.alive, 'Second Breath does not save from a lethal hit');
 
-  // Briar Mail
-  b = battle([{ hero: 'vesper', col: 3, row: 4, augments: ['thorns'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }]);
-  near(U(b, 1).stat('armor') - U(solo('vesper'), 1).stat('armor'), 20, 0.01, 'Briar Mail +20 armor');
+  // Bramble Mail
+  b = battle([{ hero: 'vesper', col: 3, row: 4, augments: ['brambleMail'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }]);
+  near(U(b, 1).stat('armor') - U(solo('vesper'), 1).stat('armor'), 20, 0.01, 'Bramble Mail +20 armor');
   const e = U(b, 2);
   const e0 = e.hp;
   const taken = b.damage(e, U(b, 1), 200, 'true');
-  near(e0 - e.hp, Math.round(taken * 0.18), 1.5, 'Briar Mail reflects 18%');
+  near(e0 - e.hp, Math.round(taken * 0.18), 1.5, 'Bramble Mail reflects 18%');
 
-  // Mana Spring
-  const m0 = solo('vesper'), m1 = solo('vesper', ['manaSpring']);
+  // Mana Tide
+  const m0 = solo('vesper'), m1 = solo('vesper', ['manaTide']);
   run(m0, 30); run(m1, 30);
-  near(U(m1, 1).mana - U(m0, 1).mana, 2.5, 0.1, 'Mana Spring +2.5 mana/s');
+  near(U(m1, 1).mana - U(m0, 1).mana, 4, 0.1, 'Mana Tide +4 mana/s');
 
-  // Opening Gambit
-  b = solo('vesper', ['gambit']);
-  near(U(b, 1).stat('as') / U(solo('vesper'), 1).stat('as'), 1.5, 0.001, 'Gambit +50% AS at start');
+  // Opening Volley
+  b = solo('vesper', ['openingVolley']);
+  near(U(b, 1).stat('as') / U(solo('vesper'), 1).stat('as'), 1.5, 0.001, 'Opening Volley +50% AS at start');
   run(b, 151);
-  near(U(b, 1).stat('as') / U(solo('vesper'), 1).stat('as'), 1, 0.001, 'Gambit ends after 5s');
+  near(U(b, 1).stat('as') / U(solo('vesper'), 1).stat('as'), 1, 0.001, 'Opening Volley ends after 5s');
 
-  // Executioner
-  b = battle([{ hero: 'vesper', col: 3, row: 4, augments: ['executioner'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }]);
+  // Headsman's Axe
+  b = battle([{ hero: 'vesper', col: 3, row: 4, augments: ['headsman'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }]);
   U(b, 2).hp = U(b, 2).maxHp * 0.3;
   let d = b.damage(U(b, 1), U(b, 2), 100, 'true');
-  let x = dmgEv(b, (e) => e.tag === 'x:exec');
-  ok(x.length === 1, 'Executioner triggers below 40%');
-  if (x[0]) near(x[0].amount, d * 0.3, 1.5, 'Executioner +30% damage');
+  const x = dmgEv(b, (e) => e.tag === 'x:exec');
+  ok(x.length === 1, "Headsman's Axe triggers below 40%");
+  if (x[0]) near(x[0].amount, d * 0.3, 1.5, "Headsman's Axe +30% damage");
   U(b, 2).hp = U(b, 2).maxHp;
   b.damage(U(b, 1), U(b, 2), 100, 'true');
-  ok(dmgEv(b, (e) => e.tag === 'x:exec').length === 1, 'Executioner not above 40%');
+  ok(dmgEv(b, (e) => e.tag === 'x:exec').length === 1, "Headsman's Axe not above 40%");
 
-  // Bulwark Charm
-  b = solo('vesper', ['bulwarkCharm'], 2);
-  run(b, 2);
-  near(U(b, 1).shield, 600, 1, 'Bulwark Charm 300 x star shield');
-
-  // Rime Rune / Cinder Rune
-  b = battle([{ hero: 'vesper', col: 3, row: 4, augments: ['frostRune', 'emberRune'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }]);
+  // Rimetip / Kindling / Viper Oil
+  b = battle([{ hero: 'vesper', col: 3, row: 4, augments: ['rimetip', 'kindling', 'viperOil'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }]);
   b.basicHit(U(b, 1), U(b, 2));
-  ok(U(b, 2).has('chill'), 'Rime Rune chills');
-  ok(dmgEv(b, (e) => e.tag === 'rune').length === 1, 'Rime Rune +30 magic');
+  ok(U(b, 2).has('chill'), 'Rimetip chills');
+  ok(dmgEv(b, (e) => e.tag === 'rime').length === 1, 'Rimetip +30 magic');
   const burn = U(b, 2).statuses.get('burn');
-  ok(burn && Math.abs(burn.value - U(b, 2).maxHp * 0.03) < 0.01, 'Cinder Rune burn 3% max HP/s');
+  ok(burn && Math.abs(burn.value - U(b, 2).maxHp * 0.03) < 0.01, 'Kindling burn 3% max HP/s');
+  ok(U(b, 2).statuses.get('poison')?.value === 28, 'Viper Oil poison 28/s');
   // isolate the burn on a lone target: 3s burn = 6 pulses
   b = solo('vesper');
   b.status(U(b, 2), 'burn', 3, 100, 1);
   run(b, 95);
   ok(dmgEv(b, (e) => e.tag === 'burn').length === 6, `3s burn pulses 6 times (got ${dmgEv(b, (e) => e.tag === 'burn').length})`);
 
-  // Arcane Surge
-  b = battle([{ hero: 'grimmet', col: 3, row: 4, augments: ['arcaneSurge'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }]);
+  // Resonance
+  b = battle([{ hero: 'grimmet', col: 3, row: 4, augments: ['resonance'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }]);
   const ap0 = U(b, 1).stat('ap');
   castNow(b, U(b, 1));
-  near(U(b, 1).stat('ap') - ap0, 30, 0.01, 'Arcane Surge +30 AP after 1 cast');
+  near(U(b, 1).stat('ap') - ap0, 30, 0.01, 'Resonance +30 AP after 1 cast');
   castNow(b, U(b, 1));
-  near(U(b, 1).stat('ap') - ap0, 60, 0.01, 'Arcane Surge +60 AP after 2 casts');
+  near(U(b, 1).stat('ap') - ap0, 60, 0.01, 'Resonance +60 AP after 2 casts');
 
-  // Hawk Sight
-  b = solo('halvard', ['longbow']);
-  near(U(b, 1).stat('range'), 2, 0.01, 'Hawk Sight +1 range');
+  // Momentum: stacks on one target, resets on a switch
+  b = battle([{ hero: 'vesper', col: 3, row: 4, augments: ['momentum'] }, { hero: 'tomo', team: 1, col: 3, row: 3, star: 3 }, { hero: 'tomo', team: 1, col: 4, row: 3, star: 3 }]);
+  const as0 = U(b, 1).stat('as');
+  for (let i = 0; i < 8; i++) b.basicHit(U(b, 1), U(b, 2));
+  near(U(b, 1).stat('as') / as0, 1.54, 0.001, 'Momentum caps at +54% AS');
+  b.basicHit(U(b, 1), U(b, 3));
+  near(U(b, 1).stat('as') / as0, 1.09, 0.001, 'Momentum resets on a new target');
 
-  // Giant Slayer
-  b = battle([{ hero: 'vesper', col: 3, row: 4, augments: ['giantSlayer'] }, { hero: 'tomo', team: 1, col: 3, row: 3 }, { hero: 'elowen', team: 1, col: 2, row: 3 }]);
-  d = b.damage(U(b, 1), U(b, 2), 100, 'true');
-  x = dmgEv(b, (e) => e.tag === 'x:slay');
-  ok(x.length === 1 && Math.abs(x[0].amount - d * 0.25) <= 1.5, 'Giant Slayer +25% vs bigger');
-  b.damage(U(b, 1), U(b, 3), 100, 'true');
-  ok(dmgEv(b, (e) => e.tag === 'x:slay').length === 1, 'Giant Slayer not vs smaller');
+  // Featherstep: the first attack is dodged, then 4s cooldown
+  b = battle([{ hero: 'vesper', col: 3, row: 4, augments: ['featherstep'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }]);
+  run(b, 1);
+  const hv = U(b, 1).hp;
+  b.basicHit(U(b, 2), U(b, 1));
+  ok(U(b, 1).hp === hv && fxEv(b, 'augFeather').length === 1, 'Featherstep dodges an attack');
+  b.basicHit(U(b, 2), U(b, 1));
+  ok(U(b, 1).hp < hv, 'Featherstep then waits');
+  const h2 = U(b, 1).hp;
+  b.damage(U(b, 2), U(b, 1), 50, 'magic');
+  ok(U(b, 1).hp < h2, 'Featherstep never dodges spells');
 
-  // Rallying Cry
-  b = battle([{ hero: 'vesper', col: 3, row: 5, augments: ['warcry'] }, { hero: 'grimmet', col: 3, row: 6 }, { hero: 'rook', col: 0, row: 7 }, FAR]);
-  const c0 = battle([{ hero: 'vesper', col: 3, row: 5 }, { hero: 'grimmet', col: 3, row: 6 }, { hero: 'rook', col: 0, row: 7 }, FAR]);
-  near(U(b, 2).stat('as') / U(c0, 2).stat('as'), 1.15, 0.001, 'Rallying Cry adjacent ally +15% AS');
-  near(U(b, 2).stat('ap') - U(c0, 2).stat('ap'), 15, 0.01, 'Rallying Cry adjacent ally +15 AP');
-  near(U(b, 3).stat('as') / U(c0, 3).stat('as'), 1, 0.001, 'Rallying Cry not far allies');
+  // Rallying Horn
+  b = battle([{ hero: 'grimmet', col: 3, row: 5, augments: ['rallyingHorn'] }, { hero: 'tomo', col: 3, row: 6 }, { hero: 'halvard', team: 1, col: 3, row: 4 }]);
+  const asG = U(b, 2).stat('as');
+  specialNow(b, U(b, 1));
+  run(b, 10);
+  ok(U(b, 2).stat('as') / asG > 1.29, 'Rallying Horn: special hastes nearby allies');
 }
 
 // ====================================================================== gold
 {
-  // Guardian Angel
-  let b = solo('vesper', ['guardianAngel']);
+  // Guardian Feather
+  let b = solo('vesper', ['guardianFeather']);
   let u = U(b, 1);
   b.damage(null, u, 99999, 'true');
-  ok(u.alive && u.has('untargetable') && u.has('stun'), 'Guardian Angel holds the hero');
+  ok(u.alive && u.has('untargetable') && u.has('stun'), 'Guardian Feather holds the hero');
   run(b, 61);
-  near(u.hp, u.maxHp * 0.25 + 1, 2, 'Guardian Angel returns with 25%');
+  near(u.hp, u.maxHp * 0.25 + 1, 2, 'Guardian Feather returns with 25%');
   run(b, 5);
   b.damage(null, u, 99999, 'true');
-  ok(!u.alive, 'Guardian Angel only once');
-  // GA hold works even when CC immune (Colossus)
-  b = solo('vesper', ['colossus', 'guardianAngel']);
+  ok(!u.alive, 'Guardian Feather only once');
+  // the halo works even when CC immune (Giantform)
+  b = solo('vesper', ['giantform', 'guardianFeather']);
   b.damage(null, U(b, 1), 99999, 'true');
-  ok(U(b, 1).has('stun'), 'Guardian Angel halo holds a CC-immune hero');
+  ok(U(b, 1).has('stun'), 'Guardian Feather halo holds a CC-immune hero');
 
-  // Storm Spark
-  b = battle([{ hero: 'halvard', col: 3, row: 4, augments: ['stormSpark'] }, { hero: 'tomo', team: 1, col: 3, row: 3 }, { hero: 'tomo', team: 1, col: 4, row: 3 }]);
+  // Thunder Seal
+  b = battle([{ hero: 'halvard', col: 3, row: 4, augments: ['thunderSeal'] }, { hero: 'tomo', team: 1, col: 3, row: 3 }, { hero: 'tomo', team: 1, col: 4, row: 3 }]);
   for (let i = 0; i < 8; i++) b.basicHit(U(b, 1), U(b, 2));
-  ok(dmgEv(b, (e) => e.tag === 'spark' && e.u === 2).length === 2, 'Storm Spark every 3rd attack');
-  ok(dmgEv(b, (e) => e.tag === 'spark' && e.u === 3).length === 2, 'Storm Spark arcs to another enemy');
+  ok(dmgEv(b, (e) => e.tag === 'thunder' && e.u === 2).length === 2, 'Thunder Seal every 3rd attack');
+  ok(dmgEv(b, (e) => e.tag === 'thunder' && e.u === 3).length === 2, 'Thunder Seal arcs to another enemy');
 
-  // Crimson Pact
-  b = solo('vesper', ['vampPact']);
+  // Crimson Oath
+  b = solo('vesper', ['crimsonOath']);
   u = U(b, 1);
-  near(u.stat('vamp'), 0.25, 0.001, 'Crimson Pact +25% omnivamp');
+  near(u.stat('vamp'), 0.25, 0.001, 'Crimson Oath +25% omnivamp');
   b.heal(u, 200, u);
-  near(u.shield, 200, 1, 'Crimson Pact overheal -> shield');
+  near(u.shield, 200, 1, 'Crimson Oath overheal -> shield');
   b.heal(u, 99999, u);
-  near(u.shield, u.maxHp * 0.4, 1, 'Crimson Pact shield capped at 40%');
+  near(u.shield, u.maxHp * 0.4, 1, 'Crimson Oath shield capped at 40%');
 
-  // Echoing Blade
-  b = battle([{ hero: 'halvard', col: 3, row: 4, augments: ['echoBlade'] }, { hero: 'tomo', team: 1, col: 3, row: 3, star: 3 }]);
+  // Echo Strike
+  b = battle([{ hero: 'halvard', col: 3, row: 4, augments: ['echoStrike'] }, { hero: 'tomo', team: 1, col: 3, row: 3, star: 3 }]);
   for (let i = 0; i < 200; i++) { b.basicHit(U(b, 1), U(b, 2)); U(b, 2).hp = U(b, 2).maxHp; }
   const echo = dmgEv(b, (e) => e.tag === 'echo').length;
-  ok(echo > 90 && echo < 130, `Echoing Blade ~55% (${echo}/200)`);
+  ok(echo > 90 && echo < 130, `Echo Strike ~55% (${echo}/200)`);
 
-  // Mana Overflow
-  b = battle([{ hero: 'grimmet', col: 3, row: 4, augments: ['overflow'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }]);
+  // Brimming Chalice
+  b = battle([{ hero: 'grimmet', col: 3, row: 4, augments: ['brimmingChalice'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }]);
   castNow(b, U(b, 1));
-  near(U(b, 1).mana, U(b, 1).stat('mana') * 0.65, 0.5, 'Mana Overflow refunds 65%');
+  near(U(b, 1).mana, U(b, 1).stat('mana') * 0.8, 0.5, 'Brimming Chalice refunds 80%');
 
-  // Titan's Resolve
-  b = solo('vesper', ['titan']);
+  // Ironbloom
+  b = solo('vesper', ['ironbloom']);
   u = U(b, 1);
   const a0 = u.stat('armor');
   for (let i = 0; i < 30; i++) b.damage(null, u, 1, 'true');
-  near(u.stat('armor') - a0, 24, 0.01, "Titan's Resolve +2 armor x 12 max");
-  near(u.stat('amp') / U(solo('vesper'), 1).stat('amp'), 1.24, 0.001, "Titan's Resolve +24% dmg at max");
+  near(u.stat('armor') - a0, 24, 0.01, 'Ironbloom +2 armor x 12 max');
+  near(u.stat('amp') / U(solo('vesper'), 1).stat('amp'), 1.24, 0.001, 'Ironbloom +24% dmg at max');
 
-  // Burning Soul
-  near(U(solo('vesper', ['headstart']), 1).special, 30, 0.01, 'Burning Soul special starts at 30');
+  // Kindled Spirit
+  near(U(solo('vesper', ['kindledSpirit']), 1).special, 30, 0.01, 'Kindled Spirit special starts at 30');
 
-  // Bloodlust
-  b = battle([{ hero: 'vesper', col: 3, row: 4, augments: ['bloodlust'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }, FAR]);
+  // Frenzy
+  b = battle([{ hero: 'vesper', col: 3, row: 4, augments: ['frenzy'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }, FAR]);
   u = U(b, 1);
   u.hp = 100;
   const as0 = u.stat('as');
   b.damage(u, U(b, 2), 99999, 'true');
-  near(u.stat('as') / as0, 1.6, 0.001, 'Bloodlust +60% AS on kill');
-  near(u.hp, 100 + u.maxHp * 0.25, 1, 'Bloodlust heals 25% on kill');
+  near(u.stat('as') / as0, 1.6, 0.001, 'Frenzy +60% AS on kill');
+  near(u.hp, 100 + u.maxHp * 0.25, 1, 'Frenzy heals 25% on kill');
 
-  // Quaking Fists
-  b = battle([{ hero: 'elowen', col: 3, row: 4, augments: ['quakeFists'], star: 2 }, { hero: 'tomo', team: 1, col: 3, row: 3 }]);
+  // Quakestep
+  b = battle([{ hero: 'elowen', col: 3, row: 4, augments: ['quakestep'], star: 2 }, { hero: 'tomo', team: 1, col: 3, row: 3 }]);
   castNow(b, U(b, 1));
-  ok(U(b, 2).has('knockup'), 'Quaking Fists knock up');
-  ok(fxEv(b, 'quake').length === 1, 'Quaking Fists fx');
+  ok(U(b, 2).has('knockup'), 'Quakestep knocks up');
+  ok(fxEv(b, 'augQuake').length === 1, 'Quakestep fx');
 
-  // Aegis Field
-  b = battle([{ hero: 'vesper', col: 3, row: 5, augments: ['aegis'], star: 2 }, { hero: 'grimmet', col: 3, row: 7 }, { hero: 'rook', col: 0, row: 7 }, FAR]);
+  // Bulwark Banner
+  b = battle([{ hero: 'vesper', col: 3, row: 5, augments: ['bulwarkBanner'], star: 2 }, { hero: 'grimmet', col: 3, row: 7 }, { hero: 'rook', col: 0, row: 7 }, FAR]);
   run(b, 3);
-  near(U(b, 2).shields.find((s) => s.key?.startsWith('a_aegis'))?.amt ?? 0, 420, 1, 'Aegis 210 x star to allies in 2 hexes');
-  ok(!U(b, 3).shields.some((s) => s.key?.startsWith('a_aegis')), 'Aegis not beyond 2 hexes');
+  near(U(b, 2).shields.find((s) => s.key?.startsWith('a_bulwark'))?.amt ?? 0, 420, 1, 'Bulwark Banner 210 x star to allies in 2 hexes');
+  ok(!U(b, 3).shields.some((s) => s.key?.startsWith('a_bulwark')), 'Bulwark Banner not beyond 2 hexes');
+
+  // Shadowstep: blinks behind the weakest enemy in range, next attack crits
+  b = battle([{ hero: 'sayo', col: 3, row: 6, augments: ['shadowstep'] }, { hero: 'tomo', team: 1, col: 2, row: 3, star: 3 }, { hero: 'elowen', team: 1, col: 4, row: 3 }]);
+  U(b, 3).hp = U(b, 3).maxHp * 0.3;
+  run(b, 61);
+  ok(fxEv(b, 'augShadowOut').length === 1 && U(b, 1).target === 3, 'Shadowstep picks the weakest enemy');
+  ok(b.wd(U(b, 1), U(b, 3)) < 1.2, 'Shadowstep lands next to it');
+
+  // Mirror Ward: blocks a magic hit and returns 60%
+  b = battle([{ hero: 'vesper', col: 3, row: 4, augments: ['mirrorWard'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }]);
+  run(b, 31);
+  const hp0 = U(b, 1).hp;
+  b.damage(U(b, 2), U(b, 1), 200, 'magic');
+  ok(U(b, 1).hp === hp0 && dmgEv(b, (e) => e.tag === 'x:mirror' && e.u === 2).length === 1, 'Mirror Ward blocks and reflects a spell');
+  b.damage(U(b, 2), U(b, 1), 200, 'magic');
+  ok(U(b, 1).hp < hp0, 'Mirror Ward then recharges');
 }
 
 // ====================================================================== prismatic
 {
   // Twin Souls: special twice
-  let b = battle([{ hero: 'grimmet', col: 3, row: 4, augments: ['twinSpecial'] }, { hero: 'tomo', team: 1, col: 3, row: 3, star: 3 }]);
+  let b = battle([{ hero: 'grimmet', col: 3, row: 4, augments: ['twinSouls'] }, { hero: 'tomo', team: 1, col: 3, row: 3, star: 3 }]);
   specialNow(b, U(b, 1));
   run(b, 60);
   ok(specialNow(b, U(b, 1)), 'Twin Souls second special');
-  ok(!specialNow(battle([{ hero: 'grimmet', col: 3, row: 4 }, { hero: 'tomo', team: 1, col: 3, row: 3, star: 3 }]), U(b, 1)) || true, 'noop');
   {
     const c = battle([{ hero: 'grimmet', col: 3, row: 4 }, { hero: 'tomo', team: 1, col: 3, row: 3, star: 3 }]);
     specialNow(c, U(c, 1));
@@ -277,55 +298,79 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
     ok(!specialNow(c, U(c, 1)), 'without Twin Souls only one special');
   }
 
-  // Spell Echo: Rook's swarm is cast twice, the echo at reduced power
-  b = battle([{ hero: 'rook', col: 3, row: 6, augments: ['spellEcho'] }, { hero: 'tomo', team: 1, col: 3, row: 3, star: 3 }]);
+  // Mirror Rite: Rook's swarm is cast twice, the echo at reduced power
+  b = battle([{ hero: 'rook', col: 3, row: 6, augments: ['mirrorRite'] }, { hero: 'tomo', team: 1, col: 3, row: 3, star: 3 }]);
   castNow(b, U(b, 1));
   run(b, 90);
-  ok(fxEv(b, 'crowSwarm').length === 2, `Spell Echo recasts (${fxEv(b, 'crowSwarm').length})`);
+  ok(fxEv(b, 'crowSwarm').length === 2, `Mirror Rite recasts (${fxEv(b, 'crowSwarm').length})`);
   const pecks = dmgEv(b, (e) => e.u === 2 && e.src === 1 && e.tag === 'crows').map((e) => e.amount);
-  ok(pecks.length >= 6 && Math.min(...pecks) < Math.max(...pecks) * 0.9, `Spell Echo swarm at reduced power (${pecks.length})`);
+  ok(pecks.length >= 6 && Math.min(...pecks) < Math.max(...pecks) * 0.9, `Mirror Rite swarm at reduced power (${pecks.length})`);
 
-  // Ricochet
-  b = battle([{ hero: 'halvard', col: 3, row: 4, augments: ['ricochet'] }, { hero: 'tomo', team: 1, col: 3, row: 3 }, { hero: 'tomo', team: 1, col: 4, row: 3 }, { hero: 'tomo', team: 1, col: 2, row: 3 }]);
+  // Splitshot
+  b = battle([{ hero: 'halvard', col: 3, row: 4, augments: ['splitshot'] }, { hero: 'tomo', team: 1, col: 3, row: 3 }, { hero: 'tomo', team: 1, col: 4, row: 3 }, { hero: 'tomo', team: 1, col: 2, row: 3 }]);
   b.basicHit(U(b, 1), U(b, 2));
   run(b, 8);
-  ok(dmgEv(b, (e) => e.tag === 'bounce').map((e) => e.u).sort().join() === '3,4', 'Ricochet bounces to 2 others');
+  ok(dmgEv(b, (e) => e.tag === 'split').map((e) => e.u).sort().join() === '3,4', 'Splitshot bounces to 2 others');
 
-  // Colossus
-  b = solo('vesper', ['colossus']);
-  near(U(b, 1).maxHp / U(solo('vesper'), 1).maxHp, 1.45, 0.001, 'Colossus +45% HP');
-  near(U(b, 1).stat('amp') / U(solo('vesper'), 1).stat('amp'), 1.2, 0.001, 'Colossus +20% dmg');
-  near(U(b, 1).stat('as') / U(solo('vesper'), 1).stat('as'), 0.9, 0.001, 'Colossus -10% AS');
+  // Giantform
+  b = solo('vesper', ['giantform']);
+  near(U(b, 1).maxHp / U(solo('vesper'), 1).maxHp, 1.35, 0.001, 'Giantform +35% HP');
+  near(U(b, 1).stat('amp') / U(solo('vesper'), 1).stat('amp'), 1.15, 0.001, 'Giantform +15% dmg');
+  near(U(b, 1).stat('as') / U(solo('vesper'), 1).stat('as'), 0.9, 0.001, 'Giantform -10% AS');
   b.status(U(b, 1), 'stun', 1);
-  ok(!U(b, 1).has('stun') && U(b, 1).mem.giant === 1, 'Colossus CC immune + giant flag');
+  ok(!U(b, 1).has('stun') && U(b, 1).mem.giant === 1, 'Giantform CC immune + giant flag');
 
-  // Undying Oath
-  b = solo('vesper', ['undying']);
+  // Deathless Vow
+  b = solo('vesper', ['deathlessVow']);
   let u = U(b, 1);
   b.damage(null, u, 99999, 'true');
-  ok(u.alive && u.hp >= 1, 'Undying survives lethal');
+  ok(u.alive && u.hp >= 1, 'Deathless Vow survives lethal');
   run(b, 60);
   b.damage(null, u, 99999, 'true');
-  ok(u.alive, 'Undying unkillable during 3s');
+  ok(u.alive, 'Deathless Vow unkillable during 3s');
   run(b, 31);
-  near(u.hp, 1 + u.maxHp * 0.2, 2, 'Undying heals 20% after');
+  near(u.hp, 1 + u.maxHp * 0.2, 2, 'Deathless Vow heals 20% after');
   b.damage(null, u, 99999, 'true');
-  ok(!u.alive, 'Undying only once');
+  ok(!u.alive, 'Deathless Vow only once');
 
-  // Chain Reaction
-  b = battle([{ hero: 'vesper', col: 3, row: 5, augments: ['chainReaction'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }, { hero: 'halvard', team: 1, col: 4, row: 3 }, { hero: 'halvard', team: 1, col: 0, row: 0 }]);
+  // Corpse Bloom
+  b = battle([{ hero: 'vesper', col: 3, row: 5, augments: ['corpseBloom'] }, { hero: 'halvard', team: 1, col: 3, row: 3 }, { hero: 'halvard', team: 1, col: 4, row: 3 }, { hero: 'halvard', team: 1, col: 0, row: 0 }]);
   b.damage(U(b, 1), U(b, 2), 99999, 'true');
-  ok(dmgEv(b, (e) => e.tag === 'chain').map((e) => e.u).join() === '3', 'Chain Reaction hits enemies next to the victim');
+  ok(dmgEv(b, (e) => e.tag === 'bloom').map((e) => e.u).join() === '3', 'Corpse Bloom hits enemies next to the victim');
 
-  // Haste Sigil
-  b = solo('vesper', ['timeWarp']);
-  near(U(b, 1).stat('mana') / U(solo('vesper'), 1).stat('mana'), 0.75, 0.001, 'Haste Sigil -25% mana cost');
-  near(U(b, 1).stat('as') / U(solo('vesper'), 1).stat('as'), 1.5, 0.001, 'Haste Sigil +50% AS');
+  // Quicksilver
+  b = solo('vesper', ['quicksilver']);
+  near(U(b, 1).stat('mana') / U(solo('vesper'), 1).stat('mana'), 0.75, 0.001, 'Quicksilver -25% mana cost');
+  near(U(b, 1).stat('as') / U(solo('vesper'), 1).stat('as'), 1.5, 0.001, 'Quicksilver +50% AS');
 
   // Prism Lance hits the line
   b = battle([{ hero: 'grimmet', col: 3, row: 5, augments: ['prismLance'] }, { hero: 'tomo', team: 1, col: 3, row: 4 }, { hero: 'tomo', team: 1, col: 3, row: 2 }, { hero: 'tomo', team: 1, col: 0, row: 1 }]);
   castNow(b, U(b, 1));
   ok(dmgEv(b, (e) => e.tag === 'prism').map((e) => e.u).sort().join() === '2,3', 'Prism Lance hits enemies in the line');
+
+  // Hourglass of Ash: back to the Health of 3s ago, once
+  b = battle([{ hero: 'vesper', col: 3, row: 4, augments: ['hourglass'] }, FAR]);
+  u = U(b, 1);
+  run(b, 120);
+  const full = u.hp;
+  b.damage(null, u, u.maxHp * 0.9, 'true');
+  ok(u.alive && u.hp >= full - 2 && fxEv(b, 'augHourglass').length === 1, 'Hourglass rewinds a big hit');
+  run(b, 120);
+  b.damage(null, u, u.maxHp * 5, 'true');
+  ok(!u.alive, 'Hourglass only once');
+  b = battle([{ hero: 'vesper', col: 3, row: 4, augments: ['hourglass'] }, FAR]);
+  run(b, 120);
+  b.damage(null, U(b, 1), 99999, 'true');
+  ok(U(b, 1).alive, 'Hourglass also saves from a lethal hit');
+
+  // Red Harvest
+  b = battle([{ hero: 'vesper', col: 3, row: 4, augments: ['redHarvest'] }, { hero: 'grimmet', col: 2, row: 6 }, { hero: 'halvard', team: 1, col: 3, row: 3 }, FAR]);
+  run(b, 2);
+  near(U(b, 1).stat('vamp'), 0.25, 0.001, 'Red Harvest 25% on the bearer');
+  near(U(b, 2).stat('vamp'), 0.1, 0.001, 'Red Harvest 10% on allies');
+  U(b, 2).hp = 100;
+  b.damage(U(b, 1), U(b, 3), 99999, 'true');
+  near(U(b, 2).hp, 100 + U(b, 2).maxHp * 0.08, 1, 'Red Harvest takedown heals allies 8%');
 }
 
 // ====================================================================== legendary
@@ -347,58 +392,41 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
     for (const t of tags) ok(dmgEv(b, (e) => e.tag === t).length > 0, `${aug} deals '${t}' damage`);
     return b;
   };
-  check('dragonCovenant', 180, ['dragonfire', 'burn']);
-  check('blackSun', 240, ['eclipse']);
-  check('starfall', 210, ['starfall']);
-  check('chrono', 150, ['chronoBurst']);
-  check('leviathan', 240, ['wave', 'leviathan']);
-  check('heavensVerdict', 300, ['verdict']);
-  check('myriadEdge', 300, ['myriad']);
-  // Heaven's Verdict triggers early below 60%
-  let b = fight('heavensVerdict');
-  b.damage(null, U(b, 1), U(b, 1).maxHp * 0.5, 'true');
-  ok(legEv(b).length === 1, "Heaven's Verdict triggers below 60%");
-  // Black Sun silences and shreds
-  b = fight('blackSun');
-  run(b, 341);
-  ok(U(b, 3).has('silence'), 'Black Sun silences');
-  ok(U(b, 3).buffs.some((x) => x.key === 'eclipseA' && x.add === -40), 'Black Sun -40 armor');
-  // Chrono stops others
-  b = fight('chrono');
-  run(b, 152);
-  ok(U(b, 3).has('timestop') && U(b, 2).has('timestop') && !U(b, 1).has('timestop'), 'Chrono stops everyone else');
-  // Phoenix
-  b = fight('phoenix');
-  run(b, 5);
-  b.damage(null, U(b, 1), 99999, 'true');
-  ok(U(b, 1).alive && legEv(b).length === 1, 'Phoenix cancels death + legendary event');
-  run(b, 62);
-  ok(U(b, 1).mem.phoenix === 1 && U(b, 1).hp > U(b, 1).maxHp * 0.9, 'Phoenix reborn at full HP');
-  ok(U(b, 1).buffs.some((x) => x.key === 'L_ph' && x.mul === 1.5), 'Phoenix +50% AS');
-  b = fight('phoenix', 'tomo');
-  run(b, 5);
+  check('firstForge', 180, ['forge', 'burn']);
+  check('lanternNight', 210, ['lantern']);
+  check('heavenBrush', 210, ['brush', 'seal']);
+  check('auroraCrown', 270, ['aurora', 'auroraShatter']);
+  check('greatBell', 195, ['bell']);
+  check('drownedMoon', 240, ['tide']);
+  // Aurora triggers early below 50% and freezes every enemy
+  let b = fight('auroraCrown');
+  b.damage(null, U(b, 1), U(b, 1).maxHp * 0.6, 'true');
+  ok(legEv(b).length === 1, 'Crown of the Aurora triggers below 50%');
+  run(b, 37);
+  ok([3, 4, 5].every((i) => U(b, i).has('freeze')), 'Crown of the Aurora freezes every enemy');
+  // Forge tempers nearby allies; Bell cleanses allies
+  b = fight('firstForge');
+  run(b, 180 + 40);
+  ok(U(b, 1).buffs.some((x) => x.key === 'a_tempered' && x.add === 30), 'First Forge tempers the bearer');
+  b = fight('greatBell');
+  run(b, 195 + 30);
+  U(b, 2).statuses.set('stun', { kind: 'stun', until: b.tick + 300, value: 0, src: 3 });
+  run(b, 8);
+  ok(!U(b, 2).has('stun'), 'Great Bell toll cleanses allies');
   // Spacing: two legendaries at the same time never overlap
   b = battle([
-    { hero: 'tomo', col: 3, row: 7, augments: ['blackSun', 'leviathan'], star: 3 },
-    { hero: 'tomo', team: 1, col: 3, row: 0, star: 3, augments: ['dragonCovenant', 'starfall'] },
+    { hero: 'tomo', col: 3, row: 7, augments: ['firstForge', 'greatBell'], star: 3 },
+    { hero: 'tomo', team: 1, col: 3, row: 0, star: 3, augments: ['lanternNight', 'heavenBrush'] },
     { hero: 'tomo', team: 1, col: 2, row: 1, star: 3 },
   ], 4);
   run(b, 600);
   const ts = legEv(b).map((e) => e.t);
   ok(ts.length === 4, `4 legendaries all fire (${ts.length})`);
   ok(ts.every((t, i) => i === 0 || t - ts[i - 1] >= LEG_GAP), `legendaries spaced >= ${LEG_GAP} ticks (${ts.join(',')})`);
-  // Mutual chrono doesn't freeze both sides forever
-  b = battle([
-    { hero: 'tomo', col: 3, row: 7, augments: ['chrono'], star: 3 },
-    { hero: 'tomo', team: 1, col: 3, row: 0, star: 3, augments: ['chrono'] },
-  ], 5);
-  run(b, 600);
-  ok(legEv(b).length === 2 && legEv(b)[1].t - legEv(b)[0].t >= 120, 'two Chrono Fractures take turns');
   // a legendary on a hero always fires in normal fights unless it died first
   let fired = 0, n = 0;
   for (let s = 0; s < 40; s++) {
     for (const aug of AUG_LIST.filter((a) => a.tier === 'legendary')) {
-      if (aug.id === 'phoenix') continue;
       const bb = battle([
         { hero: 'halvard', col: 3, row: 4, star: 2, augments: [aug.id] }, { hero: 'rook', col: 3, row: 7 }, { hero: 'elowen', col: 5, row: 6 },
         { hero: 'grimmet', team: 1, col: 3, row: 3, star: 2 }, { hero: 'lumi', team: 1, col: 2, row: 0 }, { hero: 'vesper', team: 1, col: 5, row: 1 },
@@ -406,7 +434,8 @@ const solo = (hero: HeroId, augments: string[] = [], star = 1) => battle([{ hero
       bb.runToEnd();
       n++;
       const u = U(bb, 1);
-      if (legEv(bb).length || (!u.alive && u.deadAt < 300) || bb.tick < 300) fired++;
+      const at = aug.id === 'auroraCrown' ? 270 : 240;
+      if (legEv(bb).length || (!u.alive && u.deadAt < at) || bb.tick < at) fired++;
     }
   }
   ok(fired === n, `legendaries fire whenever the hero survives to the trigger (${fired}/${n})`);

@@ -263,6 +263,8 @@ export class Battle {
   private projId = 0;
   /** flags for traits/augments (e.g. fate's grace used) */
   flags: Record<string, number> = {};
+  /** tag of the hit being resolved ('attack' for basic attacks), readable from onDamaged hooks */
+  hitTag = '';
   /** tick overtime starts: 30 s, earlier for tiny early-round fights (a 1v1 tank duel would otherwise drag on) */
   ot: number;
   constructor(specs: UnitSpec[], seed: number, public opts: { traits?: [Record<string, number>, Record<string, number>] } = {}) {
@@ -527,6 +529,7 @@ export class Battle {
     }
     // bonus damage (tag 'x:...') does not re-trigger on-damage-dealt effects
     if (src && !o.tag?.startsWith('x:') && o.tag !== 'reflect') for (const h of src.onDealt) h(this, src, t, amt, dtype, o.tag ?? (o.attack ? 'attack' : ''));
+    this.hitTag = o.tag ?? (o.attack ? 'attack' : '');
     for (const h of t.onDamaged) h(this, t, src, amt, dtype);
     if (src && t.reflect > 0 && o.tag !== 'reflect' && !o.tag?.startsWith('x:') && src.alive) this.damage(t, src, amt * t.reflect, 'true', { tag: 'reflect', noVamp: true });
     if (t.hp <= 0) this.kill(t, src);

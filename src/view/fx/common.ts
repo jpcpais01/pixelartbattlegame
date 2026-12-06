@@ -11,6 +11,7 @@ import type { Battle } from '../../sim/battle';
 import { DT } from '../../sim/battle';
 import { HEROES } from '../../data/heroes';
 import type { ActEv, DmgEv, FxCtx, FxEv, P3, ProjDraw } from './api';
+import { AUG_FX } from './augments';
 
 const WHITE: C3 = [1, 1, 1];
 const GOLD: C3 = hexc('#ffd36a');
@@ -135,26 +136,21 @@ const named: Record<string, (c: FxCtx, e: FxEv) => void> = {
     c.dir.shake(2, 0.14);
     c.sound('boom', 0.5, 1.4);
   },
-  rally(c, e) {
+  augHorn(c, e) {
     const p = c.pos(e.u);
     if (!p) return;
     ring(c, p.x, p.z, GOLD, GOLD2, 200, 0.5, { thick: 0.12 });
     c.vfx.burst({ x: p.x, z: p.z, y: 1.4, n: 14, speed: [0.5, 2], up: [0.5, 2], life: [0.4, 0.7], size: [1, 2], colors: [WHITE, GOLD, GOLD2], kind: 'star' });
     c.sound('powerup', 0.4, 1.1);
   },
-  huntMark(c, e) {
+  augMark(c, e) {
     const t = chest(c, e.target), p = c.pos(e.target);
     if (!t || !p) return;
     c.vfx.shape({ kind: Kind.Ring, follow: e.target, x: 0, z: 0.05, y: t.y - p.y + 0.9, w: E.lerp(30, 14, E.outBack), p1: 1, col: hexc('#ff5a4a'), col2: hexc('#8a1a1a'), alpha: E.fadeOut(0.7), life: 4, inten: 1.2 });
     c.vfx.shape({ kind: Kind.Sparkle, follow: e.target, x: 0, z: 0.06, y: t.y - p.y + 0.9, w: 8, rot: 0.78, col: WHITE, col2: hexc('#ff5a4a'), alpha: E.fadeOut(0.7), life: 4, inten: 1.2 });
     c.sound('stun', 0.25, 1.6);
   },
-  ironWill(c, e) {
-    const p = c.pos(e.u);
-    if (!p) return;
-    c.vfx.shape({ kind: Kind.Ring, follow: e.u, x: 0, z: 0, y: 0.04, flat: true, w: 44, p1: 1.2, col: hexc('#c8d0e0'), col2: hexc('#4a5070'), alpha: E.fadeInOut(0.05, 0.9), life: 10, inten: 0.8 });
-  },
-  lastStand(c, e) {
+  augRage(c, e) {
     const p = c.pos(e.u);
     if (!p) return;
     const R: C3 = hexc('#ff3a3a'), R2: C3 = hexc('#6a0a0a');
@@ -163,28 +159,28 @@ const named: Record<string, (c: FxCtx, e: FxEv) => void> = {
     c.dir.shake(1.2, 0.15);
     c.sound('roar', 0.35, 1.2);
   },
-  spellblade(c, e) {
+  augRunes(c, e) {
     const t = c.point(e.u, 'tip') ?? chest(c, e.u);
     if (!t) return;
     const [a, b] = c.colors(e.u);
     c.vfx.shape({ kind: Kind.Glow, x: t.x, z: t.z + 0.03, y: t.y, w: E.lerp(10, 26, E.out), col: mixc(a, WHITE, 0.4), col2: b, alpha: E.fadeOut(0.4), life: 0.5, inten: 1.0 });
     c.sound('powerup', 0.25, 1.6);
   },
-  spellbladeHit(c, e) {
+  augRuneHit(c, e) {
     const t = chest(c, e.target);
     if (!t) return;
     const [a, b] = c.colors(e.u);
     c.vfx.shape({ kind: Kind.Runes, x: t.x, z: t.z + 0.04, y: t.y, w: E.lerp(14, 36, E.out), p1: 2, p2: 1, col: mixc(a, WHITE, 0.3), col2: b, alpha: E.fadeOut(0.3), life: 0.3, inten: 1.3 });
     sparkBurst(c, t, [WHITE, a, b], 6, 2.2);
   },
-  divineShield(c, e) {
+  augSun(c, e) {
     const p = c.pos(e.u);
     if (!p) return;
     for (const s of [-1, 1]) c.vfx.shape({ kind: Kind.Feather, follow: e.u, x: s * 0.4, z: 0, y: 1.1, w: 22, h: 8, rot: s < 0 ? Math.PI + 0.5 : -0.5, flip: s < 0, col: WHITE, col2: GOLD, alpha: E.fadeInOut(0.1, 0.6), life: 0.9, inten: 1.3 });
     c.vfx.shape({ kind: Kind.Orb, follow: e.u, x: 0, z: 0.03, y: 0.85, w: E.lerp(30, 58, E.outBack), col: GOLD, col2: GOLD2, alpha: E.fadeInOut(0.1, 0.5), life: 0.7, inten: 0.3 });
     c.sound('shield', 0.4, 1.3);
   },
-  bloodMoon(c, e) {
+  augHarvest(c, e) {
     const p = c.pos(e.u);
     if (!p) return;
     const R: C3 = hexc('#ff3a5a'), R2: C3 = hexc('#5a0a1a');
@@ -237,17 +233,17 @@ const named: Record<string, (c: FxCtx, e: FxEv) => void> = {
     c.dir.flash(GOLD, 0.25, 0.25);
     c.sound('holy', 0.8);
   },
-  augHeal(c, e) {
+  augBreath(c, e) {
     const p = c.pos(e.u);
     if (p) { ring(c, p.x, p.z, HEAL, HEAL2, 44, 0.45); c.vfx.burst({ x: p.x, z: p.z, y: 0.3, n: 16, speed: [0, 0.3], up: [1.2, 2.6], life: [0.5, 0.9], size: [1, 2], colors: [WHITE, HEAL, HEAL2], kind: 'star', radius: 0.45 }); }
   },
-  guardianAngel(c, e) {
+  augHalo(c, e) {
     const p = c.pos(e.u);
     if (!p) return;
     for (const s of [-1, 1]) c.vfx.shape({ kind: Kind.Feather, follow: e.u, x: s * 0.45, z: 0, y: 1.2, w: 26, h: 9, rot: s < 0 ? Math.PI + 0.5 : -0.5, flip: s < 0, col: WHITE, col2: GOLD, alpha: E.fadeInOut(0.1, 0.8), life: 1.6, inten: 1.4 });
     named.fatesGrace(c, e);
   },
-  lightningStrike(c, e) {
+  augThunder(c, e) {
     const t = c.pos(e.target);
     if (!t) return;
     c.vfx.shape({ kind: Kind.Lightning, x: t.x, z: t.z, y: 2.6, w: 110, h: 18, rot: Math.PI / 2, p1: 2, col: hexc('#e6f2ff'), col2: hexc('#6a8cff'), life: 0.16, e3: t.x * 7 });
@@ -256,29 +252,29 @@ const named: Record<string, (c: FxCtx, e: FxEv) => void> = {
     c.dir.shake(2, 0.12);
     c.sound('zap', 0.6);
   },
-  arc(c, e) {
+  augArc(c, e) {
     const a = chest(c, e.u), b = chest(c, e.target);
     if (!a || !b) return;
     const dx = b.x - a.x, dy = (b.z - a.z) * GROUND - (b.y - a.y) * 0.82;
     c.vfx.shape({ kind: Kind.Lightning, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, y: (a.y + b.y) / 2, w: Math.hypot(dx, dy) * 30 + 4, h: 14, rot: Math.atan2(dy, dx), p1: 1, col: hexc('#e6f2ff'), col2: hexc('#6a8cff'), life: 0.14, e3: a.x * 5 + b.z });
     c.sound('zap', 0.4, 1.3);
   },
-  bounce(c, e) { named.arc(c, e); },
-  titanMax(c, e) {
+  augSplit(c, e) { named.augArc(c, e); },
+  augIronbloom(c, e) {
     const p = c.pos(e.u);
     if (!p) return;
     ring(c, p.x, p.z, GOLD, GOLD2, 60, 0.5);
     c.vfx.shape({ kind: Kind.Glow, follow: e.u, x: 0, z: 0, y: 0.9, w: E.lerp(30, 70, E.out), col: GOLD, col2: GOLD2, alpha: E.fadeOut(0.3), life: 0.5 });
     c.sound('powerup', 0.6);
   },
-  bloodlust(c, e) {
+  augFrenzy(c, e) {
     const p = c.pos(e.u);
     if (!p) return;
     c.vfx.shape({ kind: Kind.Flame, follow: e.u, x: 0, z: 0, y: 1, w: 34, h: 50, col: BLOOD, col2: BLOOD2, alpha: E.fadeInOut(0.1, 0.5), life: 0.8, e3: 3 });
     c.vfx.burst({ follow: e.u, x: 0, z: 0, y: 0.4, n: 14, speed: [0, 0.4], up: [1.5, 3], life: [0.3, 0.6], size: [1, 2], colors: [BLOOD, BLOOD2], kind: 'ember', radius: 0.4 });
     c.sound('roar', 0.5);
   },
-  quake(c, e) {
+  augQuake(c, e) {
     c.vfx.shape({ kind: Kind.Crack, layer: 'ground', flat: true, x: e.x, z: e.z, y: 0, w: 80, p1: 9, p2: 1, col: hexc('#ffb070'), col2: hexc('#5a3020'), inten: E.lerp(2, 0), alpha: E.fadeOut(0.6), life: 1.2, e3: e.x * 13 });
     ring(c, e.x, e.z, hexc('#e8c9a0'), hexc('#7a5a40'), 90, 0.45, { thick: 0.3 });
     puff(c, e.x, e.z, 12, [0.75, 0.66, 0.55], [3, 7]);
@@ -286,25 +282,25 @@ const named: Record<string, (c: FxCtx, e: FxEv) => void> = {
     c.dir.shock(e.x, e.z, 0.6);
     c.sound('quake', 0.8);
   },
-  aegis(c, e) {
+  augBulwark(c, e) {
     ring(c, e.x, e.z, SHIELD, SHIELD2, 120, 0.6, { thick: 0.12 });
     c.vfx.shape({ kind: Kind.Runes, layer: 'ground', flat: true, x: e.x, z: e.z, y: 0, w: E.lerp(60, 130, E.out), p1: 1, p2: 4, col: SHIELD, col2: SHIELD2, inten: 1.5, alpha: E.fadeOut(0.5), life: 0.9 });
     c.sound('shield', 0.7, 0.8);
   },
-  undying(c, e) {
+  augVow(c, e) {
     const p = c.pos(e.u);
     if (!p) return;
     c.vfx.shape({ kind: Kind.Vortex, layer: 'add', flat: true, x: p.x, z: p.z, y: 0.02, w: 48, p1: 3, p2: 4, col: BLOOD, col2: BLOOD2, alpha: E.fadeInOut(0.1, 0.8), life: (e.data.dur ?? 4) });
     c.sound('dark', 0.6);
   },
-  corpseBlast(c, e) {
+  augBloom(c, e) {
     c.vfx.shape({ kind: Kind.Glow, x: e.x, z: e.z, y: 0.5, w: E.lerp(20, 80, E.out), col: VOID, col2: VOID2, alpha: E.fadeOut(0.2), life: 0.35, inten: 2.2 });
     ring(c, e.x, e.z, VOID, VOID2, 90, 0.4);
     c.vfx.burst({ x: e.x, z: e.z, y: 0.5, n: 24, speed: [1.5, 4], up: [0, 3], life: [0.3, 0.6], size: [1, 3], colors: [WHITE, VOID, VOID2], kind: 'shard', gravity: 6 });
     c.dir.shake(3, 0.2);
     c.sound('boom', 0.7, 1.2);
   },
-  prismBeam(c, e) {
+  augPrism(c, e) {
     const fx = e.data.fx ?? 0, fz = e.data.fz ?? -1;
     const len = 6;
     const dx = fx * len, dz = fz * len;
@@ -317,7 +313,7 @@ const named: Record<string, (c: FxCtx, e: FxEv) => void> = {
 };
 
 function namedFallback(c: FxCtx, e: FxEv) {
-  const f = named[e.name];
+  const f = named[e.name] ?? AUG_FX[e.name];
   if (f) return f(c, e);
   const p = e.u >= 0 ? chest(c, e.u) : { x: e.x, z: e.z, y: 0.6 };
   if (!p) return;

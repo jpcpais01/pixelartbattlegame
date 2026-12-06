@@ -65,7 +65,7 @@ const fx: HeroFx = {
     const p = c.pos(e.u);
     if (!p) return;
     if (e.slot === 'cast') {
-      pool(c, p.x, p.z, 120, wind + 0.6);
+      pool(c, p.x, p.z, 72, wind + 0.4);
       c.vfx.burst({ follow: e.u, x: 0, z: 0, y: 0.1, n: 10, speed: [0.3, 0.8], up: [0.2, 0.8], life: [0.3, 0.5], size: [1, 2], colors: [INK, INK2], kind: 'square', radius: 0.5, additive: false });
       c.sound('dark', 0.35, 1.3);
       return;
@@ -73,7 +73,7 @@ const fx: HeroFx = {
     // Abyssal Calligraphy: the world drains to paper
     c.dir.desat(0.85, wind * 0.6, 1.4, 0.5);
     c.dir.darken(0.15, wind * 0.6, 1.4, 0.5);
-    pool(c, p.x, p.z, 90, wind + 0.4);
+    pool(c, p.x, p.z, 60, wind + 0.3);
     c.sound('dark', 0.5, 0.8);
   },
 
@@ -92,7 +92,7 @@ const fx: HeroFx = {
 
   fx: {
     inkSink(c, e) {
-      pool(c, e.x, e.z, 90, 1.4);
+      pool(c, e.x, e.z, 64, 1.0);
       c.dir.hitstop(0.05);
       drips(c, e.x, e.z, 0.6, 14);
       shape(c, { kind: Kind.Smoke, layer: 'fx', x: e.x, z: e.z + 0.04, y: 0.5, w: E.lerp(30, 70, E.out), col: INK, col2: INK2, alpha: E.fadeOut(0.3), life: 0.8, inten: 0.8, e3: e.t });
@@ -103,7 +103,7 @@ const fx: HeroFx = {
     inkRise(c, e) {
       const p = c.pos(e.u);
       if (!p) return;
-      pool(c, p.x, p.z, 80, 1.0);
+      pool(c, p.x, p.z, 56, 0.8);
       shape(c, { kind: Kind.Beam, layer: 'add', x: p.x, z: p.z + 0.02, y: 1.5, w: 90, h: E.lerp(18, 2, E.in), rot: Math.PI / 2, col: PAPER, col2: ROSE, p2: 0.6, life: 0.3, inten: 1.2 });
       drips(c, p.x, p.z, 0.8, 12);
       ring(c, p.x, p.z, ROSE, ROSE2, 70, 0.35, { thick: 0.2 });

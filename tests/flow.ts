@@ -106,12 +106,12 @@ const give = (g: Game, p: Player, hero: HeroId) => {
   p.level = 5;
   const a = give(g, p, 'grimmet')!;
   g.move(p, a, { board: 10 });
-  a.augments.push('ironSkin');
+  a.augments.push('oakheart');
   const b = give(g, p, 'grimmet')!;
-  b.augments.push('vigor');
+  b.augments.push('temperedPlate');
   const c = give(g, p, 'grimmet')!;
   ok(c.star === 2 && p.board[10] === c, '3 copies fuse into a 2-star on the board copy\'s cell');
-  ok(c.augments.sort().join() === 'ironSkin,vigor', 'fusion keeps every augment');
+  ok(c.augments.sort().join() === 'oakheart,temperedPlate', 'fusion keeps every augment');
   ok(g.units(p).length === 1, 'fusion consumes the three copies');
   ok(g.sellValue(c) === 11, '2-star sells for 3x cost - 1');
   // fill the bench, the 3rd copy of a pair still fuses when bought
