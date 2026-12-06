@@ -114,6 +114,12 @@ const TEAM_COL: [C3, C3] = [[0.35, 0.85, 1], [1, 0.38, 0.4]];
 /** contact shadow width (art px) per hero footprint */
 const SHADOW_W: Record<string, number> = { garrick: 22, valka: 22, vex: 20, mirelle: 20, korrin: 26, lirael: 22, seren: 26, oakheart: 34, sol: 24, astra: 22, pip: 16, kira: 22, morwen: 22, brakka: 36, nyra: 24, tobin: 26, zahra: 20, glim: 28, fenn: 16, akane: 22, wren: 20, gorrum: 28, ren: 22, drakhar: 36, chronia: 22 };
 
+/** storm puddle spots on the plaza: world x, z and size (units) */
+const PUDDLES: [number, number, number][] = [
+  [-3.2, -3.6, 1.2], [2.6, -2.4, 0.9], [-1.5, 0.9, 0.8], [3.4, 1.8, 1.1], [-3.6, 2.9, 1.0],
+  [0.9, 3.9, 0.9], [1.6, -4.3, 0.8], [-0.4, -2.0, 0.7], [-2.5, -0.7, 0.6], [2.1, 0.3, 0.6],
+];
+
 export class Stage {
   cam = new Cam();
   vfx: Vfx;
@@ -901,6 +907,39 @@ export class Stage {
   private mulItems: DrawItem[] = [];
   private cineBreak = false;
 
+  /** storm rounds: puddles darken into the plaza (wet multiply decal + a cool sheen) with rain rings popping on them */
+  private drawPuddles(out: FxOut, rain: number) {
+    const cam = this.cam, T = this.time;
+    const k = Math.min(1, rain * 1.25);
+    for (let i = 0; i < PUDDLES.length; i++) {
+      const [px, pz, ps] = PUDDLES[i];
+      const sx = Math.round(cam.sx(px)), sy = Math.round(cam.sy(pz, 0));
+      const w = Math.round(ps * PPU * (0.55 + 0.45 * k)) & ~1, h = Math.max(4, Math.round(w * GROUND * 0.62) & ~1);
+      const dk = 1 - 0.16 * k, dk2 = 1 - 0.08 * k;
+      const lobes: [number, number, number][] = [[0, 0, 1], [0.32, -0.12, 0.62], [-0.3, 0.1, 0.55]];
+      for (const [ox, oz, sc] of lobes) {
+        const lw = Math.round(w * sc) & ~1, lh = Math.max(4, Math.round(h * sc) & ~1);
+        const lx = sx + Math.round(ox * w * (i % 2 ? -1 : 1)), ly = sy + Math.round(oz * h * 2);
+        this.mulItems.push({ i: { x: lx - lw / 2, y: ly - lh / 2, w: lw, h: lh, kind: Kind.Disc, p1: 2, col: [dk * 0.9, dk * 0.95, dk * 1.04, 1], col2: [dk2, dk2, dk2 * 1.03, 1], depth: 0.987 } });
+        // the pool mirrors the storm sky: a cool additive wash inside the rim
+        out.add.push({ i: { x: lx - lw / 2 + 2, y: ly - lh / 2 + 1, w: lw - 4, h: lh - 2, kind: Kind.Disc, p1: 0, col: [0.07 * k, 0.09 * k, 0.15 * k, 1], col2: [0.07 * k, 0.09 * k, 0.15 * k, 1], depth: 0.975 } });
+      }
+      // sky sheen: a pale streak across the upper half of the pool
+      out.add.push({ i: { x: sx - Math.round(w * 0.28), y: sy - Math.round(h * 0.22), w: Math.round(w * 0.4), h: 1, kind: Kind.Square, col: [0.75 * k, 0.8 * k, 0.95 * k, 1], depth: 0.97 } });
+      // rain rings: two staggered ripples per pool
+      for (let j = 0; j < 2; j++) {
+        const per = 0.85 + ((i * 7 + j * 3) % 5) * 0.09;
+        const ph = (T / per + i * 0.37 + j * 0.5) % 1;
+        const cyc = Math.floor(T / per + i * 0.37 + j * 0.5);
+        const hx = ((Math.sin((cyc + 1) * 12.9898 + i * 78.233 + j * 3.1) * 43758.5453) % 1 + 1) % 1;
+        const hz = ((Math.sin((cyc + 1) * 39.346 + i * 11.135 + j * 7.7) * 24634.6345) % 1 + 1) % 1;
+        const rx = sx + Math.round((hx - 0.5) * w * 0.6), ry = sy + Math.round((hz - 0.5) * h * 0.5);
+        const rw = (4 + Math.round(ph * Math.min(18, w * 0.4))) & ~1, rh = Math.max(2, Math.round(rw * 0.42) & ~1);
+        out.add.push({ i: { x: rx - rw / 2, y: ry - rh / 2, w: rw, h: rh, kind: Kind.Ring, p1: 1, p2: Math.min(1, 0.1 + ph * 0.9), col: [0.55 * k, 0.62 * k, 0.8 * k, 1], col2: [0.4 * k, 0.46 * k, 0.62 * k, 1], depth: 0.969 } });
+      }
+    }
+  }
+
   render(rawDt: number) {
     const geo: DrawItem[] = [], fx: DrawItem[] = [], add: DrawItem[] = [], over: DrawItem[] = [];
     const out: FxOut = { geo, fx, add, lights: [], cam: this.cam };
@@ -909,6 +948,7 @@ export class Stage {
     this.r.camX = this.cam.x * PPU;
     this.r.camY = this.cam.z * PPU * GROUND;
     this.map.draw(out, this.time, rawDt);
+    if (mapEnv.rain > 0.04) this.drawPuddles(out, mapEnv.rain);
     // board overlays (plan)
     this.drawGrid(geo);
     const units = this.battle ? this.battleUnits() : this.planUnits;
