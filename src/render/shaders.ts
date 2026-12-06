@@ -203,7 +203,8 @@ vec4 shape(int kind, vec2 L, vec2 size, vec4 col, vec4 col2, vec4 P, vec4 E){
   }
   if (kind == 13) { // noisy shock ring, P.y thickness (0..1), P.z fade
     float ang = atan(L.y, L.x + 1e-5);
-    float n = vn(vec2(ang * 4.0 + E.w, uTime * 2.0)) * 0.12;
+    // wobble in pixels, not in radius: big rings stay round instead of turning to jelly
+    float n = vn(vec2(ang * 4.0 + E.w, uTime * 2.0)) * min(0.12, 7.0 / hp);
     float t = P.y;
     float d = abs(r - (1.0 - t * 0.5) + n);
     if (d > t * 0.5) return vec4(0);

@@ -69,8 +69,9 @@ const fx: HeroFx = {
       const p = c.pos(e.u);
       if (!p) return;
       const R = hexR(e.data.r ?? 2) * 60;
-      ring(c, p.x, p.z, N1, N3, R * 1.2, 0.5, { thick: 0.12, inten: 1.0 });
-      ring(c, p.x, p.z, TEAL, TEAL2, R, 0.5, { thick: 0.08, inten: 0.8, delay: 0.1 });
+      // a soft beat, not a blast: it fires every 4th arrow
+      ring(c, p.x, p.z, N1, N3, R * 0.75, 0.4, { thick: 0.1, inten: 0.6, from: 0.3 });
+      c.vfx.shape({ kind: Kind.Ring, flat: true, x: p.x, z: p.z, y: 0.03, w: E.lerp(R * 0.3, R * 0.95, E.out), p1: 1, p2: E.lerp(0.3, 1), col: TEAL, col2: TEAL2, life: 0.45, delay: 0.08, inten: 0.6 });
       note(c, p.x, p.z, 1.4, 4);
       c.sound('chime', 0.3, 1.6);
     },
@@ -105,7 +106,7 @@ const fx: HeroFx = {
       c.dir.shock(x, z, 1.0, 220, 0.6);
       c.dir.flash(N0, 0.1, 0.12);
       for (let i = 0; i < 4; i++) {
-        ring(c, x, z, i % 2 ? TEAL : N1, i % 2 ? TEAL2 : N3, R * (1.3 - i * 0.05), 0.6, { thick: 0.07, inten: 0.8, delay: i * 0.09, from: 0.1 });
+        ring(c, x, z, i % 2 ? TEAL : N1, i % 2 ? TEAL2 : N3, R * (1.3 - i * 0.16), 0.6, { thick: 0.08, inten: 0.8, delay: i * 0.09, from: 0.1 });
       }
       c.vfx.shape({ kind: Kind.Glow, x, z, y: 1, w: E.lerp(40, 160, E.out), col: N0, col2: N2, alpha: E.fadeOut(0.2), life: 0.35, inten: 0.6 });
       c.vfx.burst({ x, z, y: 1, n: 26, speed: [2, 5], up: [0, 2], life: [0.5, 0.9], size: [2, 3], colors: [N0, N1, TEAL], kind: 'star', drag: 1, inten: 1.6 });
