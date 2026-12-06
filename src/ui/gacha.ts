@@ -27,6 +27,7 @@ import { loadSkin } from '../render/sprites';
 import { SummonScene, cardBack, cardFrame } from './summonScene';
 
 const P = (n: number) => `calc(var(--px) * ${n})`;
+const hex3 = (hx: string): [number, number, number] => { const n = parseInt(hx.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 const RC: Record<Rarity, [number, number, number]> = { rare: [79, 168, 255], epic: [196, 107, 255], legendary: [255, 180, 58] };
 
 // ------------------------------------------------------------------ banner tab
@@ -433,12 +434,15 @@ export class PullShow {
   private showcase(r: PullResult, done: () => void) {
     const it = r.item as Cosmetic;
     const col = this.col(r.rarity);
-    this.rays = { c: col, a: 0 };
-    this.flash = 0.8; this.flashC = [255, 255, 255];
+    const legend = r.rarity === 'legendary';
+    // a legendary arrives as a silhouette rimmed in its own colour, then ignites
+    const own = hex3(it.color);
+    const sil = legend ? 0.95 : 0;
+    this.rays = { c: legend ? own : col, a: 0 };
+    this.flash = legend ? 0.35 : 0.8; this.flashC = [255, 255, 255];
     this.waves.push({ t: 0, c: col, x: this.cx, y: this.cy, big: 1.2 });
-    this.burst(this.cx, this.cy, r.rarity === 'legendary' ? 90 : 50, col, 120, 30, 1);
-    sfx.play(r.rarity === 'legendary' ? 'legendary' : 'augment', 0.9);
-    if (r.rarity === 'legendary') sfx.play('victory', 0.5);
+    this.burst(this.cx, this.cy, legend ? 40 : 50, col, 120, 30, 1);
+    sfx.play(legend ? 'legendary' : 'augment', 0.9);
     const name = h('b', { class: 'gx-sc-name' });
     const art = it.kind === 'hero'
       ? heroAnim(it.id, Math.min(260, Math.floor(U.w)), 200, { scale: 3, dir: 1, seq: ['victory', 'idle', 'attack', 'idle'], fitH: true }).el
@@ -448,26 +452,45 @@ export class PullShow {
       sc.classList.add('out'); this.rays = null;
       setTimeout(() => { sc.remove(); done(); }, 260);
     } },
-      h('div', { class: 'gx-sc-art' }, art),
+      h('div', { class: 'gx-sc-art' + (sil ? ' sil' : '') }, art),
       h('div', { class: 'gx-sc-t' },
         h('div', { class: 'gx-sc-top' }, rarityTag(r.rarity), r.featured ? h('span', { class: 'mt-rt r-legendary' }, 'FEATURED') : null),
         name,
         h('div', { class: 'gx-sc-sub mini' }, it.kind === 'hero' ? `${HEROES[it.hero].name.toUpperCase()} · ${HEROES[it.hero].title.toUpperCase()}` : 'LEGENDARY CUTSCENE SKIN'),
         h('div', { class: 'gx-sc-line dim' }, it.line),
         r.dupe ? h('div', { class: 'gx-sc-dupe' }, 'Duplicate: ', icon('prism', { color: '#8ff6ff' }), h('b', null, `+${r.dust} Stardust`)) : h('div', { class: 'gx-stamp' }, 'NEW!'),
+        h('button', { class: 'btn pv-btn gx-sc-watch', onclick: (e: Event) => { e.stopPropagation(); sfx.play('click'); previewBattle(it); } }, icon('play'), h('span', { class: 'mini' }, it.kind === 'aug' ? 'WATCH THE CUTSCENE' : 'WATCH IN BATTLE')),
         h('div', { class: 'gx-sc-tap mini' }, 'TAP TO CONTINUE')));
     this.ui.appendChild(sc);
     this.cardLayer.classList.add('gx-hide');
     requestAnimationFrame(() => sc.classList.add('in'));
-    // type the name letter by letter
+    // type the name letter by letter (after the silhouette ignites)
     const full = it.name;
     let i = 0;
-    const typer = setInterval(() => {
+    let typer = 0 as unknown as ReturnType<typeof setInterval>;
+    const typeName = () => { typer = setInterval(() => {
       i++;
       name.textContent = full.slice(0, i);
       if (i % 2) sfx.play('click', 0.25, 1.6 + Math.random() * 0.3);
       if (i >= full.length) clearInterval(typer);
-    }, 55);
+    }, 55); };
+    if (!sil) { typeName(); return; }
+    sc.classList.add('hush');
+    setTimeout(() => {
+      if (!sc.isConnected) return;
+      sc.querySelector('.gx-sc-art')!.classList.remove('sil');
+      sc.classList.remove('hush');
+      sc.classList.add('ignite');
+      this.flash = 1; this.flashC = [255, 250, 230];
+      this.punch = 0.04; this.shake = 4;
+      this.waves.push({ t: 0, c: own, x: this.cx, y: this.cy, big: 1.8 });
+      this.waves.push({ t: -0.12, c: col, x: this.cx, y: this.cy, big: 1.4 });
+      this.burst(this.cx, this.cy, 110, own, 160, 30, 1.2);
+      this.burst(this.cx, this.cy, 60, col, 90, 20, 1);
+      sfx.play('victory', 0.55);
+      buzz(40);
+      typeName();
+    }, 1100);
   }
 
   private summary() {
@@ -674,7 +697,15 @@ function installGachaStyle() {
 .gx-sc.out{opacity:0}
 .gx-sc-art{position:relative;transform:scale(.6);transition:transform .5s cubic-bezier(.2,1.6,.4,1)}
 .gx-sc.in .gx-sc-art{transform:none}
-.gx-sc-art canvas{display:block}
+.gx-sc-art canvas{display:block;transition:filter .18s}
+.gx-sc-art.sil canvas{filter:brightness(0) drop-shadow(0 0 calc(var(--px)*2) #fff) drop-shadow(0 0 calc(var(--px)*6) var(--rg))}
+.gx-sc-art.sil{animation:gxsil 1.1s ease-in forwards}
+@keyframes gxsil{0%{transform:scale(.7)}80%{transform:scale(.96)}92%{transform:scale(.9)}100%{transform:scale(1)}}
+.gx-sc.hush .gx-sc-t,.gx-sc.hush .gx-sc-t *{opacity:0!important;visibility:hidden;animation-play-state:paused}
+.gx-sc-t{transition:opacity .3s}
+.gx-sc.ignite .gx-sc-art{animation:gxign .6s cubic-bezier(.2,1.8,.4,1)}
+@keyframes gxign{0%{transform:scale(1.25);filter:brightness(3)}100%{transform:none;filter:none}}
+.gx-sc-watch{pointer-events:auto;margin-top:${P(2)}}
 .gx-sc-t{display:flex;flex-direction:column;align-items:center;gap:${P(3)};text-align:center;padding:0 ${P(10)}}
 .gx-sc-top{display:flex;gap:${P(3)}}
 .gx-sc-name{font-family:'Aether Rune','Aether',monospace;font-size:${P(30)};line-height:${P(30)};min-height:${P(30)};color:var(--rg);text-shadow:0 ${P(1)} 0 var(--ink),${P(1)} 0 0 var(--ink),${P(-1)} 0 0 var(--ink),0 0 ${P(10)} var(--rc)}
