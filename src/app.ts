@@ -20,7 +20,7 @@ import { Rng } from './sim/rng';
 import { classCounts } from './sim/traits';
 import { Game, type Mode, type Variant } from './game/game';
 import { DraftUI } from './ui/draft';
-import { sfx } from './audio/sfx';
+import { sfx, music } from './audio/sfx';
 import { h, measure, U } from './ui/core';
 import { installStyle } from './ui/style';
 import { settings, saveSettings } from './ui/settings';
@@ -157,6 +157,7 @@ class App {
 
   applySettings() {
     sfx.setMuted(settings.muted);
+    music.setEnabled(settings.music);
     this.stage.shakeScale = settings.shake ? 1 : 0;
   }
 
@@ -206,6 +207,7 @@ class App {
   // ------------------------------------------------------------------ menu
   menu() {
     this.screen = 'menu';
+    music.play('calm');
     this.quietWorld = true;
     this.words.clear();
     this.sheets.close(true);
@@ -256,6 +258,7 @@ class App {
     this.hud?.destroy();
     this.screen = 'game';
     this.quietWorld = false;
+    music.play('calm');
     const seed = this.q.has('seed') ? Number(this.q.get('seed')) : undefined;
     this.game = new Game(mode, seed, settings.name || 'You', variant);
     if (this.fast && this.q.has('gold')) { this.game.me.gold = Number(this.q.get('gold')); this.game.changed(); }
@@ -310,6 +313,7 @@ class App {
     this.speed = settings.battleSpeed;
     this.updateReserve();
     sfx.play('fight');
+    music.play('battle');
     const opp = g.players[g.battleOpp];
     this.fightSplash(opp?.name ?? 'Ghost', opp?.color ?? '#888');
   }
@@ -337,6 +341,7 @@ class App {
     else if (res === 'loss') this.stats.losses++;
     else this.stats.draws++;
     this.stats.bestStreak = Math.max(this.stats.bestStreak, me.streak);
+    music.play('calm');
     const income = { base: 5, interest: g.interest(me), streak: g.streakBonus(me), win: res === 'win' ? 1 : 0 };
     this.hud?.render();
     resultBanner(this.layer, {
@@ -379,6 +384,7 @@ class App {
     this.hud?.destroy();
     this.hud = null;
     this.screen = 'over';
+    music.play('calm');
     this.resTarget = { top: 40, bottom: 40 };
     this.overEl = gameOverScreen(this.layer, g, this.stats, () => this.play(g.mode, g.variant), () => this.menu());
   }

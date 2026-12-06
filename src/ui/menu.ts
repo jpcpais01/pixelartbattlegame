@@ -106,6 +106,7 @@ export function settingsPanel(sheets: Sheets, apply: () => void) {
   };
   sheets.open([
     toggle('Sound', '', () => !settings.muted, (v) => { settings.muted = !v; }, 'sound'),
+    toggle('Music', '', () => settings.music, (v) => { settings.music = v; }, 'sound'),
     toggle('Screen shake', '', () => settings.shake, (v) => { settings.shake = v; }, 'shake'),
     toggle('Soft flashes', '', () => settings.reducedFx, (v) => { settings.reducedFx = v; }, 'eye'),
     toggle('Vibration', '', () => settings.haptics, (v) => { settings.haptics = v; if (v) buzz(20); }, 'bolt'),
@@ -184,7 +185,7 @@ export function credits(sheets: Sheets) {
     h('div', { class: 'cred' },
       h('div', null, h('span', { class: 'mini dim' }, 'ENGINE'), h('b', null, 'Custom WebGL2 pixel pipeline')),
       h('div', null, h('span', { class: 'mini dim' }, 'TYPE'), h('b', null, 'Aether & Aether Mini pixel fonts')),
-      h('div', null, h('span', { class: 'mini dim' }, 'AUDIO'), h('b', null, 'Synthesised sound design')),
+      h('div', null, h('span', { class: 'mini dim' }, 'AUDIO'), h('b', null, 'Synthesised sound and score')),
       h('div', null, h('span', { class: 'mini dim' }, 'HEROES'), h('b', null, 'Twenty-five champions, sixty-nine augments'))),
     h('p', { class: 'center dim' }, 'Thanks for playing.'),
   ], { title: 'Credits', cls: 'credits' });
