@@ -350,6 +350,17 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
         light(sx, cam.sy(o.z, 0), o.y * PPU * HEIGHT * 0.6, 56, AETHER, 0.22 + 0.08 * p, 3);
       });
 
+      // ---- standing-stone ring: the altar's rune breathes, a cool light pools in the circle
+      if (META.ring) {
+        const rg = META.ring;
+        const sx = cam.sx(rg.x), sy = cam.sy(rg.z, 0.12);
+        if (onScreen(sx, sy, 60)) {
+          const p = 0.5 + 0.5 * Math.sin(t * 1.1);
+          out.add.push({ i: { x: Math.round(sx - 8), y: Math.round(sy - 6), w: 16, h: 12, kind: Kind.Glow, p1: 2, col: [0.7, 1, 1, 1], col2: AETHER_EDGE, inten: 0.16 + 0.14 * p, depth: cam.depth(rg.z + 0.2) } });
+          light(sx, cam.sy(rg.z, 0), 14, 52, AETHER, 0.16 + 0.08 * p, 5);
+        }
+      }
+
       // ---- warm lanterns at the bench ends (the player's side)
       META.lanterns.forEach((l, i) => {
         const sx = cam.sx(l.x), sy = cam.sy(l.z, l.y);
@@ -427,10 +438,10 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
         if (motes.length > 36) break;
         const r0 = rnd();
         if (r0 < 0.5) {
-          const tr = META.trees[rnd() < 0.5 ? 0 : 1];
+          const tr = META.trees[Math.floor(rnd() * META.trees.length)];
           motes.push({ x: tr.x + (rnd() - 0.5) * 1.4, y: tr.y + (rnd() - 0.3) * 0.8, z: tr.z + (rnd() - 0.5) * 0.8, vx: (tr.x < CX ? 0.3 : -0.3) + (rnd() - 0.5) * 0.3, vy: -0.2 - rnd() * 0.12, vz: 0.45 + rnd() * 0.3, t: 0, life: 9 + rnd() * 4, kind: 0, ph: rnd() * 6 });
         } else {
-          const src = rnd() < 0.5 ? META.clusters[Math.floor(rnd() * META.clusters.length)] : rnd() < 0.5 ? META.archCrystal : META.obelisks[rnd() < 0.5 ? 0 : 1];
+          const src = rnd() < 0.15 && META.ring ? { x: META.ring.x, y: 0.5, z: META.ring.z } : rnd() < 0.5 ? META.clusters[Math.floor(rnd() * META.clusters.length)] : rnd() < 0.5 ? META.archCrystal : META.obelisks[rnd() < 0.5 ? 0 : 1];
           motes.push({ x: src.x + (rnd() - 0.5) * 0.7, y: src.y - 0.5 + rnd() * 0.5, z: src.z + (rnd() - 0.5) * 0.4, vx: (rnd() - 0.5) * 0.12, vy: 0.2 + rnd() * 0.18, vz: (rnd() - 0.5) * 0.1, t: 0, life: 3 + rnd() * 2.5, kind: 1, ph: rnd() * 6 });
         }
       }
