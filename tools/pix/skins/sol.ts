@@ -19,7 +19,9 @@ const S: HeroSkins = { hero: 'sol', M, skins: [
     pauldrons(cv, steel, { r: 0.095, flare: 1.35, layers: 2, rim: bf, spikes: 2, spikeLen: 0.08 });
     for (const k of ['shR', 'shL'] as const) flames(cv, add(rp(k), [0, 0.06, -0.02]), bf, core, c, { n: 5, r: 0.05, h: 0.3, w: 0.034, name: 'sf' + k });
     orbAt(cv, P.tip, bf, { r: 0.05, ring: core, c });
-    collar(cv, bf, { n: 7, back: true, len: 0.1, w: 0.025, up: 0.9, out: 0.4 });
+    collar(cv, bf, { n: 9, back: true, len: 0.16, w: 0.03, up: 0.9, out: 0.5 });
+    // cobalt plate skirt rimmed in blue fire
+    tassets(cv, steel, { n: 5, len: 0.2, w: 0.06, rim: bf });
  motes(cv, P, glow(['#0a4aa0', '#2a9aff', '#a0e0ff', '#ffffff', '#ffffff']), c, { n: 6, r: 0.32, rise: true, y0: -0.6, y1: 0.6, tone: 2 }); } },
   { id: 'solar', ink: '#2a1408', mats: {
     coat: tones(M.coat, ['#8a7a6a', '#c8b8a2', '#f2e8d8', '#fffaf0', '#ffffff']),
