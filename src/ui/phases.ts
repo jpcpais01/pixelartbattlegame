@@ -127,7 +127,7 @@ export class AugmentUI {
       h('div', { class: 'aug-head' + (special ? ' special' : ''), style: `--ac:${t.color};--ac2:${t.color2}` },
         special ? h('b', { class: 'aug-title rune-t' }, o.label.toUpperCase()) : h('span', { class: 'mini aug-kicker' }, 'AUGMENT')),
       h('div', { class: 'aug-cards' }, [0, 1, 2].map((i) => this.card(i, deal))),
-      h('div', { class: 'aug-foot' }, h('button', { class: 'btn skip', onclick: () => this.skip() }, h('b', null, 'Skip'))));
+      h('div', { class: 'aug-foot' + (deal ? ' deal' : '') }, h('button', { class: 'btn skip', onclick: () => this.skip() }, h('b', null, 'Skip'))));
   }
 
   private reroll(i: number) {

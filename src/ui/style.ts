@@ -532,6 +532,8 @@ ${cards}
 @keyframes ember{0%{transform:translate(0,0);opacity:0}15%{opacity:1}100%{transform:translate(${P(6)},${P(-70)});opacity:0}}
 ${augs}
 .aug-foot{display:flex;justify-content:center;margin-top:${P(10)};position:relative}
+.aug-foot.deal{opacity:0;visibility:hidden;animation:footin .3s ease-out .95s forwards}
+@keyframes footin{from{opacity:0;visibility:visible;transform:translateY(${P(4)})}to{opacity:1;visibility:visible;transform:none}}
 .skip{min-width:${P(80)};color:var(--tx2)}
 .aug-mini{position:absolute;top:calc(var(--sat) + ${P(4)});left:calc(var(--sal) + ${P(4)});right:calc(var(--sar) + ${P(4)});max-width:${P(320)};margin:0 auto;display:flex;align-items:center;gap:${P(5)};pointer-events:auto;${frame('glass', F.glass)}animation:drop .35s cubic-bezier(.2,1.3,.4,1) both}
 .aug-mini-t{display:flex;flex-direction:column;gap:${P(3)}}

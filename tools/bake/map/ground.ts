@@ -151,13 +151,13 @@ function classify(x: number, z: number, terrace: boolean, out: Px) {
     const decay = sstep(0.8, 1.0, e) * kc;
     out.decay = decay;
     if (e > 1.0) return meadow(x, z, out);
-    // halfway inlay
-    if (Math.abs(v) < 0.075) {
+    const r = Math.hypot(u, v);
+    // halfway inlay: runs out to the rim from the rosette's border (never across the medallion)
+    if (Math.abs(v) < 0.075 && r > ROS_OUT + 0.06) {
       out.cls = SLAB; out.sid = 300000 + Math.floor((u + 20) / 1.3); out.pal = SLATE;
-      if (Math.abs(v) < 0.024) { out.eid = 1; out.pal = AETHER; out.emis = 0.35; }
+      if (Math.abs(v) < 0.02) { out.eid = 1; out.pal = AETHER; out.emis = 0.22 * sstep(ROS_OUT + 0.06, ROS_OUT + 0.9, r); }
       return;
     }
-    const r = Math.hypot(u, v);
     let sid: number, pal: RGB[], h: number;
     if (r < ROS_R[0]) {
       // medallion: engraved rings + an eight-point star
