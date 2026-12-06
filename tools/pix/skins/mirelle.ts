@@ -19,8 +19,10 @@ const S: HeroSkins = { hero: 'mirelle', M, skins: [
   }, extra(cv, P, c) {
     const fin = glow(['#0a3a6a', '#1a7ab0', '#2ae0f0', '#a8f8ff', '#ffffff'], 2, 0.45, '#06203a');
     const scale = soft(['#06102a', '#0e2050', '#1a3a7a', '#2a5aa0', '#5a8ad0']);
-    helmWings(cv, fin, scale, { size: 0.16, y: 0.0, n: 3 });
-    tail(cv, scale, c, { len: 0.5, w: 0.06, tip: fin, curl: 0.9 });
+    helmWings(cv, fin, scale, { size: 0.22, y: 0.0, n: 4 });
+    // a dorsal fin fan behind the shoulders, like a deep-sea lionfish
+    backFan(cv, scale, c, { n: 7, len: 0.3, spread: 150, w: 0.03, edge: fin, dist: 0.16 });
+    tail(cv, scale, c, { len: 0.62, w: 0.075, tip: fin, curl: 0.9 });
     collar(cv, fin, { n: 7, back: true, len: 0.1, w: 0.03, up: 0.4, out: 0.8 });
  motes(cv, P, glow(['#0a5a6a', '#2ae0f0', '#a8f8ff', '#ffffff', '#ffffff']), c, { n: 6, r: 0.33, rise: true, y0: -0.6, y1: 0.55, tone: 2 }); } },
   { id: 'coral', ink: '#2a1022', mats: {

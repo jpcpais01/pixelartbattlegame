@@ -1,6 +1,6 @@
 /** Valka skins: Emberforged (epic), Aurora Queen (legendary). */
 import { add } from '../core';
-import { pauldrons, collar, backFan, cloak, rp, metal, cloth, soft } from './shape';
+import { pauldrons, collar, backFan, cloak, tassets, crest, rp, metal, cloth, soft } from './shape';
 import { M } from '../valka';
 import { recolor as rc, tones, glow, motes, orbit, crown, flames, type HeroSkins } from './kit';
 const S: HeroSkins = { hero: 'valka', M, skins: [
@@ -21,6 +21,10 @@ const S: HeroSkins = { hero: 'valka', M, skins: [
     pauldrons(cv, iron, { r: 0.09, flare: 1.3, layers: 2, rim: fire, spikes: 2, spikeLen: 0.08, spikeM: iron });
     for (const k of ['shR', 'shL'] as const) flames(cv, add(rp(k), [0, 0.07, -0.03]), fire, core, c, { n: 5, r: 0.05, h: 0.28, w: 0.034, name: 'pf' + k });
     collar(cv, soft(['#140806', '#2a120a', '#4a2414', '#6a3a20', '#8a5030']), { n: 9, back: true, len: 0.1, w: 0.03 });
+    // forge-plate skirt and a flame crest: the silhouette reads heavier and hotter than the base
+    tassets(cv, iron, { n: 5, len: 0.2, w: 0.06, rim: fire });
+    crest(cv, fire, { h: 0.12, n: 6, w: 0.024, sweep: 0.7, y: 0.04 });
+    cloak(cv, cloth(['#0e0606', '#221010', '#3a1a14', '#5a2a1c', '#7a3a24']), cloth(['#5a0a04', '#a01a08', '#e0400e', '#ff8a2a', '#ffc85a']), { len: 0.55, w1: 0.26, tattered: true });
  motes(cv, P, glow(['#7a1a08', '#e0400e', '#ff8a2a', '#ffd27a', '#ffffff']), c, { n: 6, r: 0.32, rise: true, y0: -0.7, y1: 0.5, tone: 2 }); } },
   { id: 'aurora', ink: '#120c26', mats: {
     fur: tones(M.fur, ['#7a5a8a', '#b496c4', '#e4d0ee', '#faf0ff', '#ffffff']),
