@@ -449,6 +449,16 @@ export class Stage {
       if (b.winner !== null && !this.battleDone) {
         this.battleDone = true;
         this.acc = 0;
+        // MVP: the winners' top damage dealer still standing gets a spotlight and a word
+        if (b.winner === 0 || b.winner === 1) {
+          let best: (typeof b.units)[number] | null = null;
+          for (const u of b.units) if (u.alive && u.team === b.winner && (!best || u.dmgDealt + u.healed * 0.5 > best.dmgDealt + best.healed * 0.5)) best = u;
+          if (best) {
+            commonFx.mvp(this.ctx(), best.uid);
+            const who = best.uid;
+            setTimeout(() => { if (this.battle === b) this.word(who, 'MVP', [1, 0.85, 0.4]); }, 350);
+          }
+        }
         this.onBattleEnd();
       }
     }

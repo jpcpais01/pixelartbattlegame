@@ -455,6 +455,17 @@ export const commonFx = {
     c.vfx.burst({ x: p.x, z: p.z, y: 0.1, n: 8, speed: [0.2, 1], up: [0.8, 2], life: [0.3, 0.6], size: [1, 2], colors: [WHITE, col], kind: 'square', radius: 0.3, delay: d + 0.05 });
   },
 
+  /** battle won: the winning side's top damage dealer gets a gold spotlight */
+  mvp(c: FxCtx, uid: number) {
+    const p = c.pos(uid);
+    if (!p) return;
+    c.vfx.shape({ kind: Kind.Beam, follow: uid, x: 0, z: 0.01, y: 2.6, w: 110, h: E.lerp(4, 20, E.out), rot: Math.PI / 2, col: hexc('#fff4c8'), col2: GOLD, p2: 0.35, alpha: E.fadeInOut(0.15, 0.6), life: 1.6, inten: 0.7 });
+    c.vfx.shape({ kind: Kind.Glow, follow: uid, x: 0, z: 0.02, y: 0.05, flat: true, w: E.lerp(20, 60, E.out), col: GOLD, col2: GOLD2, alpha: E.fadeInOut(0.15, 0.6), life: 1.6, inten: 0.8 });
+    c.vfx.burst({ follow: uid, x: 0, z: 0, y: 0.2, n: 18, speed: [0, 0.3], up: [1, 2.6], life: [0.6, 1.2], size: [1, 2], colors: [WHITE, GOLD, GOLD2], kind: 'star', radius: 0.45, delay: 0.1 });
+    c.vfx.light({ x: p.x, z: p.z, y: 1.4, col: GOLD, r: 3, i: 1.6, life: 1.4 });
+    c.sound('chime', 0.4, 1.2);
+  },
+
   act(c: FxCtx, e: ActEv) {
     const p = c.pos(e.u);
     if (!p) return;
