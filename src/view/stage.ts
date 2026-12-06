@@ -627,8 +627,11 @@ export class Stage {
   private number(uid: number, text: string, col: C3, big: boolean) {
     const p = this.posOf(uid);
     if (!p) return;
-    const stacked = this.nums.filter((n) => n.t < 0.15 && Math.abs(n.x - p.x) < 0.3).length;
-    this.nums.push({ x: p.x + (Math.random() - 0.5) * 0.3, z: p.z, y: p.y + 1.5 + stacked * 0.28, text, col, t: 0, life: big ? 1.1 : 0.85, big, vx: (Math.random() - 0.5) * 0.6 });
+    // heals drift to the right of the unit, damage to the left, so a hit and a heal never print over each other;
+    // numbers landing together on one unit stack upward by a full line
+    const heal = text[0] === '+';
+    const stacked = this.nums.filter((n) => n.t < 0.25 && Math.abs(n.z - p.z) < 0.6 && Math.abs(n.x - p.x) < 0.9 && (n.text[0] === '+') === heal).length;
+    this.nums.push({ x: p.x + (heal ? 0.45 : -0.1) + (Math.random() - 0.5) * 0.25, z: p.z, y: p.y + 1.5 + stacked * 0.45, text, col, t: 0, life: big ? 1.1 : 0.85, big, vx: heal ? 0.1 + Math.random() * 0.25 : -0.05 - Math.random() * 0.3 });
   }
 
   private updateProjs(dt: number) {
@@ -1046,7 +1049,10 @@ export class Stage {
       const rise = E.out(Math.min(1, k * 1.6)) * 0.9;
       const ix = this.cam.sx(n.x + n.vx * k), iy = this.cam.sy(n.z, n.y + rise);
       const pop = n.big ? (k < 0.12 ? 1 + (1 - k / 0.12) * 0.6 : 1) : 1;
-      const s = Math.max(1, Math.round(this.r.scale * this.zoomNow * (n.big ? 1.3 : 1) * pop * 0.82));
+      // font pixels track the art pixel grid (scale * PX) so numbers stay readable at the higher art resolution;
+      // integer steps on low-density screens, free sizes where the renderer itself scales fractionally
+      const raw = this.r.scale * this.zoomNow * PX * (n.big ? 1.35 : 1) * pop * 0.92;
+      const s = Number.isInteger(this.r.scale) ? Math.max(1, Math.round(raw)) : Math.max(1, Math.round(raw * 2) / 2);
       const w = f.width(n.text) * s;
       const [X, Y] = this.toScreen(ix, iy);
       const a = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1;
