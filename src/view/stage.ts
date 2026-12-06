@@ -739,19 +739,19 @@ export class Stage {
    */
   private dmgNumber(uid: number, amount: number, dtype: string, crit: boolean) {
     const col: C3 = dtype === 'phys' ? (crit ? [1, 0.6, 0.2] : [1, 0.92, 0.85]) : dtype === 'magic' ? [0.75, 0.55, 1] : [1, 1, 1];
-    if (!crit) {
-      const live = this.nums.find((n) => n.dmg === uid && n.dt === dtype && n.t < 0.35);
-      if (live) {
-        live.amt = (live.amt ?? 0) + amount;
-        live.text = String(live.amt);
-        live.big = live.amt >= 350;
-        live.t = Math.min(live.t, 0.06);
-        return;
-      }
+    // crits fold into a live crit tally on the same unit too (a crit flurry used to print 53! 53! 53!)
+    const tag = crit ? dtype + '!' : dtype;
+    const live = this.nums.find((n) => n.dmg === uid && n.dt === tag && n.t < 0.35);
+    if (live) {
+      live.amt = (live.amt ?? 0) + amount;
+      live.text = String(live.amt) + (crit ? '!' : '');
+      live.big = crit || live.amt >= 350;
+      live.t = Math.min(live.t, 0.06);
+      return;
     }
     this.number(uid, String(amount) + (crit ? '!' : ''), col, crit || amount >= 350);
     const n = this.nums[this.nums.length - 1];
-    if (n && !crit) { n.dmg = uid; n.dt = dtype; n.amt = amount; }
+    if (n) { n.dmg = uid; n.dt = tag; n.amt = amount; }
   }
 
   /**
@@ -791,6 +791,11 @@ export class Stage {
     // numbers landing together on one unit stack upward by a full line
     const heal = text[0] === '+';
     const stacked = this.nums.filter((n) => n.t < 0.25 && Math.abs(n.z - p.z) < 0.6 && Math.abs(n.x - p.x) < 0.9 && (n.text[0] === '+') === heal).length;
+    // a crowded fight keeps at most ~20 numbers in the air: the oldest small one makes room
+    if (this.nums.length >= 20) {
+      const i = this.nums.findIndex((n) => !n.big && !n.word);
+      if (i >= 0) this.nums.splice(i, 1);
+    }
     this.nums.push({ x: p.x + (heal ? 0.55 : -0.2) + (Math.random() - 0.5) * 0.25, z: p.z, y: p.y + 1.5 + stacked * 0.45, text, col, t: 0, life: big ? 1.1 : 0.85, big, vx: heal ? 0.1 + Math.random() * 0.25 : -0.05 - Math.random() * 0.3 });
   }
 
