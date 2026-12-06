@@ -373,6 +373,7 @@ ${cards}
 .hero-meta{display:flex;flex-direction:column;gap:${P(4)};padding-top:${P(3)};min-width:0}
 .hero-name{color:#fff;text-shadow:0 ${P(2)} 0 var(--ink)}
 .hero-tags{display:flex;gap:${P(3)};flex-wrap:wrap}
+.tag.elem{padding:0 ${P(3)}}
 .hero-row{display:flex;gap:${P(5)};align-items:center}
 .stars{display:flex;gap:${P(1)}}
 .costpill{display:flex;align-items:center;gap:${P(1)};color:var(--gold)}
