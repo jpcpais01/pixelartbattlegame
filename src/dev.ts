@@ -50,6 +50,7 @@ export async function runLab(canvas: HTMLCanvasElement) {
   const augs = (q.get('aug') ?? '').split(',').filter(Boolean);
   await loadSheets(r.gl, q.has('a') && q.has('b') ? [...new Set([...A, ...B].map((u) => u.hero))] : [...HERO_IDS]);
   await stage.init();
+  r.warm();
   stage.layout();
 
   const make = () => {

@@ -30,6 +30,9 @@ import { AugmentUI, resultBanner, gameOverScreen, type RunStats } from './ui/pha
 import { Callouts } from './ui/typer';
 import { TIER_INFO } from './data/augments';
 
+/** opaque pages that cover the whole canvas once shown */
+const COVERS = '.mt-screen.in, .pv-wrap.in, .gx.in';
+
 type W = { __manual?: boolean; __frame?: (dt: number) => void; __stage?: Stage; __app?: App };
 
 export async function startApp(canvas: HTMLCanvasElement, ui: HTMLElement) {
@@ -54,6 +57,7 @@ export async function startApp(canvas: HTMLCanvasElement, ui: HTMLElement) {
   ]);
   void prog;
   await stage.init();
+  r.warm();
   load.set(1);
   const app = new App(r, stage, ui);
   addEventListener('resize', () => { resize(); app.onResize(); });
@@ -159,8 +163,19 @@ class App {
   }
 
   // ------------------------------------------------------------------ frame
+  /** when an opaque full-screen page (hub, battle preview, summon) has fully faded in, the world is hidden */
+  private coverT = 0;
+  private worldHidden(dt: number) {
+    const c = this.ui.querySelector(COVERS);
+    this.coverT = c ? this.coverT + dt : 0;
+    return this.coverT > 0.5;
+  }
+
   frame(dt: number) {
     const st = this.stage;
+    // nothing of the world shows behind an opaque page: skip its update and its whole GPU frame
+    // (the hub and the live preview otherwise paid for an invisible battle on every frame)
+    if (this.worldHidden(dt)) { this.words.update(dt); return; }
     // glide the camera when the HUD's reserved space changes
     const rs = st.reserve;
     let moved = false;
@@ -314,7 +329,10 @@ class App {
 
   private battleEnded() {
     if (this.screen === 'menu') {
-      setTimeout(() => { if (this.screen === 'menu') this.startDemo(); }, 2200);
+      // only the demo that just ended may queue the next one (a game started and quit in between
+      // already started a fresh demo; restarting it again cut that one short)
+      const d = this.demo;
+      setTimeout(() => { if (this.screen === 'menu' && this.demo === d) this.startDemo(); }, 2200);
       return;
     }
     if (this.screen !== 'game') return;

@@ -22,6 +22,7 @@ export interface SpriteSheet {
 const sheets = new Map<string, SpriteSheet>();
 const pending = new Map<string, Promise<void>>();
 const used = new Map<string, number>();
+const failedAt = new Map<string, number>();
 let GLC: GL | null = null;
 const now = () => performance.now();
 /** hero atlases kept on the GPU at once (a 10v10 board can show up to 15 distinct heroes) */
@@ -83,6 +84,38 @@ export function skinKey(hero: string, skin: string | null | undefined): string {
   return hero;
 }
 
+/**
+ * Decode an atlas off the main thread straight into the layout WebGL wants (straight alpha), so the
+ * upload is a plain copy. An <img> decodes premultiplied, and WebGL then un-premultiplies (and for the
+ * RGB565 normals converts) every texel on the main thread: tens of ms per atlas on a phone.
+ */
+async function decodeAtlas(url: string): Promise<TexImageSource & { width: number; height: number }> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const blob = await fetch(url).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.blob(); });
+      return await createImageBitmap(blob, { premultiplyAlpha: 'none' });
+    } catch { /* fall back to <img> below */ }
+  }
+  return loadImage(url);
+}
+
+/**
+ * GPU uploads are queued and done one texture per animation frame, so a new battle with ten unseen
+ * heroes streams them in over a few frames instead of freezing on one long burst.
+ */
+const uploads: (() => void)[] = [];
+let pumping = false;
+function pump() {
+  const job = uploads.shift();
+  if (job) job();
+  if (uploads.length) requestAnimationFrame(pump);
+  else pumping = false;
+}
+function queueUpload(job: () => void) {
+  uploads.push(job);
+  if (!pumping) { pumping = true; requestAnimationFrame(pump); }
+}
+
 /** upload the battle atlases of these heroes (no-op for resident ones); resolves when all are ready */
 export function ensureTex(ids: Iterable<string>): Promise<void> {
   const jobs: Promise<void>[] = [];
@@ -91,14 +124,28 @@ export function ensureTex(ids: Iterable<string>): Promise<void> {
     used.set(id, now());
     if (!s || s.color || !GLC) continue;
     let p = pending.get(id);
+    if (!p && now() - (failedAt.get(id) ?? -1e9) < 5000) continue; // offline: retry every few seconds, not every frame
     if (!p) {
       const gl = GLC;
-      p = Promise.all([loadImage(`/art/heroes/${id}.webp`), loadImage(`/art/heroes/${id}_n.webp`)]).then(([c, n]) => {
-        s.color = texFromImage(gl, c);
-        s.nrm = texFromImage(gl, n, false, true);
-        pending.delete(id);
-        evict();
-      });
+      p = Promise.all([decodeAtlas(`/art/heroes/${id}.webp`), decodeAtlas(`/art/heroes/${id}_n.webp`)])
+        .then(([c, n]) => new Promise<void>((res) => {
+          let color: Tex | null = null;
+          queueUpload(() => { color = texFromImage(gl, c); });
+          queueUpload(() => {
+            s.nrm = texFromImage(gl, n, false, true);
+            s.color = color;
+            for (const im of [c, n]) if ('close' in im) (im as ImageBitmap).close();
+            pending.delete(id);
+            evict();
+            res();
+          });
+        }))
+        .catch((err) => {
+          // a failed load must not wedge the hero forever: forget it so a later touch retries
+          pending.delete(id);
+          failedAt.set(id, now());
+          console.warn('atlas failed to load', id, err);
+        });
       pending.set(id, p);
     }
     jobs.push(p);
