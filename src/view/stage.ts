@@ -19,7 +19,7 @@ import { hexX, hexZ, benchX, BENCH_Z, BENCH, nearestCell, HEX_W } from '../sim/h
 import type { Director, FxCtx, ProjState, ActEv, HeroFx, Cinematic } from './fx/api';
 import { HERO_FX, LEGENDARY_FX } from './fx/registry';
 import { commonFx } from './fx/common';
-import { sfx } from '../audio/sfx';
+import { sfx, music } from '../audio/sfx';
 
 export interface VUnit {
   key: number;
@@ -479,6 +479,7 @@ export class Stage {
     if (!L) return;
     const c = this.ctx();
     try { this.cine = { c: L.start(c, n.ev), t: 0 }; } catch (err) { console.warn(err); this.cine = null; }
+    if (this.cine) music.duck(0.35, Math.max(1, this.cine.c.dur - 0.5));
   }
 
   private consumeEvents() {

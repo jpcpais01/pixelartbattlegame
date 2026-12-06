@@ -307,6 +307,9 @@ let musicBus: GainNode | null = null;
 let musicOn = true;
 let mood: Mood | null = null;
 const MUSIC_LEVEL = 0.5;
+/** temporary music level multiplier (cinematics) and when it ends (audio clock) */
+let duckK = 1;
+let duckUntil = 0;
 // debug/test hook: deck state (loaded buffers, decoder offset, live sources)
 (globalThis as unknown as { __music?: unknown }).__music = { decks, get mood() { return mood; } };
 
@@ -356,7 +359,12 @@ function applyMood(fresh = false) {
   const a = ac;
   if (!a || !master) return;
   if (!musicBus) { musicBus = a.createGain(); musicBus.connect(master); }
-  musicBus.gain.setTargetAtTime(muted || !musicOn ? 0 : MUSIC_LEVEL, a.currentTime, 0.25);
+  const lvl = muted || !musicOn ? 0 : MUSIC_LEVEL;
+  musicBus.gain.cancelScheduledValues(a.currentTime);
+  if (duckUntil > a.currentTime) {
+    musicBus.gain.setTargetAtTime(lvl * duckK, a.currentTime, 0.15);
+    musicBus.gain.setTargetAtTime(lvl, duckUntil, 0.6);
+  } else musicBus.gain.setTargetAtTime(lvl, a.currentTime, 0.25);
   for (const m of Object.keys(MUSIC) as Mood[]) {
     const d = deck(m);
     const want = m === mood ? 1 : 0;
@@ -383,6 +391,13 @@ export const music = {
     applyMood();
   },
   setEnabled(on: boolean) { musicOn = on; applyMood(); },
+  /** dip the score to `k` of its level for `secs` (legendary cinematics carry their own sound) */
+  duck(k: number, secs: number) {
+    if (!ac) return;
+    duckK = k;
+    duckUntil = ac.currentTime + secs;
+    applyMood();
+  },
   /** re-apply after the audio context unlocks or mute changes */
   refresh() { applyMood(); },
 };
