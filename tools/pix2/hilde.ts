@@ -15,6 +15,7 @@ import { ramp, tones } from './color';
 import { type Pose, type V3, va, vs, vm, vn, vlerp, vcross } from './pose';
 import { at, ring, volume, facing, hull } from './kit';
 import { body, squash, zOf, leg, arm, face, band, n, v3, type Dims } from './human';
+import { swapMats, mats } from './skin';
 
 const M = {
   skin: { ramp: ramp('#f2c09a', { shift: 6, cool: 12, spread: 0.85 }) } as Mat,
@@ -35,6 +36,41 @@ const M = {
 const INK: [number, number, number] = [30, 22, 28];
 for (const m of Object.values(M)) if (!m.ink) m.ink = [0, 1, 2].map((i) => Math.round(m.ramp[0][i] * 0.5 + INK[i] * 0.5)) as [number, number, number];
 
+// ------------------------------------------------------------------ skins
+// steam: Steamwright (epic) - a copper boiler with a puffing smokestack, cog-wheel helm, loupe goggles, a long pressure rifle
+// dragon: Dragonforge (legendary) - horned dragon-skull helm with ember eyes, dragon wings on the back, a dragon-head cannon breathing fire
+let SKIN = '';
+const MX = mats({
+  copper: { ramp: ramp('#c8683a', { shift: 10, cool: 350, spread: 1.25 }), form: 'metal' } as Mat,
+  teal: { ramp: ramp('#3a9a8a', { shift: 9, cool: 200 }), form: 'metal' } as Mat,
+  smoke: { ramp: tones('#6a6a78', '#8a8a96', '#aeaeb8', '#cfcfd6', '#ececf0', '#ffffff'), form: 'round' } as Mat,
+  horn: { ramp: ramp('#e6d6b4', { shift: 8, cool: 20 }), form: 'cyl' } as Mat,
+  wing: { ramp: ramp('#a8282c', { shift: 10, cool: 300 }), form: 'round' } as Mat,
+  wingB: { ramp: ramp('#4a1a22', { shift: 8 }), form: 'cyl' } as Mat,
+  scale: { ramp: ramp('#3a3440', { shift: 8, spread: 1.5 }), form: 'metal' } as Mat,
+}, INK);
+const SWAPS: Record<string, Record<string, Mat>> = {
+  steam: {
+    hair: { ramp: ramp('#5e3826', { shift: 9, cool: 330 }) },
+    bronze: { ramp: ramp('#c8683a', { shift: 10, cool: 350, spread: 1.25 }), form: 'metal' },
+    iron: { ramp: ramp('#5a6a70', { shift: 8, spread: 1.35 }), form: 'metal' },
+    cloth: { ramp: ramp('#2e6a62', { shift: 9, cool: 200 }) },
+    leatherL: { ramp: ramp('#8a6a4a', { shift: 8 }) },
+    lens: { ramp: tones('#1a4a3a', '#2a8a6a', '#5ad0a0', '#a0f0c8', '#e0fff0', '#ffffff'), form: 'flat', emis: 0.4 },
+  },
+  dragon: {
+    hair: { ramp: ramp('#f2e0b4', { shift: 8, cool: 30 }) },
+    iron: { ramp: ramp('#3e3a48', { shift: 8, spread: 1.5 }), form: 'metal' },
+    bronze: { ramp: ramp('#8a2a2a', { shift: 10, cool: 300, spread: 1.3 }), form: 'metal' },
+    brass: { ramp: ramp('#e8b040', { shift: 10, cool: 10, spread: 1.3 }), form: 'metal' },
+    cloth: { ramp: ramp('#2a2430', { shift: 8 }) },
+    leather: { ramp: ramp('#4a2a26', { shift: 8 }) },
+    leatherL: { ramp: ramp('#6a3a2a', { shift: 8 }) },
+    wood: { ramp: ramp('#3a2a2a', { shift: 8 }) },
+    lens: { ramp: tones('#ff4a10', '#ff7a1a', '#ffb030', '#ffe070', '#fff6c0', '#ffffff'), form: 'glow', emis: 1 },
+  },
+};
+
 const D: Dims = { shin: 6.5, thigh: 6.8, upper: 7, fore: 7, ank: 2.6, hipW: 4.2, shW: 8, chest: 9.5, head: 15, hs: 1.2 };
 
 const base: Pose = {
@@ -54,7 +90,57 @@ function draw(c: Ctx) {
   const tz = zOf(c, Fc.o);
 
   // ---------------------------------------------------------------- powder keg on the back
+  const boiler = () => {
+    // an upright copper boiler with riveted bands, a gauge and a smokestack that puffs
+    const ko = at(Fc, 0, 3, -7.6);
+    const kz = zOf(c, ko);
+    const K = c.L('boiler', MX.copper, kz, { form: 'cyl' });
+    const F = { o: ko, x: vn(Fc.x), y: vn(Fc.y), z: vn(Fc.z) };
+    volume(c, K, [ring(F, -6, 4.4, 4, 14), ring(F, 5, 4.4, 4, 14), ring(F, 7, 3.4, 3, 14)]);
+    for (const y of [-4, 0, 4]) { const r = ring(F, y, 4.5, 4.1, 16).filter((q) => zOf(c, q) > kz - 1).map((q) => c.pr(q)).sort((a, b) => a.x - b.x); if (r.length > 1) P.lines(c.L('boilerBand', M.iron, kz + 0.01, { form: 'flat', clip: K, sep: true }), r, 3); }
+    const st0 = at(F, -2.4, 6, -1), st1 = at(F, -2.6, 15, -1.6);
+    const STK = c.L('stack', M.iron, kz + 0.02, { form: 'cyl' });
+    P.stroke(STK, [c.pr(st0), c.pr(st1)], [2.6, 2.6]);
+    P.stroke(STK, [c.pr(va(st1, [0, -0.5, 0])), c.pr(va(st1, [0, 0.8, 0]))], [4, 4]);
+    // smoke puffs rising from the stack, drifting with the frame
+    for (let i = 0; i < 3; i++) {
+      const k = ((c.t * 2 + i / 3) % 1);
+      const q = va(st1, [k * 2.5, 2 + k * 9, -k * 2]);
+      const SM = c.L('smoke' + i, MX.smoke, zOf(c, q) + 0.1, { form: 'round', noCast: true });
+      P.ellipse(SM, c.pr(q), 1.6 + k * 2.6, 1.4 + k * 2.2);
+    }
+    const g = at(F, 2.2, 1, 4.3);
+    if (zOf(c, g) > kz) {
+      const GA = c.L('gauge', M.brass, kz + 0.03, { form: 'metal', sep: true });
+      const q = c.pr(g); P.ellipse(GA, q, 2, 2);
+      const GF = c.L('gaugeFace', MX.smoke, kz + 0.04, { form: 'flat', noLine: true, clip: GA }); P.ellipse(GF, q, 1.3, 1.3); P.line(GF, q, add2(q, { x: 1, y: -1 }), 0);
+    }
+    return kz;
+  };
+  const dragonWings = () => {
+    // two leathery dragon wings folded half open behind the shoulders
+    const flap = c.frames > 1 ? Math.sin(c.t * Math.PI * 2) * 0.15 : 0;
+    let kz = 0;
+    for (const sx of [-1, 1]) {
+      const o = at(Fc, sx * 2.8, 7, -5.2);
+      const u = vn(va(va(vm(Fc.x, sx * 0.8), vm(Fc.z, -0.5 - flap)), vm(Fc.y, 0.1)));
+      const v = vn(va(vm(Fc.y, 1), vm(Fc.z, -0.2)));
+      const Q = (a: number, b: number) => c.pr(va(o, va(vm(u, a), vm(v, b))));
+      kz = zOf(c, o) - 0.5;
+      const WM = c.L('dwing' + sx, MX.wing, kz, { form: 'round', shade: 0.8 });
+      // membrane between finger bones, scalloped trailing edge
+      P.poly(WM, [Q(0, 0), Q(6, 9), Q(14, 13), Q(20, 12), Q(17, 6), Q(19, 1), Q(14, -1.5), Q(14, -6), Q(9, -3), Q(6, -8), Q(3, -3), Q(0, -5)]);
+      const WB = c.L('dwingB' + sx, MX.wingB, kz + 0.01, { form: 'cyl', sep: true });
+      P.stroke(WB, [Q(0, 0), Q(6, 9), Q(14, 13), Q(20, 12)], [2.6, 2.2, 1.6, 0.8]);
+      for (const [a, b] of [[17, 6], [14, -1.5], [9, -3], [6, -8]] as [number, number][]) P.stroke(WB, [Q(6, 9), Q(a, b)], [1.4, 0.6]);
+      // a claw at the wrist
+      P.stroke(WB, [Q(6, 9), Q(5, 12)], [1.6, 0.4]);
+    }
+    return kz;
+  };
   const keg = () => {
+    if (SKIN === 'steam') return boiler();
+    if (SKIN === 'dragon') return dragonWings();
     const ko = at(Fc, 0, 2, -7.4);
     const kz = zOf(c, ko);
     const K = c.L('keg', M.keg, kz, { form: 'round' });
@@ -163,21 +249,49 @@ function draw(c: Ctx) {
     const up = vn(vcross(vcross(A, [0, 1, 0]), A).every((x) => Math.abs(x) < 1e-4) ? [0, 0, -1] : vcross(vcross(A, [0, 1, 0]), A));
     const stock = va(B.hR, va(vm(A, -4), vm(up, -1.2)));
     const breech = va(B.hR, vm(A, 1.5));
-    const muzzle = va(B.hL, vm(A, 12));
+    const muzzle = va(B.hL, vm(A, SKIN === 'steam' ? 16 : SKIN === 'dragon' ? 13 : 12));
     const gz = Math.max(zOf(c, B.hR), zOf(c, B.hL), zOf(c, muzzle) - 1) + 0.6;
     const ST = c.L('stock', M.wood, gz - 0.05, { form: 'cyl' });
     P.stroke(ST, [c.pr(stock), c.pr(breech)], [4.4, 3.6]);
-    const BR = c.L('barrel', M.brass, gz, { form: 'cyl' });
-    P.stroke(BR, [c.pr(breech), c.pr(vlerp(breech, muzzle, 0.5)), c.pr(va(muzzle, vm(A, -2))), c.pr(muzzle)], [5.4, 4.4, 4.6, 7.6], { smooth: false });
+    const BR = c.L('barrel', SKIN === 'dragon' ? MX.scale : SKIN === 'steam' ? MX.copper : M.brass, gz, { form: 'cyl' });
+    if (SKIN === 'steam') P.stroke(BR, [c.pr(breech), c.pr(vlerp(breech, muzzle, 0.5)), c.pr(va(muzzle, vm(A, -1.5))), c.pr(muzzle)], [4.6, 3.6, 3.6, 5], { smooth: false });
+    else if (SKIN === 'dragon') P.stroke(BR, [c.pr(breech), c.pr(vlerp(breech, muzzle, 0.5)), c.pr(va(muzzle, vm(A, -3)))], [5.6, 5, 5.4], { smooth: false });
+    else P.stroke(BR, [c.pr(breech), c.pr(vlerp(breech, muzzle, 0.5)), c.pr(va(muzzle, vm(A, -2))), c.pr(muzzle)], [5.4, 4.4, 4.6, 7.6], { smooth: false });
+    if (SKIN === 'steam') {
+      // a round pressure tank riding the barrel, piped to the breech
+      const tk = va(vlerp(breech, muzzle, 0.3), vm(up, 3.6));
+      const TK = c.L('tank', MX.teal, gz + 0.04, { form: 'metal', sep: true });
+      P.ellipse(TK, c.pr(tk), 3, 2.8);
+      P.dot(TK, c.pr(tk).x - 1, c.pr(tk).y - 1, 5);
+      const PI = c.L('pipe', M.brass, gz + 0.03, { form: 'cyl', sep: true });
+      P.stroke(PI, [c.pr(tk), c.pr(va(breech, vm(up, 2))), c.pr(breech)], [1.4, 1.4, 1.4]);
+    } else if (SKIN === 'dragon') {
+      // the muzzle is a dragon's head: snout, open jaws with fangs, horns, an ember in the throat
+      const sideG0 = vn(vcross(A, up));
+      const hb = va(muzzle, vm(A, -3));
+      const HD = c.L('dhead', MX.wing, gz + 0.05, { form: 'metal', sep: true });
+      const Q = (a: number, b: number, s2 = 0) => c.pr(va(hb, va(va(vm(A, a), vm(up, b)), vm(sideG0, s2))));
+      P.poly(HD, [Q(-1, 3.4), Q(4, 2.6), Q(8.5, 1.6), Q(9, 0.4), Q(4, 0.6), Q(0, -0.4), Q(-1.5, 1.4)]);
+      const JW = c.L('djaw', MX.wing, gz + 0.04, { form: 'metal', sep: true });
+      P.poly(JW, [Q(0, -0.8), Q(4, -0.6), Q(8, -2.4), Q(7.5, -3.4), Q(3, -3), Q(-1, -2.4)]);
+      const FG = c.L('dfang', MX.horn, gz + 0.06, { form: 'flat', noLine: true });
+      for (const a of [3, 5, 7]) { P.dot(FG, Q(a, 0.4).x, Q(a, 0.4).y, 4); P.dot(FG, Q(a + 0.5, -1).x, Q(a + 0.5, -1).y, 4); }
+      const HN = c.L('dhorn', MX.horn, gz + 0.03, { form: 'cyl' });
+      P.stroke(HN, [Q(0, 3), Q(-3, 5.4), Q(-5.6, 5.8)], [2, 1.4, 0.4]);
+      const EY = c.L('deye', M.muzzle, gz + 0.07, { form: 'glow', noInk: true, noLine: true });
+      const eq = Q(2.4, 2.2); P.dot(EY, eq.x, eq.y, 5);
+      const MO = c.L('dmouth', M.muzzle, gz + 0.045, { form: 'glow', noInk: true, noLine: true, clip: JW });
+      P.line(MO, Q(1, -1), Q(7, -1.6), 3);
+    }
     // iron bands + bore
     const BD = c.L('bands', M.iron, gz + 0.02, { form: 'metal', sep: true, clip: BR });
     const sideG = vn(vcross(A, up));
-    for (const k of [0.12, 0.55, 0.84]) {
+    for (const k of SKIN === 'dragon' ? [0.12, 0.45] : [0.12, 0.55, 0.84]) {
       const q = vlerp(breech, muzzle, k);
       const a = c.pr(va(q, vm(sideG, 4))), b = c.pr(va(q, vm(sideG, -4))), a2 = c.pr(va(va(q, vm(A, 0.8)), vm(sideG, 4))), b2 = c.pr(va(va(q, vm(A, 0.8)), vm(sideG, -4)));
       P.poly(BD, [a, b, b2, a2]);
     }
-    if (facing(c, A) > 0.3) { const q = c.pr(va(muzzle, vm(A, 0.3))); const BO = c.L('bore', M.iron, gz + 0.03, { form: 'flat', noLine: true }); P.ellipse(BO, q, 1.6, 1.4); P.dot(BO, q.x, q.y, 0); }
+    if (SKIN === '' && facing(c, A) > 0.3) { const q = c.pr(va(muzzle, vm(A, 0.3))); const BO = c.L('bore', M.iron, gz + 0.03, { form: 'flat', noLine: true }); P.ellipse(BO, q, 1.6, 1.4); P.dot(BO, q.x, q.y, 0); }
     // muzzle flash
     if (n(p, 'flash') > 0.4) {
       const FL = c.L('flash', M.muzzle, gz + 0.5, { form: 'glow', noInk: true, noLine: true, noCast: true });
@@ -226,8 +340,55 @@ function draw(c: Ctx) {
       P.ellipse(GL, q, 1.6, 1.4);
       P.dot(GL, q.x - 0.6, q.y - 0.6, 5);
     }
+    if (SKIN === 'steam') {
+      const l3 = at(Fh, 4.2, 2.2, 9.2);
+      if (facing(c, vs(l3, Fh.o)) > 0) {
+        const q = c.pr(l3);
+        const LR = c.L('loupe', M.brass, hz + 0.5, { form: 'metal', sep: true });
+        P.stroke(LR, [c.pr(at(Fh, 6.4, 4.2, 5)), q], [1.2, 1.2]);
+        P.ellipse(LR, q, 2, 2);
+        const LG = c.L('loupeLens', M.lens, hz + 0.51, { form: 'flat', noLine: true, clip: LR });
+        P.ellipse(LG, q, 1.2, 1.2); P.dot(LG, q.x - 0.4, q.y - 0.4, 5);
+      }
+    }
   }
-  for (const sx of [-1, 1]) {
+  if (SKIN === 'steam') for (const sx of [-1, 1]) {
+    // brass cog wheels bolted to the temples
+    const o = at(Fh, sx * 7.8, 4.2, -0.5);
+    const near = zOf(c, o) > zOf(c, Fh.o);
+    const W = c.L('cog' + sx, M.brass, near ? hz + 0.45 : hz - 0.7, { form: 'metal', sep: true });
+    const u = vn(Fh.z), v = vn(Fh.y);
+    const spin = c.t * Math.PI * (sx > 0 ? 1 : -1);
+    const pts = Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2 + spin; const r = (i % 3 === 0) ? 4.6 : 3.6; return c.pr(va(o, va(vm(u, Math.cos(a) * r), vm(v, Math.sin(a) * r)))); });
+    P.poly(W, pts);
+    const hub = c.pr(o);
+    P.dot(W, hub.x, hub.y, 1, true); P.dot(W, hub.x + 1, hub.y, 2, true);
+  }
+  if (SKIN === 'dragon') {
+    // a dragon's skull over the helm: great swept horns, brow ridges, a row of fangs over the eyes
+    for (const sx of [-1, 1]) {
+      const o = at(Fh, sx * 5.6, 6, -1.2);
+      const HN = c.L('horn' + sx, MX.horn, zOf(c, o) > zOf(c, Fh.o) ? hz + 0.5 : hz - 0.7, { form: 'cyl' });
+      const a1 = va(o, va(vm(vn(Fh.x), sx * 4), va(vm(vn(Fh.y), 3), vm(vn(Fh.z), -3))));
+      const a2 = va(a1, va(vm(vn(Fh.x), sx * 3), va(vm(vn(Fh.y), 4.4), vm(vn(Fh.z), -4.6))));
+      const a3 = va(a2, va(vm(vn(Fh.x), sx * -0.4), va(vm(vn(Fh.y), 4.4), vm(vn(Fh.z), -0.6))));
+      P.stroke(HN, [c.pr(o), c.pr(a1), c.pr(a2), c.pr(a3)], [3.6, 3, 2.2, 0.6]);
+      for (const k of [0.25, 0.5, 0.75]) { const q = c.pr(vlerp(o, a2, k)); P.dot(HN, q.x, q.y, 2, true); }
+    }
+    if (hf > -0.3) {
+      const FG = c.L('fangs', MX.horn, hz + 0.43, { form: 'flat' });
+      for (const x of [-5.4, -3.4, -1.2, 1.2, 3.4, 5.4]) {
+        const q3 = at(Fh, x, 1.2, 7.4 - Math.abs(x) * 0.25);
+        if (facing(c, vs(q3, Fh.o)) < 0.1) continue;
+        const q = c.pr(q3);
+        P.poly(FG, [add2(q, { x: -1, y: -1.5 }), add2(q, { x: 1, y: -1.5 }), add2(q, { x: 0, y: 1.6 })]);
+      }
+      // snout plate down the brow
+      const SN = c.L('snout', M.iron, hz + 0.42, { form: 'metal', sep: true });
+      P.stroke(SN, [c.pr(at(Fh, 0, 8, 3)), c.pr(at(Fh, 0, 5.4, 7.6)), c.pr(at(Fh, 0, 3, 8.4))], [3, 3.6, 2.6]);
+    }
+  }
+  if (SKIN === '') for (const sx of [-1, 1]) {
     const o = at(Fh, sx * 7.2, 4.5, -1);
     const near = zOf(c, o) > zOf(c, Fh.o);
     const W = c.L('wing' + sx, M.iron, near ? hz + 0.45 : hz - 0.7, { form: 'metal', sep: true });
@@ -273,6 +434,8 @@ const H: Hero2 = {
     apron: { root: (p) => at(body(p, D).Fp, 0, 3, 6.6), rest: (p) => va(vm(vn(body(p, D).Fp.z), 0.15), [0, -1, 0]), segs: 2, len: 9, stiff: 0.3, damp: 0.75 },
   },
   draw,
+  skins: ['steam', 'dragon'],
+  skin: (id) => { SKIN = id; swapMats(M, SWAPS[id], INK); },
 };
 void tones; void hull;
 export default H;

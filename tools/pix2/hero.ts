@@ -3,8 +3,8 @@
  *
  * Space for marks: units are pixels at full size; +x is the hero's LEFT side
  * (screen right when the hero faces the viewer), +y up, +z the way the hero
- * faces. Five facings are drawn (0 S toward the viewer, 1 SE, 2 E, 3 NE,
- * 4 N away); the game mirrors them for the other three.
+ * faces. All eight facings are drawn (0 S toward the viewer, 1 SE, 2 E, 3 NE,
+ * 4 N away, 5 NW, 6 W, 7 SW); nothing is mirrored.
  */
 import { Painter, type P2, type Layer, type Mat } from './paint';
 import { type Pose, type V3, type StrandSpec, simulate } from './pose';
@@ -64,6 +64,9 @@ export interface Hero2 {
   bust: number;
   /** hand fixes over the rig: a pose delta for one frame (and optionally one facing) */
   fix?: (anim: string, f: number, d: number) => Pose | undefined;
+  /** skins drawn by this hero (ids), and the switch that applies one (palette + shape branches) */
+  skins?: string[];
+  skin?: (id: string) => void;
 }
 
 export function view(d: number, ax: number, ay: number) {

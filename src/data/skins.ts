@@ -66,11 +66,31 @@ const hs = (hero: HeroId, skin: string, name: string, rarity: Rarity, color: str
   ({ id: `${hero}@${skin}`, kind: 'hero', hero, name, rarity, color, color2, fx, line });
 
 /**
- * Hero skins are parked while the roster is rebuilt (2026-12-06: the 25 old heroes were retired).
- * New skins are drawn over the new heroes' painter bodies before they return to the store.
+ * Hero skins: two per hero, painted over the hero's own body (tools/pix2/<hero>.ts, SKIN branches),
+ * each changing the silhouette; the legendary one transforms the most.
  */
-export const HERO_SKINS: HeroSkin[] = [];
-void hs;
+export const HERO_SKINS: HeroSkin[] = [
+  hs('halvard', 'frost', 'Frostwarden', 'epic', '#8ad8ff', '#1a2a4a', { hue: 200, sat: 1 }, 'The north wall never thaws, and neither does he.'),
+  hs('halvard', 'sun', 'Sunforged Paladin', 'legendary', '#ffe08a', '#c87a1a', { hue: 45, sat: 1.1 }, 'Wings of dawn, a shield that burns like noon.'),
+  hs('elowen', 'autumn', 'Autumn Stag', 'epic', '#f08a3a', '#4a1a10', { hue: 25, sat: 1.1 }, 'Every arrow falls like a maple leaf.'),
+  hs('elowen', 'moon', 'Moonlit Hart', 'legendary', '#c8d0ff', '#2a2a6a', { hue: 245, sat: 1 }, 'She hunts by the light of a moon she carries.'),
+  hs('rook', 'pumpkin', 'Harvest King', 'epic', '#ffa83a', '#3a2a10', { hue: 30, sat: 1.15 }, 'The fields crowned him on the last night of harvest.'),
+  hs('rook', 'plague', 'Plague Crow Lord', 'legendary', '#b88aff', '#1a1028', { hue: 275, sat: 1 }, 'The crows answer to a darker master now.'),
+  hs('hilde', 'steam', 'Steamwright', 'epic', '#e8a060', '#2a3a3a', { hue: 28, sat: 1 }, 'More pressure. Always more pressure.'),
+  hs('hilde', 'dragon', 'Dragonforge', 'legendary', '#ff5a2a', '#1a0a0a', { hue: 12, sat: 1.2 }, 'She slew the wyrm, then made it her cannon.'),
+  hs('sayo', 'shrine', 'Moon Shrine Kitsune', 'epic', '#d8b0ff', '#3a1a4a', { hue: 280, sat: 1 }, 'Five tails, one blade, a silent shrine.'),
+  hs('sayo', 'inferno', 'Nine-Tailed Inferno', 'legendary', '#ffc83a', '#1a0a08', { hue: 40, sat: 1.2 }, 'Nine tails, nine fires, no mercy.'),
+  hs('tomo', 'lotus', 'Lotus Pond Sage', 'epic', '#ff9ac8', '#1a4a3a', { hue: 330, sat: 1 }, 'Patience blooms.'),
+  hs('tomo', 'pagoda', 'Mountain Temple', 'legendary', '#ffc84a', '#4a2a1a', { hue: 42, sat: 1.1 }, 'He carries the temple, and the temple carries him.'),
+  hs('vesper', 'luna', 'Luna Moth', 'epic', '#8af0b0', '#1a3a3a', { hue: 145, sat: 1 }, 'Pale wings under a pale moon.'),
+  hs('vesper', 'queen', "Death's-Head Queen", 'legendary', '#ffc84a', '#1a0a10', { hue: 45, sat: 1.15 }, 'The skull on her wings is a promise.'),
+  hs('grimmet', 'grove', 'Mossback Grove', 'epic', '#8ae05a', '#2a3a1a', { hue: 110, sat: 1 }, 'A century asleep in the forest left its mark.'),
+  hs('grimmet', 'obsidian', 'Obsidian Titan', 'legendary', '#ff7a2a', '#0e0c14', { hue: 20, sat: 1.25 }, 'Born again in the mountain\'s heart.'),
+  hs('sable', 'oni', 'Bone Oni', 'epic', '#ff4a4a', '#2a0a10', { hue: 0, sat: 1.1 }, 'The mask grew horns. The ink grew teeth.'),
+  hs('sable', 'void', 'Void Calligrapher', 'legendary', '#ffd870', '#0c0c1a', { hue: 45, sat: 1.1 }, 'Writes the night sky, one stroke at a time.'),
+  hs('lumi', 'coral', 'Coral Bloom', 'epic', '#ff8a6a', '#1a4a4a', { hue: 15, sat: 1.05 }, 'The reef sings back.'),
+  hs('lumi', 'abyss', 'Abyssal Lantern', 'legendary', '#a8ff7a', '#060814', { hue: 110, sat: 1.1 }, 'Light from where light never reaches.'),
+];
 
 const as = (aug: string, skin: string, name: string, title: string, color: string, color2: string, rot: number, sat: number, garnish: AugSkin['garnish'], line: string, mono = false): AugSkin =>
   ({ id: `${aug}@${skin}`, kind: 'aug', aug, name, rarity: 'legendary', title, color, color2, rot, sat, garnish, line, ...(mono ? { mono } : {}) });

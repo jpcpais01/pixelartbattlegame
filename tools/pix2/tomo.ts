@@ -14,6 +14,7 @@ import { ramp, tones } from './color';
 import { type Pose, va, vs, vm, vn, vlerp } from './pose';
 import { at, ring, volume, facing, limb, type Frame } from './kit';
 import { body, squash, zOf, arm, band, n, v3, type Dims } from './human';
+import { swapMats, mats } from './skin';
 
 const M = {
   skin: { ramp: ramp('#8aa47e', { shift: 9, cool: 120, spread: 1.1 }) } as Mat,
@@ -33,6 +34,39 @@ const M = {
 };
 const INK: [number, number, number] = [22, 26, 20];
 for (const m of Object.values(M)) if (!m.ink) m.ink = [0, 1, 2].map((i) => Math.round(m.ramp[0][i] * 0.5 + INK[i] * 0.5)) as [number, number, number];
+
+// ------------------------------------------------------------------ skins
+// lotus: Lotus Pond Sage (epic) - lily pads over the shell with a blooming lotus on top, a lotus-leaf hat, a lotus-bud staff
+// pagoda: Mountain Temple (legendary) - a three-tier pagoda shrine on a stone shell, glowing windows and hanging bells, gilded hat
+let SKIN = '';
+const MX = mats({
+  pad: { ramp: ramp('#4a9a52', { shift: 10, cool: 160 }), form: 'round' } as Mat,
+  petal: { ramp: ramp('#f08ab4', { shift: 9, cool: 300 }), form: 'round' } as Mat,
+  pillar: { ramp: ramp('#c8303a', { shift: 9, cool: 330 }), form: 'flat' } as Mat,
+  roof: { ramp: ramp('#3a4458', { shift: 8, spread: 1.4, cool: 230 }), form: 'round' } as Mat,
+  gild: { ramp: ramp('#f0c048', { shift: 10, cool: 10 }), form: 'metal' } as Mat,
+}, INK);
+const SWAPS: Record<string, Record<string, Mat>> = {
+  lotus: {
+    skin: { ramp: ramp('#7ab0a0', { shift: 9, cool: 180, spread: 1.1 }) },
+    shell: { ramp: ramp('#4a6a5a', { shift: 9, cool: 160, spread: 1.2 }) },
+    shellRim: { ramp: ramp('#7a9a7a', { shift: 9 }) },
+    moss: { ramp: ramp('#4a9a52', { shift: 10, cool: 160 }) },
+    red: { ramp: ramp('#e07aa8', { shift: 9, cool: 300 }) },
+    straw: { ramp: ramp('#5aa85a', { shift: 10, cool: 150 }) },
+    light: { ramp: tones('#e070a0', '#f090c0', '#ffb8d8', '#ffe0f0', '#ffffff', '#ffffff'), form: 'glow', emis: 1 },
+  },
+  pagoda: {
+    skin: { ramp: ramp('#8a9a8a', { shift: 8, cool: 150, spread: 1.1 }) },
+    shell: { ramp: ramp('#6e6e7a', { shift: 8, cool: 230, spread: 1.3 }) },
+    shellRim: { ramp: ramp('#9a9aa6', { shift: 7 }) },
+    moss: { ramp: ramp('#5aa83a', { shift: 10, cool: 110 }) },
+    red: { ramp: ramp('#e8902a', { shift: 10, cool: 350 }) },
+    straw: { ramp: ramp('#e0a83a', { shift: 10, cool: 15 }), form: 'metal' },
+    wood: { ramp: ramp('#5a3a2a', { shift: 8 }) },
+    bronze: { ramp: ramp('#f0c048', { shift: 10, cool: 10 }), form: 'metal' },
+  },
+};
 
 const D: Dims = { shin: 6.5, thigh: 6.5, upper: 7.4, fore: 7.4, ank: 2.4, hipW: 4.4, shW: 7.6, chest: 9.5, head: 12, hs: 1.15 };
 
@@ -96,7 +130,59 @@ function draw(c: Ctx) {
   const lampBase = at(SF, 0, 9.6, 2.4);
   const LT = vs(lampBase, [0, 0, 0]);
   const lz = zOf(c, lampBase) + 0.5 + (back > -0.2 ? 0.4 : -0.2);
-  {
+  if (SKIN === 'lotus') {
+    // lily pads overlapping across the shell, a lotus in bloom on the crown
+    for (const [x, h, zz, r] of [[-6, 4, 4, 3.6], [5.5, 5, -3, 3.2], [-3, 7.5, -5, 2.8], [7, 2, 5, 3], [0, 3, 9, 3.2]] as [number, number, number, number][]) {
+      const o = at(SF, x, h, zz);
+      if (zOf(c, o) < shz - 2) continue;
+      const PD = c.L('pad' + x, MX.pad, shz + 0.05, { form: 'round', clip: SH, sep: true });
+      const q = c.pr(o);
+      const pts = Array.from({ length: 14 }, (_, i) => { const a = (i / 14) * Math.PI * 2 + 0.3; return add2(q, { x: Math.cos(a) * r * 1.3, y: Math.sin(a) * r * 0.8 }); });
+      P.poly(PD, [q, ...pts.slice(1)]);
+      P.line(PD, q, pts[7], 2, true);
+    }
+    const q = c.pr(LT);
+    const LZ = Math.max(lz, shz + 0.1);
+    const PT = c.L('petals', MX.petal, LZ, { form: 'round', sep: true });
+    for (const [a, l, w] of [[-75, 6, 3.6], [75, 6, 3.6], [-35, 7.5, 3.8], [35, 7.5, 3.8], [0, 8.5, 4]] as [number, number, number][]) {
+      const r = (a * Math.PI) / 180;
+      P.stroke(PT, [add2(q, { x: 0, y: -1 }), add2(q, { x: Math.sin(r) * l * 0.55, y: -1 - Math.cos(r) * l * 0.55 }), add2(q, { x: Math.sin(r) * l, y: -1 - Math.cos(r) * l })], [w * 0.6, w, 0.5]);
+    }
+    const LM = c.L('lotusHeart', M.light, LZ + 0.01, { form: 'glow', noInk: true, noLine: true, noCast: true });
+    P.ellipse(LM, add2(q, { x: 0, y: -3 }), 1.6, 1.3);
+  } else if (SKIN === 'pagoda') {
+    // a three-tier pagoda: red posts, dark curved roofs with gilt tips, lit windows and little bells
+    const q = c.pr(LT);
+    const LZ = Math.max(lz, shz + 0.1);
+    const tiers = [{ w: 6.5, h: 6, rw: 11 }, { w: 5, h: 5, rw: 8.6 }, { w: 3.6, h: 4.2, rw: 6.4 }];
+    let y = 0;
+    const la = n(p, 'lamp');
+    tiers.forEach((t, i) => {
+      const PI = c.L('pagodaBody' + i, MX.pillar, LZ + i * 0.002, { form: 'flat', sep: true });
+      P.poly(PI, [add2(q, { x: -t.w, y: -y }), add2(q, { x: t.w, y: -y }), add2(q, { x: t.w, y: -y - t.h }), add2(q, { x: -t.w, y: -y - t.h })]);
+      const WN = c.L('pagodaWin' + i, M.light, LZ + i * 0.002 + 0.0005, { form: 'glow', noInk: true, noLine: true, noCast: true, clip: PI });
+      for (const wx of i === 0 ? [-3, 0, 3] : i === 1 ? [-2, 2] : [0]) P.poly(WN, [add2(q, { x: wx - 0.8, y: -y - 1.2 }), add2(q, { x: wx + 0.8, y: -y - 1.2 }), add2(q, { x: wx + 0.8, y: -y - t.h + 1.6 }), add2(q, { x: wx - 0.8, y: -y - t.h + 1.6 })]);
+      if (la < 0.6) P.toneIn(WN, [add2(q, { x: -t.w, y: -y }), add2(q, { x: t.w, y: -y }), add2(q, { x: t.w, y: -y - t.h }), add2(q, { x: -t.w, y: -y - t.h })], 2);
+      y += t.h;
+      const RF = c.L('pagodaRoof' + i, MX.roof, LZ + i * 0.002 + 0.001, { form: 'round', sep: true });
+      P.blob(RF, [add2(q, { x: -t.rw - 1.6, y: -y + 1.6 }), add2(q, { x: -t.rw + 1, y: -y + 0.4 }), add2(q, { x: 0, y: -y + 0.6 }), add2(q, { x: t.rw - 1, y: -y + 0.4 }), add2(q, { x: t.rw + 1.6, y: -y + 1.6 }), add2(q, { x: t.rw * 0.5, y: -y - 2.6 }), add2(q, { x: -t.rw * 0.5, y: -y - 2.6 })]);
+      P.line(RF, add2(q, { x: -t.rw * 0.6, y: -y - 1.4 }), add2(q, { x: t.rw * 0.6, y: -y - 1.4 }), 4, true);
+      const GD = c.L('pagodaGild' + i, MX.gild, LZ + i * 0.002 + 0.0015, { form: 'metal', noLine: true });
+      for (const sx of [-1, 1]) {
+        const tip = add2(q, { x: sx * (t.rw + 1.6), y: -y + 0.6 });
+        P.dot(GD, tip.x, tip.y, 4); P.dot(GD, tip.x, tip.y - 1, 5);
+        // bell on a short cord under each eave
+        const sw = Math.sin(c.t * Math.PI * 2 + i + sx) * 0.6;
+        const bq = add2(q, { x: sx * (t.rw - 0.5) + sw, y: -y + 3.4 });
+        P.line(GD, add2(q, { x: sx * (t.rw - 0.5), y: -y + 1.4 }), bq, 3);
+        P.ellipse(GD, bq, 1, 1.1);
+      }
+      y += 2.4;
+    });
+    const GD = c.L('pagodaSpire', MX.gild, LZ + 0.01, { form: 'metal', sep: true });
+    P.stroke(GD, [add2(q, { x: 0, y: -y + 1 }), add2(q, { x: 0, y: -y - 5 })], [1.6, 0.8]);
+    for (const k of [1.5, 3, 4.5]) P.ellipse(GD, add2(q, { x: 0, y: -y - k + 0.5 }), 1.6 - k * 0.2, 0.7);
+  } else {
     const q = c.pr(LT);
     const ST = c.L('lantern', M.stone, Math.max(lz, shz + 0.1), { form: 'round', sep: true });
     P.poly(ST, [add2(q, { x: -1.6, y: 0 }), add2(q, { x: 1.6, y: 0 }), add2(q, { x: 1.4, y: -3 }), add2(q, { x: -1.4, y: -3 })]);
@@ -176,6 +262,11 @@ function draw(c: Ctx) {
       P.ellipse(BR, rq, 1.4, 1.4);
     }
     P.stroke(BR, [c.pr(va(top, vm(Dd, -1))), c.pr(va(top, vm(Dd, 1)))], 2.6);
+    if (SKIN === 'lotus') {
+      const BD = c.L('bud', MX.petal, sz + 0.06, { form: 'round', sep: true });
+      P.stroke(BD, [add2(fq, { x: 0, y: 1.6 }), add2(fq, { x: 0, y: -1 }), add2(fq, { x: 0, y: -4 })], [2.2, 3.6, 0.6]);
+      P.line(BD, add2(fq, { x: 0, y: 1 }), add2(fq, { x: 0, y: -3 }), 2, true);
+    }
     if (n(p, 'glow') > 0.3) {
       const WG = c.L('bellGlow', M.ward, sz + 2, { form: 'glow', noInk: true, noLine: true, noCast: true });
       P.ellipse(WG, fq, 1.4, 1.4);
@@ -218,11 +309,36 @@ function draw(c: Ctx) {
   {
     const KF: Frame = { o: at(Fh, 0, 4.6, -1.2), x: Fh.x, y: vn(va(vn(Fh.y), vm(vn(Fh.z), -0.18))), z: Fh.z };
     const kz = hz + 0.35;
-    const KA = c.L('kasa', M.straw, kz, { form: 'round', shade: 0.8, });
-    volume(c, KA, [ring(KF, 0, 8, 8, 18), ring(KF, 2.6, 5, 5, 14), ring(KF, 6.4, 0.6, 0.6, 6)]);
-    const apex = c.pr(at(KF, 0, 6.4, 0));
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; const e = at(KF, Math.cos(a) * 8, 0, Math.sin(a) * 8); if (zOf(c, e) > zOf(c, KF.o) - 1) P.line(KA, apex, c.pr(e), 1, true); }
-    const brim = ring(KF, 0, 8, 8, 24).filter((q) => zOf(c, q) > zOf(c, KF.o) - 0.3).map((q) => c.pr(q)).sort((a, b) => a.x - b.x);
+    const KA = c.L('kasa', M.straw, kz, { form: SKIN === 'pagoda' ? 'metal' : 'round', shade: 0.8, });
+    if (SKIN === 'lotus') {
+      // a broad lotus leaf worn as a hat: wide, shallow, edges curling up, a notch at the back
+      const leaf = Array.from({ length: 26 }, (_, i) => { const a = (i / 26) * Math.PI * 2; const r = 9.6 + Math.sin(a * 5) * 0.5; return at(KF, Math.cos(a) * r, 2.4 + Math.sin(a * 3) * 0.7 + Math.max(0, Math.sin(a)) * 1.2, Math.sin(a) * r * 0.92); });
+      volume(c, KA, [leaf, ring(KF, 3.4, 4.6, 4.6, 14)]);
+      const ctr = c.pr(at(KF, 0, 2.6, 0));
+      for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; const e = at(KF, Math.cos(a) * 10, 1.2, Math.sin(a) * 10); if (zOf(c, e) > zOf(c, KF.o) - 1) P.line(KA, ctr, c.pr(e), 2, true); }
+      const ed = leaf.filter((q) => zOf(c, q) > zOf(c, KF.o) - 0.3).map((q) => c.pr(q)).sort((a, b) => a.x - b.x);
+      if (ed.length > 1) P.stroke(KA, ed, 1, { cap: false });
+      // a dewdrop on the leaf
+      const DW = c.L('dew', M.light, kz + 0.02, { form: 'glow', noInk: true, noLine: true });
+      const dq = c.pr(at(KF, 4, 2.2, 4)); P.dot(DW, dq.x, dq.y, 4); P.dot(DW, dq.x, dq.y - 1, 5);
+    } else volume(c, KA, [ring(KF, 0, SKIN === 'pagoda' ? 9 : 8, SKIN === 'pagoda' ? 9 : 8, 18), ring(KF, 2.6, 5, 5, 14), ring(KF, SKIN === 'pagoda' ? 8.4 : 6.4, 0.6, 0.6, 6)]);
+    const apex = c.pr(at(KF, 0, SKIN === 'pagoda' ? 8.4 : 6.4, 0));
+    if (SKIN === 'pagoda') {
+      // gilded finial and bells hanging from the hat rim
+      const FN = c.L('hatFinial', MX.gild, kz + 0.03, { form: 'metal', sep: true });
+      P.stroke(FN, [apex, add2(apex, { x: 0, y: -4 })], [1.4, 0.6]);
+      P.ellipse(FN, add2(apex, { x: 0, y: -1.5 }), 1.5, 0.8);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.5;
+        const e = at(KF, Math.cos(a) * 9, -0.3, Math.sin(a) * 9);
+        if (zOf(c, e) < zOf(c, KF.o) - 0.5) continue;
+        const bq = add2(c.pr(e), { x: 0, y: 2.4 });
+        P.line(FN, c.pr(e), bq, 3);
+        P.ellipse(FN, bq, 0.9, 1);
+      }
+    }
+    if (SKIN !== 'lotus') for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; const e = at(KF, Math.cos(a) * 8, 0, Math.sin(a) * 8); if (zOf(c, e) > zOf(c, KF.o) - 1) P.line(KA, apex, c.pr(e), 1, true); }
+    const brim = (SKIN === 'lotus' ? [] : ring(KF, 0, SKIN === 'pagoda' ? 9 : 8, SKIN === 'pagoda' ? 9 : 8, 24)).filter((q) => zOf(c, q) > zOf(c, KF.o) - 0.3).map((q) => c.pr(q)).sort((a, b) => a.x - b.x);
     if (brim.length > 1) P.stroke(KA, brim, 1, { cap: false });
     const CD = c.L('kasaKnot', M.red, kz + 0.01, { form: 'round', sep: true });
     P.ellipse(CD, apex, 1.4, 1.2);
@@ -265,5 +381,7 @@ const H: Hero2 = {
   anims: A,
 
   draw,
+  skins: ['lotus', 'pagoda'],
+  skin: (id) => { SKIN = id; swapMats(M, SWAPS[id], INK); },
 };
 export default H;

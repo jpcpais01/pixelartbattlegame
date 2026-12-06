@@ -14,6 +14,7 @@ import { ramp, tones } from './color';
 import { type Pose, type V3, va, vs, vm, vn, vlerp, vcross } from './pose';
 import { at, ring, volume, facing } from './kit';
 import { body, squash, zOf, leg, arm, face, band, smearArc, n, v3, type Dims } from './human';
+import { swapMats, mats } from './skin';
 
 const M = {
   skin: { ramp: ramp('#e8c8d8', { shift: 8, cool: 280, spread: 0.8 }) } as Mat,
@@ -34,6 +35,48 @@ const M = {
 };
 const INK: [number, number, number] = [24, 16, 36];
 for (const m of Object.values(M)) if (!m.ink) m.ink = [0, 1, 2].map((i) => Math.round(m.ramp[0][i] * 0.5 + INK[i] * 0.5)) as [number, number, number];
+
+// ------------------------------------------------------------------ skins
+// luna: Luna Moth (epic) - pale jade wings with long swallowtail streamers, moonlit silver glaive
+// queen: Death's-Head Queen (legendary) - vast jagged black-and-gold wings marked with skulls, a gold crown, a crimson glaive, ember dust
+let SKIN = '';
+const MX = mats({
+  bone: { ramp: ramp('#f0e6cc', { shift: 7, cool: 30 }), form: 'flat' } as Mat,
+  crown: { ramp: ramp('#f0c048', { shift: 10, cool: 10 }), form: 'metal' } as Mat,
+  gem: { ramp: tones('#6a0a14', '#a01a24', '#e0303a', '#ff7a7a', '#ffd0d0', '#ffffff'), form: 'flat', emis: 0.6 } as Mat,
+}, INK);
+const SWAPS: Record<string, Record<string, Mat>> = {
+  luna: {
+    wing: { ramp: ramp('#9ad8b0', { shift: 9, cool: 170, spread: 1.1 }) },
+    wing2: { ramp: ramp('#b4e8c4', { shift: 9, cool: 160 }) },
+    spot: { ramp: ramp('#c8a0e8', { shift: 9, cool: 280 }), form: 'flat' },
+    pupil: { ramp: ramp('#4a3a6a', { shift: 4 }), form: 'flat' },
+    vein: { ramp: ramp('#5a8a6a', { shift: 4 }), form: 'flat' },
+    suit: { ramp: ramp('#3e6a5a', { shift: 9, cool: 180 }) },
+    hair: { ramp: ramp('#8c78c0', { shift: 9, cool: 260 }) },
+    antM: { ramp: ramp('#e8e0b0', { shift: 8 }) },
+    moon: { ramp: tones('#3a6a5a', '#6aa88a', '#a8e0c4', '#d8f8e8', '#f4fff8', '#ffffff'), form: 'metal' },
+    dust: { ramp: tones('#7ae8a8', '#a8f0c4', '#d0ffe0', '#f0fff4', '#ffffff', '#ffffff'), form: 'glow', emis: 1 },
+    eye: { ramp: tones('#1a1030', '#1a1030', '#2a2048', '#5ad0a0', '#ffffff', '#ffffff'), form: 'flat' },
+  },
+  queen: {
+    wing: { ramp: ramp('#2e2630', { shift: 8, spread: 1.6 }) },
+    wing2: { ramp: ramp('#c8902a', { shift: 10, cool: 10 }) },
+    spot: { ramp: ramp('#f0e6cc', { shift: 7, cool: 30 }), form: 'flat' },
+    pupil: { ramp: ramp('#1a1418', { shift: 4 }), form: 'flat' },
+    vein: { ramp: ramp('#d8a03a', { shift: 6 }), form: 'flat' },
+    suit: { ramp: ramp('#2a2228', { shift: 8, spread: 1.4 }) },
+    hair: { ramp: ramp('#1e1820', { shift: 8, spread: 1.6 }) },
+    fur: { ramp: tones('#7a5a2a', '#b88a3a', '#e8b84a', '#f8dc88', '#fff4d0', '#ffffff') },
+    antM: { ramp: ramp('#e8b84a', { shift: 10 }) },
+    moon: { ramp: tones('#4a0a14', '#8a1a24', '#c8303a', '#f06a6a', '#ffc0c0', '#ffffff'), form: 'metal', emis: 0.3 },
+    dust: { ramp: tones('#c82a10', '#ff5a2a', '#ff9a4a', '#ffd08a', '#fff4d0', '#ffffff'), form: 'glow', emis: 1 },
+    smear: { ramp: tones('#8a1a24', '#c8303a', '#f06a6a', '#ffc0c0', '#fff0f0', '#ffffff'), form: 'flat', ink: [120, 20, 30] },
+    eye: { ramp: tones('#1a1030', '#1a1030', '#2a2048', '#ff4a3a', '#ffffff', '#ffffff'), form: 'flat' },
+  },
+};
+/** a tiny skull: the death's-head mark */
+const SKULL = ['.555.', '55555', '5.5.5', '55555', '.5.5.'];
 
 const D: Dims = { shin: 10, thigh: 10, upper: 8, fore: 8, ank: 2.4, hipW: 3, shW: 5.6, chest: 10, head: 15.4, hs: 1.1 };
 
@@ -60,16 +103,26 @@ function draw(c: Ctx) {
     const f = flap * (upper ? 1 : 0.85);
     const out = vn(va(vm(vn(Fc.x), sx * Math.cos(f)), vm(vn(Fc.z), -Math.sin(f) * 1.0)));
     const up = vn(va(vm(vn(Fc.y), 1), vm(vn(Fc.z), -0.25)));
-    const W = (u: number, v: number) => va(root, va(vm(out, u), vm(up, v)));
-    const shape: [number, number][] = upper
+    const K = SKIN === 'queen' ? (upper ? 1.4 : 1.25) : SKIN === 'luna' ? 1.1 : 1;
+    const W = (u: number, v: number) => va(root, va(vm(out, u * K), vm(up, v * K)));
+    let shape: [number, number][] = upper
       ? [[0, 0], [4, 7], [10, 12], [16, 13], [19, 9], [17, 3], [12, -1], [5, -2]]
       : [[0, 0], [5, -1], [10, -5], [12, -10], [9, -13], [4, -9], [1, -4]];
+    if (SKIN === 'luna' && !upper) {
+      // the swallowtail streamer, swaying behind
+      const sw = Math.sin(c.t * Math.PI * 2 + sx) * 2;
+      shape = [[0, 0], [5, -1], [10, -5], [12, -10], [12.5 + sw * 0.3, -16], [13 + sw, -23], [11.4 + sw, -24.5], [10.4 + sw * 0.5, -17], [8.6, -13], [4, -9], [1, -4]];
+    }
+    if (SKIN === 'queen') shape = upper
+      ? [[0, 0], [3, 8], [8, 14], [14, 15], [17, 17.5], [19, 13], [21.5, 11], [19, 7], [20, 3], [16, 2], [14, -1.5], [9, -0.5], [5, -2.5]]
+      : [[0, 0], [5, -1], [9, -4], [13, -5.5], [11, -8], [12.5, -12], [8.5, -11], [7, -14], [4, -9], [1, -4]];
     const pts = shape.map(([u, v]) => W(u, v));
     const mid = W(upper ? 10 : 7, upper ? 5 : -6);
     const z = zOf(c, mid) - (facing(c, vm(vn(Fc.z), -1)) > 0.2 ? -0.2 : 0.8) + (upper ? 0.05 : 0);
     const nm = (upper ? 'wingU' : 'wingD') + sx;
     const WL = c.L(nm, upper ? M.wing : M.wing2, z, { form: 'round', shade: 0.6 });
-    P.blob(WL, pts.map((q) => c.pr(q)));
+    if (SKIN === 'queen') P.poly(WL, pts.map((q) => c.pr(q)));
+    else P.blob(WL, pts.map((q) => c.pr(q)));
     // a light rim on the leading edge
     const RM = c.L(nm + 'rim', M.fur, z + 0.01, { form: 'flat', noLine: true, clip: WL });
     P.stroke(RM, (upper ? [[4, 7], [10, 12], [16, 13], [19, 9]] : [[9, -13], [12, -10], [10, -5]]).map(([u, v]) => c.pr(W(u as number, v as number))), 1.5, { cap: false });
@@ -80,6 +133,13 @@ function draw(c: Ctx) {
     const ec = c.pr(W(upper ? 11.5 : 7.5, upper ? 6.5 : -7));
     const sz = upper ? 3.4 : 2.2;
     const SP = c.L(nm + 'spot', M.spot, z + 0.015, { form: 'flat', noLine: true, clip: WL });
+    if (SKIN === 'queen') {
+      // gold bands across the black wing, and a skull where the eyespot was
+      const GB = c.L(nm + 'band', M.wing2, z + 0.013, { form: 'flat', noLine: true, clip: WL });
+      if (upper) P.stroke(GB, [c.pr(W(5, 9)), c.pr(W(11, 11)), c.pr(W(18, 9))], 2.2);
+      if (upper) { const BN = c.L(nm + 'skull', MX.bone, z + 0.02, { form: 'flat', noLine: true, clip: WL }); P.stamp(BN, SKULL, { '5': 4 }, ec); return; }
+      return;
+    }
     P.ellipse(SP, ec, sz, sz * 0.9);
     const PU = c.L(nm + 'pupil', M.pupil, z + 0.02, { form: 'flat', noLine: true, clip: SP });
     P.ellipse(PU, ec, sz * 0.45, sz * 0.45);
@@ -202,8 +262,9 @@ function draw(c: Ctx) {
   for (const sx of [-1, 1]) {
     const tw = n(p, 'ant') * (sx > 0 ? 0.6 : 0.3);
     const root = at(Fh, sx * 2.2, 6.4, 3.6);
-    const mid = at(Fh, sx * (4 + tw), 11, 3);
-    const tip = at(Fh, sx * (8 + tw * 2), 11.5, -1.5);
+    const ak = SKIN === 'queen' ? 1.35 : 1;
+    const mid = va(root, vm(vs(at(Fh, sx * (4 + tw), 11, 3), root), ak));
+    const tip = va(root, vm(vs(at(Fh, sx * (8 + tw * 2), 11.5, -1.5), root), ak));
     const az = facing(c, vm(vn(Fh.z), 1)) > -0.2 ? hz + 0.35 : hz - 0.8;
     const AN = c.L('ant' + sx, M.antM, az, { form: 'round', sep: true });
     const path = [c.pr(root), c.pr(mid), c.pr(tip)];
@@ -217,6 +278,26 @@ function draw(c: Ctx) {
       P.line(AN, q, add2(q, { x: sx * len * 0.3 - len * 0.2, y: len }), 3);
       P.line(AN, q, add2(q, { x: sx * len * 0.3 + len * 0.6, y: -len * 0.3 }), 3);
     }
+  }
+  if (SKIN === 'queen') {
+    // a gold crown of moth-wing points with a red gem
+    const CR = c.L('crown', MX.crown, hz + 0.4, { form: 'metal', sep: true });
+    const pts: V3[] = [];
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const tall = i % 2 === 0 ? (Math.cos(a) > 0.5 ? 5.6 : 3.6) : 0.8;
+      pts.push(at(Fh, Math.sin(a) * 5.6, 6.2 + tall, Math.cos(a) * 5.4));
+    }
+    const base = ring(Fh, 6, 5.6, 5.4, 16);
+    const front = base.filter((q) => zOf(c, q) > zOf(c, Fh.o) - 1).map((q) => c.pr(q)).sort((a, b) => a.x - b.x);
+    for (let i = 0; i < 10; i += 2) {
+      const a = (i / 10) * Math.PI * 2;
+      const b0 = at(Fh, Math.sin(a - 0.3) * 5.6, 6, Math.cos(a - 0.3) * 5.4), b1 = at(Fh, Math.sin(a + 0.3) * 5.6, 6, Math.cos(a + 0.3) * 5.4);
+      P.poly(CR, [c.pr(b0), c.pr(pts[i]), c.pr(b1)]);
+    }
+    if (front.length > 1) P.stroke(CR, front, 1.8, { cap: false });
+    const g3 = at(Fh, 0, 7.6, 5.6);
+    if (facing(c, vs(g3, Fh.o)) > 0) { const GM = c.L('crownGem', MX.gem, hz + 0.42, { form: 'flat', noLine: true }); const q = c.pr(g3); P.dot(GM, q.x, q.y, 3); P.dot(GM, q.x + 1, q.y, 4); P.dot(GM, q.x, q.y + 1, 2); }
   }
   if (facing(c, Fh.z) > 0.3) {
     const mq = c.pr(at(Fh, 0, -4.4, 6.8));
@@ -264,5 +345,7 @@ const H: Hero2 = {
   anims: A,
 
   draw,
+  skins: ['luna', 'queen'],
+  skin: (id) => { SKIN = id; swapMats(M, SWAPS[id], INK); },
 };
 export default H;

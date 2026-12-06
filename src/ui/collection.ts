@@ -46,7 +46,7 @@ function heroDetail(body: HTMLElement, hub: Hub, hero: HeroId) {
     if (dragX === null || !anim) return;
     acc += e.clientX - dragX; dragX = e.clientX;
     const step = 22 * U.px;
-    while (Math.abs(acc) >= step) { const d = acc > 0 ? -1 : 1; anim.turn(d); facing = (facing + d + 8) % 8; acc -= Math.sign(acc) * step; sfx.play('click', 0.25, 1.5); }
+    while (Math.abs(acc) >= step) { const d = acc > 0 ? 1 : -1; anim.turn(d); facing = (facing + d + 8) % 8; acc -= Math.sign(acc) * step; sfx.play('click', 0.25, 1.5); }
   });
   const up = () => { dragX = null; };
   stage.addEventListener('pointerup', up);

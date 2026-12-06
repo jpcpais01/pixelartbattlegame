@@ -1,19 +1,19 @@
 /**
  * Bakes a painter hero (tools/pix2/<id>.ts) into the game's atlas format with 8 facings:
- * 0..4 are drawn (S, SE, E, NE, N); 5..7 (NW, W, SW) are 3..1 mirrored, normals flipped.
+ * every facing is painted for real (0 S, 1 SE, 2 E, 3 NE, 4 N, 5 NW, 6 W, 7 SW): no mirroring,
+ * so weapon hands and one-sided gear keep their true side.
  *   public/art/heroes/<id>.png + _n.png + _ui.png, src/gen/heroes/<id>.json
  * Usage: tsx tools/pix2/bake.ts halvard   (then python3 tools/webp.py to convert)
  */
 import { PNG } from 'pngjs';
 import fs from 'node:fs';
-import { HEROES2 } from './heroes';
+import { heroArg } from './heroes';
 import { drawFrame, strandsFor, frameT, type Hero2 } from './hero';
 import type { V3 } from './pose';
 import { PPU as GAME_PPU } from '../../src/render/proj';
 
-const id = process.argv[2] ?? 'halvard';
-const H = HEROES2[id];
-if (!H) throw new Error('unknown hero ' + id);
+const { H, id: baseId, skin: skinId, key: id } = heroArg(process.argv[2] ?? 'halvard');
+void baseId;
 const DIRS = 8;
 const ST = strandsFor(H);
 
@@ -55,7 +55,7 @@ const items: Item[] = [];
 const pts: Record<string, Record<string, [number, number]>[][]> = {};
 for (const [an, spec] of Object.entries(H.anims)) {
   pts[an] = Array.from({ length: DIRS }, () => []);
-  for (let d = 0; d <= 4; d++) {
+  for (let d = 0; d < DIRS; d++) {
     for (let f = 0; f < spec.frames; f++) {
       const { P, marks, pr } = drawFrame(H, an, f, d, ST, CW, CH, AX, AY);
       const { color, nrm } = P.render();
@@ -63,14 +63,10 @@ for (const [an, spec] of Object.entries(H.anims)) {
       items.push(it);
       const pp = Object.fromEntries(Object.entries(marks).map(([k, q]) => { const s = pr(q as V3); return [k, [Math.round(s.x - AX), Math.round(s.y - AY)] as [number, number]]; }));
       pts[an][d][f] = pp;
-      if (d >= 1 && d <= 3) {
-        items.push(mirror(it, `${an}|${8 - d}|${f}`));
-        pts[an][8 - d][f] = Object.fromEntries(Object.entries(pp).map(([k, [x, y]]) => [k, [-x, y] as [number, number]]));
-      }
     }
   }
 }
-void frameT;
+void frameT; void mirror;
 
 // portrait (head, 2x), splash (victory, ~2.4x), all from the same drawing
 function big(k: number, an: string, f: number, d: number, W: number, Hh: number, ax: number, ay: number) {
@@ -99,18 +95,23 @@ function big(k: number, an: string, f: number, d: number, W: number, Hh: number,
 
 // shelf pack
 const order = items.map((_, i) => i).sort((a, b) => items[b].h - items[a].h);
-const MAXW = 2048;
-let x = 0, y = 0, rowH = 0, W = 0;
-const pos: [number, number][] = [];
-for (const i of order) {
-  const it = items[i];
-  if (x + it.w + 1 > MAXW) { x = 0; y += rowH + 1; rowH = 0; }
-  pos[i] = [x, y];
-  x += it.w + 1;
-  rowH = Math.max(rowH, it.h);
-  W = Math.max(W, x);
+// shelf pack 2048 wide; big skins that would pass 4096 tall go 4096 wide (phones cap textures at 4096)
+function pack(MAXW: number) {
+  let x = 0, y = 0, rowH = 0, W = 0;
+  const pos: [number, number][] = [];
+  for (const i of order) {
+    const it = items[i];
+    if (x + it.w + 1 > MAXW) { x = 0; y += rowH + 1; rowH = 0; }
+    pos[i] = [x, y];
+    x += it.w + 1;
+    rowH = Math.max(rowH, it.h);
+    W = Math.max(W, x);
+  }
+  return { pos, W, AH: y + rowH };
 }
-const AH = y + rowH;
+let packed = pack(2048);
+if (packed.AH > 4096) packed = pack(4096);
+const { pos, W, AH } = packed;
 const pc = new PNG({ width: W, height: AH }), pn = new PNG({ width: W, height: AH });
 pc.data.fill(0); pn.data.fill(0);
 // run loops per world unit: H.stride is loops per drawn pixel at scale 1; sprites draw 1:1 in game pixels
@@ -148,6 +149,13 @@ fs.writeFileSync(`public/art/heroes/${id}_n.png`, PNG.sync.write(pn, { colorType
   meta.portrait = [0, 0, por.w, por.h, 0, 0];
   meta.card = [place[1][1], 0, card.w, card.h, card.ox, card.oy];
   meta.splash = [place[2][1], 0, spl.w, spl.h, spl.ox, spl.oy];
+}
+if (skinId) {
+  // skins share the base skeleton points: ship only what differs (rects, sizes)
+  const lean = { size: meta.size, portrait: meta.portrait, card: meta.card, splash: meta.splash, anims: Object.fromEntries(Object.entries(anims).map(([k, a]) => [k, a.dirs])) };
+  fs.writeFileSync(`public/art/heroes/${id}.json`, JSON.stringify(lean));
+  console.log(`${id}: ${items.length} frames, atlas ${W}x${AH}, ${Date.now() - t0}ms`);
+  process.exit(0);
 }
 fs.writeFileSync(`src/gen/heroes/${id}.json`, JSON.stringify(meta));
 const ids = fs.readdirSync('src/gen/heroes').filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();

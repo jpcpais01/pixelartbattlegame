@@ -1,9 +1,9 @@
 import { PNG } from 'pngjs';
 import fs from 'node:fs';
-import { HEROES2 } from './heroes';
+import { heroArg } from './heroes';
 import { drawFrame, strandsFor } from './hero';
 const [id, d = '1', out = '/tmp/strip.png', sc = '3'] = process.argv.slice(2);
-const H = HEROES2[id]; const ST = strandsFor(H); const S = +sc;
+const { H } = heroArg(id); const ST = strandsFor(H); const S = +sc;
 const rows = Object.entries(H.anims);
 const maxF = Math.max(...rows.map(([, a]) => a.frames));
 const png = new PNG({ width: H.W * maxF * S, height: H.H * rows.length * S });

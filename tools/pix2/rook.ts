@@ -14,6 +14,7 @@ import { ramp, tones } from './color';
 import { type Pose, type V3, va, vs, vm, vn, vlerp, vcross } from './pose';
 import { at, ring, volume, facing, hull } from './kit';
 import { body, squash, zOf, leg, arm, band, n, v3, type Dims } from './human';
+import { swapMats, mats } from './skin';
 
 const M = {
   burlap: { ramp: ramp('#c8a46a', { shift: 8, cool: 20 }) } as Mat,
@@ -33,6 +34,44 @@ const M = {
 };
 const INK: [number, number, number] = [26, 20, 26];
 for (const m of Object.values(M)) if (!m.ink) m.ink = [0, 1, 2].map((i) => Math.round(m.ramp[0][i] * 0.5 + INK[i] * 0.5)) as [number, number, number];
+
+// ------------------------------------------------------------------ skins
+// pumpkin: Harvest King (epic) - a carved jack-o'-lantern head with stem and curling vine, a gourd lantern, harvest coat
+// plague: Plague Crow Lord (legendary) - beaked plague mask with glowing lenses, tall hat, crow-feather mantle, crow-skull staff, violet flame
+let SKIN = '';
+const MX = mats({
+  pumpkin: { ramp: ramp('#e8782a', { shift: 10, cool: 330, warm: 50 }), form: 'round' } as Mat,
+  stem: { ramp: ramp('#5a6a2a', { shift: 9 }), form: 'cyl' } as Mat,
+  vine: { ramp: ramp('#5a9a3a', { shift: 10, cool: 190 }), form: 'flat' } as Mat,
+  bone: { ramp: ramp('#e6dcc4', { shift: 7, cool: 30 }), form: 'round' } as Mat,
+  hood: { ramp: ramp('#2a2236', { shift: 8, spread: 1.4 }), form: 'round' } as Mat,
+  feather: { ramp: ramp('#34344e', { shift: 9, spread: 1.8, cool: 260 }), form: 'round' } as Mat,
+  lens: { ramp: tones('#6a1aa0', '#9a3ad8', '#c070ff', '#e0b0ff', '#f6e8ff', '#ffffff'), form: 'glow', emis: 1 } as Mat,
+}, INK);
+const SWAPS: Record<string, Record<string, Mat>> = {
+  pumpkin: {
+    coat: { ramp: ramp('#5a2e4a', { shift: 9, cool: 280 }) },
+    patch: { ramp: ramp('#d0702a', { shift: 8 }) },
+    patch2: { ramp: ramp('#c8a030', { shift: 8 }) },
+    hat: { ramp: ramp('#3a2a1e', { shift: 8 }) },
+    band: { ramp: ramp('#3a6a2a', { shift: 8 }) },
+    pants: { ramp: ramp('#4a3a2a', { shift: 8 }) },
+  },
+  plague: {
+    coat: { ramp: ramp('#4a3a6a', { shift: 10, spread: 1.4, cool: 260 }) },
+    patch: { ramp: ramp('#4a2a5a', { shift: 8 }) },
+    patch2: { ramp: ramp('#3a3050', { shift: 8 }) },
+    hat: { ramp: ramp('#2e2840', { shift: 9, spread: 1.6 }) },
+    band: { ramp: tones('#5a1a8a', '#8a3ac8', '#b060f0', '#d8a0ff', '#f0e0ff', '#ffffff'), emis: 0.7 },
+    pants: { ramp: ramp('#3a3048', { shift: 8 }) },
+    burlap: { ramp: ramp('#3a3048', { shift: 8 }) },
+    straw: { ramp: ramp('#4a4060', { shift: 8, spread: 1.4 }) },
+    wood: { ramp: ramp('#3a2a3a', { shift: 8, spread: 1.3 }), form: 'cyl' },
+    iron: { ramp: ramp('#6a6080', { shift: 6, spread: 1.3 }), form: 'metal' },
+    ember: { ramp: tones('#6a1aa0', '#9a3ad8', '#c070ff', '#e0b0ff', '#f6e8ff', '#ffffff'), form: 'glow', emis: 1 },
+    beak: { ramp: ramp('#c8b890', { shift: 8 }), form: 'flat' },
+  },
+};
 
 const D: Dims = { shin: 10.5, thigh: 10.5, upper: 9, fore: 9, ank: 2, hipW: 3, shW: 6.8, chest: 11, head: 16.8, hs: 1.08 };
 
@@ -107,11 +146,11 @@ function draw(c: Ctx) {
   band(c, RP, Fc, -3.6, 5.3, 4.2, 1.8);
 
   // ---------------------------------------------------------------- crow on the right shoulder
-  const crowDraw = () => {
+  const crowDraw = (sx = 1) => {
     const cs = n(p, 'crow');
     if (cs > 1.5) return; // flown off (the effect draws the swarm)
-    const o = at(Fc, -6.4, 10.5, -0.5);
-    const cz = zOf(c, o) + 0.6;
+    const o = at(Fc, -6.4 * sx, 10.5, -0.5);
+    const cz = zOf(c, o) + (SKIN === 'plague' ? 1.6 : 0.6);
     const CR = c.L('crow', M.crow, cz, { form: 'round' });
     const fwd = vn(va(Fc.z, vm(Fc.x, -0.2)));
     const head = va(o, va(vm(fwd, 2.6), [0, 3.6 + cs * 0.8, 0]));
@@ -158,12 +197,35 @@ function draw(c: Ctx) {
     const LT = c.L('lantern', M.iron, sz + 0.05, { form: 'metal' });
     P.line(LT, c.pr(crook), c.pr(va(lo, [0, 2.6, 0])), 2);
     const lq = c.pr(lo);
-    P.poly(LT, [add2(lq, { x: -2.5, y: -3 }), add2(lq, { x: 2.5, y: -3 }), add2(lq, { x: 3, y: 2.5 }), add2(lq, { x: -3, y: 2.5 })]);
     const lamp = n(p, 'lamp');
+    if (SKIN === 'pumpkin') {
+      // a little jack-o'-lantern hangs from the crook
+      const PK = c.L('gourd', MX.pumpkin, sz + 0.05, { form: 'round' });
+      P.ellipse(PK, add2(lq, { x: 0, y: 0.5 }), 4.2, 3.4);
+      P.line(PK, add2(lq, { x: -1.5, y: -2.5 }), add2(lq, { x: -1.5, y: 3 }), 2, true);
+      P.line(PK, add2(lq, { x: 1.5, y: -2.5 }), add2(lq, { x: 1.5, y: 3 }), 2, true);
+      const GF = c.L('gourdFace', M.ember, sz + 0.06, { form: 'glow', clip: PK, noInk: true, noLine: true });
+      const t = lamp > 0.6 ? 0 : -1;
+      P.dot(GF, lq.x - 1.5, lq.y - 0.5, 4 + t); P.dot(GF, lq.x + 1.5, lq.y - 0.5, 4 + t);
+      P.line(GF, add2(lq, { x: -2, y: 1.6 }), add2(lq, { x: 2, y: 1.6 }), 4 + t);
+      const STM = c.L('gourdStem', MX.stem, sz + 0.07, { form: 'cyl' });
+      P.line(STM, add2(lq, { x: 0, y: -3 }), add2(lq, { x: 0.5, y: -4.5 }), 3);
+    } else if (SKIN === 'plague') {
+      // a crow skull lashed to the crook, and an iron cage of violet fire below it
+      const SKL = c.L('skull', MX.bone, sz + 0.08, { form: 'round', sep: true });
+      const sk = c.pr(va(crook, [0, 1.6, 0]));
+      P.ellipse(SKL, sk, 2.6, 2.2);
+      P.stroke(SKL, [add2(sk, { x: 1.6, y: 0.4 }), add2(sk, { x: 6, y: 2.2 })], [2, 0.6]);
+      P.dot(SKL, sk.x - 0.5, sk.y - 0.3, 0); P.dot(SKL, sk.x + 0.5, sk.y - 0.3, 0);
+      P.poly(LT, [add2(lq, { x: -2.5, y: -3.5 }), add2(lq, { x: 2.5, y: -3.5 }), add2(lq, { x: 3, y: 3 }), add2(lq, { x: 0, y: 4.5 }), add2(lq, { x: -3, y: 3 })]);
+    } else P.poly(LT, [add2(lq, { x: -2.5, y: -3 }), add2(lq, { x: 2.5, y: -3 }), add2(lq, { x: 3, y: 2.5 }), add2(lq, { x: -3, y: 2.5 })]);
+    if (SKIN !== 'pumpkin') {
     const GL = c.L('flame', M.ember, sz + 0.06, { form: 'glow', clip: LT, noInk: true, noLine: true });
     P.poly(GL, [add2(lq, { x: -1.5, y: -2 }), add2(lq, { x: 1.5, y: -2 }), add2(lq, { x: 2, y: 1.5 }), add2(lq, { x: -2, y: 1.5 })]);
     if (lamp < 0.6) P.toneIn(GL, [add2(lq, { x: -3, y: -3 }), add2(lq, { x: 3, y: -3 }), add2(lq, { x: 3, y: -0.5 }), add2(lq, { x: -3, y: -0.5 })], 2);
     P.line(LT, add2(lq, { x: 0, y: -2 }), add2(lq, { x: 0, y: 2 }), 1, true);
+    if (SKIN === 'plague') P.line(LT, add2(lq, { x: -2, y: 0.5 }), add2(lq, { x: 2, y: 0.5 }), 1, true);
+    }
     if (lamp > 0.9) {
       const HL = c.L('halo', M.ember, sz + 0.07, { form: 'glow', noInk: true, noLine: true, noCast: true });
       for (const [dx, dy] of [[-5, 0], [5, 0], [0, -6], [0, 5], [-4, -4], [4, -4], [-4, 4], [4, 4]] as [number, number][]) P.dot(HL, lq.x + dx, lq.y + dy, (c.f + dx) % 2 ? 3 : 4);
@@ -171,15 +233,114 @@ function draw(c: Ctx) {
     return { tip: lo, sz };
   })();
 
+  // ---------------------------------------------------------------- skin heads
+  function pumpkinHead(hz: number, hf: number) {
+    // a fat ribbed pumpkin, carved and lit from inside
+    const PK = c.L('pumpkin', MX.pumpkin, hz, { form: 'round' });
+    const rings = [ring(Fh, 5.6, 5.4, 5.2, 18), ring(Fh, 2, 8.6, 8, 18), ring(Fh, -2.6, 8.8, 8.2, 18), ring(Fh, -6.4, 5.8, 5.6, 18)];
+    volume(c, PK, rings);
+    // ribs: meridians on the visible side
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const mer = [5.6, 2, -2.6, -6.4].map((y, i) => at(Fh, Math.cos(a) * [5.4, 8.6, 8.8, 5.8][i], y, Math.sin(a) * [5.2, 8, 8.2, 5.6][i]));
+      if (facing(c, vs(mer[1], Fh.o)) < 0.05) continue;
+      P.lines(PK, mer.map((q) => c.pr(q)), 2, true);
+    }
+    // stem + leaf + a curling vine
+    const st = at(Fh, 0, 5.6, 0), stTop = at(Fh, 1.2, 9.4, -0.6);
+    const STM = c.L('stem', MX.stem, hz + 0.3, { form: 'cyl' });
+    P.stroke(STM, [c.pr(st), c.pr(vlerp(st, stTop, 0.5)), c.pr(stTop), c.pr(va(stTop, [1.8, 0.4, 0]))], [3.4, 2.8, 2.2, 1.6]);
+    const LF = c.L('leaf', MX.vine, hz + (hf > 0 ? 0.32 : -0.3), { form: 'flat' });
+    const lr = at(Fh, -1, 6.2, 0.5), ltip = at(Fh, -7, 8.6, 1.5);
+    P.blob(LF, [c.pr(lr), c.pr(va(vlerp(lr, ltip, 0.5), [0, 2.2, 0])), c.pr(ltip), c.pr(va(vlerp(lr, ltip, 0.5), [0, -1.4, 0]))]);
+    P.line(LF, c.pr(lr), c.pr(ltip), 2, true);
+    const vine = [at(Fh, 1, 6, -0.5), at(Fh, 4, 8, -2), at(Fh, 6.5, 7, -1), at(Fh, 6.4, 5, 0.5), at(Fh, 4.8, 5.4, 1.2)];
+    P.lines(c.L('vine', MX.vine, hz + 0.31, { form: 'flat' }), vine.map((q) => c.pr(q)), 3);
+    if (hf > -0.1) {
+      // carved face: triangle eyes, a jagged grin, all glowing
+      const GF = c.L('carve', M.ember, hz + 0.1, { form: 'glow', noInk: true, noLine: true, clip: PK });
+      const tri = (x: number) => [at(Fh, x - 2, 1.8, 8.4), at(Fh, x + 2, 1.8, 8.4), at(Fh, x, -1.2, 8.8)];
+      for (const x of [-3.2, 3.2]) { const t = tri(x); if (facing(c, vs(t[2], Fh.o)) > 0.15) P.poly(GF, t.map((q) => c.pr(q))); }
+      const mouth: V3[] = [at(Fh, -5.4, -2.6, 7), at(Fh, -3, -3.4, 8.2), at(Fh, -2, -2.6, 8.6), at(Fh, 0, -3.6, 8.8), at(Fh, 2, -2.6, 8.6), at(Fh, 3, -3.4, 8.2), at(Fh, 5.4, -2.6, 7), at(Fh, 3.6, -5.6, 7.8), at(Fh, 1.4, -5, 8.4), at(Fh, 0, -6, 8.4), at(Fh, -1.4, -5, 8.4), at(Fh, -3.6, -5.6, 7.8)];
+      const vis = mouth.filter((q) => facing(c, vs(q, Fh.o)) > 0.1);
+      if (vis.length > 2) P.poly(GF, vis.map((q) => c.pr(q)));
+    }
+  }
+  function plagueHead(hz: number, hf: number) {
+    // hood
+    const HO = c.L('hood', MX.hood, hz - 0.2, { form: 'round' });
+    volume(c, HO, [ring(Fh, 6, 5.4, 5.6, 14, -0.8), ring(Fh, 0, 7.4, 7.2, 14, -0.8), ring(Fh, -6, 8.2, 7.6, 14, -1)]);
+    // bone mask with a long curved beak and glowing round lenses
+    const MK = c.L('mask', MX.bone, hz + 0.1, { form: 'round', sep: true });
+    const fwd = vn(Fh.z);
+    if (hf > -0.4) {
+      const face = [at(Fh, -5, 3.4, 4.8), at(Fh, 5, 3.4, 4.8), at(Fh, 5.6, -2, 4.6), at(Fh, 0, -3.4, 6.4), at(Fh, -5.6, -2, 4.6)];
+      const vis = face.filter((q) => facing(c, vs(q, Fh.o)) > -0.25);
+      if (vis.length > 2) P.poly(MK, hull(vis.map((q) => c.pr(q))));
+    }
+    const b0 = at(Fh, 0, -0.5, 6), b1 = va(b0, va(vm(fwd, 6), [0, -2.6, 0])), b2 = va(b0, va(vm(fwd, 11), [0, -6.4, 0]));
+    const BK = c.L('beakM', MX.bone, zOf(c, b1) + 0.3, { form: 'round', sep: true });
+    P.stroke(BK, [c.pr(b0), c.pr(b1), c.pr(b2)], [6, 3.8, 1.2]);
+    P.line(BK, c.pr(va(b0, [0, -1, 0])), c.pr(b2), 2, true);
+    // stitched seam and nostrils on the beak
+    const nq = c.pr(vlerp(b0, b1, 0.55));
+    P.dot(BK, nq.x, nq.y - 1, 1);
+    if (hf > -0.1) {
+      const LN = c.L('lens', MX.lens, hz + 0.15, { form: 'glow', noLine: true });
+      for (const sx of [-2.8, 2.8]) {
+        const e3 = at(Fh, sx, 1, 6.2);
+        if (facing(c, vs(e3, Fh.o)) < 0.1) continue;
+        const q = c.pr(e3);
+        const RM = c.L('lensRim', M.iron, hz + 0.14, { form: 'metal' });
+        P.ellipse(RM, q, 2.4, 2.4);
+        P.ellipse(LN, q, 1.5, 1.5);
+        P.dot(LN, q.x - 0.5, q.y - 0.5, 5);
+      }
+    }
+    // tall hat: flat wide brim and a tall crown with a violet band
+    const HT = c.L('hatBrim', M.hat, hz + 0.4, { form: 'round' });
+    const brim = Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2; return at(Fh, Math.cos(a) * 11.4, 5 + Math.sin(a * 2) * 0.3, Math.sin(a) * 11.4); });
+    P.poly(HT, hull(brim.map((q) => c.pr(q))));
+    const HC = c.L('hatCrown', M.hat, hz + 0.45, { form: 'cyl', sep: true });
+    volume(c, HC, [ring(Fh, 5.2, 5.2, 5.2, 14), ring(Fh, 13.5, 4.8, 4.8, 14)]);
+    const BN = c.L('hatBand', M.band, hz + 0.46, { form: 'cyl', noLine: true, clip: HC });
+    band(c, BN, Fh, 6.6, 5.1, 5.1, 2.2);
+    // a crow feather plume
+    const fo = at(Fh, -3.6, 7.4, 3);
+    const FT = c.L('hatPlume', MX.feather, hz + 0.47, { form: 'round', sep: true });
+    P.stroke(FT, [c.pr(fo), c.pr(va(fo, [-3, 5, -2])), c.pr(va(fo, [-4.4, 9, -4]))], [2.6, 2.4, 0.8]);
+  }
+  /** plague: a ragged mantle of crow feathers over the shoulders */
+  function featherMantle() {
+    const L = c.L('mantleF', MX.feather, tz + 0.8, { form: 'round' });
+    for (let i = 0; i < 15; i++) {
+      const a = Math.PI * 2 * (i / 15);
+      const o = at(Fc, Math.cos(a) * 6.4, 9.4, Math.sin(a) * 4.6);
+      const out = vn(va(vs(o, at(Fc, 0, 12, 0)), [0, -0.6, 0]));
+      const tip = va(o, vm(out, 6.5 + (i % 3) * 1.6));
+      const vis = zOf(c, o) > zOf(c, Fc.o) - 3;
+      P.stroke(vis ? L : c.L('mantleFb', MX.feather, tz - 0.5, { form: 'round' }), [c.pr(o), c.pr(vlerp(o, tip, 0.5)), c.pr(tip)], [4.2, 3.8, 1]);
+    }
+    for (let i = 0; i < 15; i += 2) {
+      const a = Math.PI * 2 * (i / 15);
+      const o = at(Fc, Math.cos(a) * 6.4, 9.4, Math.sin(a) * 4.6);
+      if (zOf(c, o) > zOf(c, Fc.o)) { const q = c.pr(o); P.dot(L, q.x, q.y + 2, 4, true); }
+    }
+  }
+
   // ---------------------------------------------------------------- head: burlap sack, stitched mouth, ember eyes, hat
   const hz = zOf(c, Fh.o) + 1;
   const hf = facing(c, Fh.z);
+  if (SKIN === 'plague') featherMantle();
   // straw collar
-  for (let i = -2; i <= 2; i++) {
+  if (SKIN !== 'plague') for (let i = -2; i <= 2; i++) {
     const a = (i / 2) * 1.2;
     const o = at(Fc, Math.sin(a) * 4, 10.6, Math.cos(a) * 3 * (front > -0.2 ? 1 : -1));
     tuft(c, tz + 0.9, o, vn(va(vs(o, at(Fc, 0, 10, 0)), [0, 0.6, 0])), 0.8);
   }
+  if (SKIN === 'pumpkin') pumpkinHead(hz, hf);
+  else if (SKIN === 'plague') plagueHead(hz, hf);
+  else {
   const HD = c.L('sack', M.burlap, hz, { form: 'round', pattern: (x, y) => (((Math.floor(x) * 3 + Math.floor(y) * 5) % 7) === 0 ? -1 : 0), frame: { o: c.pr(Fh.o), u: { x: 1, y: 0 }, v: { x: 0, y: 1 } } });
   volume(c, HD, [ring(Fh, 5, 5.6, 5.4), ring(Fh, 0, 7, 6.8), ring(Fh, -5, 6.2, 6), ring(Fh, -7.4, 4, 3.6)]);
   // neck tie (the sack cinched at the neck)
@@ -225,7 +386,21 @@ function draw(c: Ctx) {
     const fo = at(Fh, 4, 6.2, 2.5);
     if (facing(c, vs(fo, Fh.o)) > -0.2) { const FT = c.L('feather', M.crow, hz + 0.47, { form: 'round', sep: true }); P.stroke(FT, [c.pr(fo), c.pr(va(fo, [3, 5, -1]))], [2.4, 0.8]); }
   }
+  }
   crowDraw();
+  if (SKIN === 'plague') {
+    crowDraw(-1);
+    // violet will-o'-wisps drifting round the coat hem
+    for (let i = 0; i < 4; i++) {
+      const a = c.t * Math.PI * 2 + (i * Math.PI) / 2;
+      const q = at(Fp, Math.cos(a) * 9, -6 + Math.sin(a * 2 + i) * 2.5, Math.sin(a) * 7);
+      const fz = zOf(c, q);
+      const WL = c.L('wisp' + i, M.ember, fz, { form: 'glow', noInk: true, noLine: true, noCast: true, emis: 1 });
+      const sp = c.pr(q);
+      P.stroke(WL, [add2(sp, { x: 0, y: 2 }), add2(sp, { x: 0.5, y: -0.5 }), add2(sp, { x: -0.5, y: -3.5 })], [3.8, 3, 1]);
+      P.dot(WL, sp.x, sp.y + 1, 5); P.dot(WL, sp.x + 1, sp.y + 1, 4);
+    }
+  }
   restore();
   void hull; void staff; void lerp2;
   return { head: S(Fh.o), chest: S(Fc.o), tip: S(staff.tip), handR: S(B.hR), handL: S(B.hL), lantern: S(staff.tip) };
@@ -259,6 +434,12 @@ const H: Hero2 = {
     tailR: { root: (p) => at(body(p, D).Fp, -4.6, 2, -3), rest: (p) => va(vm(vn(body(p, D).Fp.z), -0.35), [-0.15, -1, 0]), segs: 3, len: 14, stiff: 0.15, damp: 0.82 },
   },
   draw,
+  skins: ['pumpkin', 'plague'],
+  skin: (id) => {
+    SKIN = id;
+    swapMats(M, SWAPS[id], INK);
+    if (id === 'plague') for (const s of ['tailL', 'tailC', 'tailR']) H.strands![s].len *= 1.6;
+  },
 };
 void tones;
 export default H;
