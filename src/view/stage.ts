@@ -53,6 +53,7 @@ export interface VUnit {
 interface UState {
   hitT: number;
   hitK?: number;
+  holdT?: number;
   lastStep?: number;
   deathT: number;
   lastFrame: FrameRect | null;
@@ -139,6 +140,7 @@ export class Stage {
   private flashA = 0;
   private flashD = 0.1;
   private hitstopT = 0;
+  private lastStop = -9;
   private slowT = 0;
   private slowS = 1;
   simSpeedV = 1;
@@ -346,7 +348,13 @@ export class Stage {
       this.shakeT = Math.max(this.shakeT, Math.min(dur, 0.35));
     },
     flash: (col, a, dur) => { this.flashC = col; this.flashA = Math.max(this.flashA, a); this.flashD = dur; },
-    hitstop: (dur) => { this.hitstopT = Math.max(this.hitstopT, dur); },
+    // small hit-stops freeze only the two bodies involved (see 'dmg'); the whole battle pauses only for
+    // big moments, and never twice within 0.6 s, so a crowded fight doesn't stutter
+    hitstop: (dur) => {
+      if (!this.cine && (dur < 0.06 || this.time - this.lastStop < 0.6)) return;
+      this.lastStop = this.time;
+      this.hitstopT = Math.max(this.hitstopT, dur);
+    },
     slowmo: (s, dur) => { this.slowS = s; this.slowT = dur; },
     shock: (x, z, s, v = 140, d = 0.45) => { if (this.shocks.length < 4) this.shocks.push({ x, z, s: s * (this.cine ? 0.7 : 0.45), v, t: 0, d }); },
     ca: (a, dur) => { if (!this.cine) return; this.caA = Math.max(this.caA, a * 0.4); this.caT = Math.max(this.caT, dur); },
@@ -494,12 +502,17 @@ export class Stage {
         const u = b.byId.get(e.u);
         if (!u) break;
         const st = this.state(e.u);
+        const src = b.byId.get(e.src);
         // damage-over-time ticks don't flinch or flash (only real blows do); crits/big hits flash harder
         if (!(e.tag === 'burn' || e.tag === 'bleed' || e.tag === 'poison')) {
           st.hitT = this.time;
           st.hitK = e.crit || e.amount >= u.maxHp * 0.12 ? 0.55 : 0.32;
+          // impact freeze: victim and striker hold their pose for a beat on heavy blows
+          if (e.crit || e.amount >= u.maxHp * 0.12) {
+            st.holdT = this.time + 0.075;
+            if (src && (e.tag === 'attack' || src.melee)) this.state(src.uid).holdT = this.time + 0.05;
+          }
         }
-        const src = b.byId.get(e.src);
         const hf = src ? HERO_FX[src.hero] : undefined;
         const custom = hf?.hit?.(c, e);
         if (!custom) commonFx.hit(c, e);
@@ -752,7 +765,7 @@ export class Stage {
         animT = (this.time * 0.9 + st.idlePh) % 1;
       }
       st.runAt = T;
-      if (frozen && st.lastFrame) anim = '__hold';
+      if ((frozen || this.time < (st.holdT ?? 0)) && st.lastFrame && u.alive) anim = '__hold';
       const flash = Math.max(0, 1 - (this.time - st.hitT) / 0.08) * (st.hitK ?? 0.4);
       let tint: [number, number, number] = [1, 1, 1];
       if (u.has('freeze')) tint = [0.72, 0.9, 1.08];
