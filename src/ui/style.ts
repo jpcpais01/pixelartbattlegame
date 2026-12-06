@@ -207,6 +207,7 @@ function css() {
 /* ---------------------------------------------------------------- battle (minimal) */
 .bvs{position:absolute;top:calc(var(--sat) + ${P(4)});left:50%;transform:translate(-50%,${P(-10)});display:flex;align-items:center;gap:${P(4)};opacity:0;transition:opacity .3s,transform .3s;pointer-events:none}
 .hud.battle .bvs{opacity:1;transform:translate(-50%,0)}
+@media (min-aspect-ratio:4/3){.bvs{left:calc(var(--sal) + ${P(8)});transform:translate(0,${P(-10)})}.hud.battle .bvs{transform:none}}
 .binsp{position:absolute;top:calc(var(--sat) + ${P(31)});left:50%;transform:translate(-50%,${P(-6)});width:${P(128)};padding:${P(5)};display:flex;flex-direction:column;gap:${P(3)};opacity:0;pointer-events:none;transition:opacity .18s,transform .18s,filter .3s}
 .binsp.on{opacity:1;transform:translate(-50%,0)}
 .binsp.dead{filter:grayscale(1) brightness(.75)}
