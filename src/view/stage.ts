@@ -55,6 +55,9 @@ export interface VUnit {
 
 interface UState {
   hitT: number;
+  /** death knock: the fallen body skids a little away from whoever felled it */
+  dieDx?: number;
+  dieDz?: number;
   /** when the unit began its victory cheer */
   vicT?: number;
   /** HP bar: lagging damage trail, its hold start, last seen hp and draw time */
@@ -318,6 +321,13 @@ export class Stage {
       z = m.fz + (m.tz - m.fz) * e;
       if (m.arc > 0) y = Math.sin(Math.PI * k) * m.arc;
       if (m.kind === 'walk') y = Math.abs(Math.sin(k * Math.PI)) * 0.04;
+    }
+    if (!u.alive) {
+      const st = this.us.get(u.uid);
+      if (st && st.deathT >= 0 && st.dieDx !== undefined) {
+        const k = Math.min(1, (this.time - st.deathT) / 0.32), e = 1 - (1 - k) * (1 - k) * (1 - k);
+        x += st.dieDx * e; z += (st.dieDz ?? 0) * e; y += Math.sin(Math.PI * k) * 0.12;
+      }
     }
     const ku = u.statuses.get('knockup');
     if (ku) {
@@ -648,8 +658,16 @@ export class Stage {
       case 'status':
         commonFx.status(c, e.u, e.kind, (e.end - e.t) * DT);
         break;
-      case 'death':
-        this.state(e.u).deathT = this.time;
+      case 'death': {
+        const ds = this.state(e.u);
+        ds.deathT = this.time;
+        const dv = b.byId.get(e.u), ks = b.byId.get(e.src);
+        if (dv && ks && ks !== dv) {
+          const dx = dv.x - ks.x, dz = dv.z - ks.z, l = Math.hypot(dx, dz) || 1;
+          const push = dv.mem.giant ? 0.18 : 0.42;
+          ds.dieDx = (dx / l) * push; ds.dieDz = (dz / l) * push;
+        } else { ds.dieDx = 0; ds.dieDz = 0; }
+      }
         commonFx.death(c, e.u);
         {
           // final blow: the last unit of a team falls, so the battle's ending gets a beat of slow motion
