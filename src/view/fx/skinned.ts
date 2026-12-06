@@ -170,3 +170,43 @@ export function skinsChanged() {
   heroFiltCache.clear();
   preloadEquipped();
 }
+
+// ------------------------------------------------------------------ legendary hero skin auras
+/**
+ * A legendary hero skin is a presence on the board, not just a palette: it
+ * sheds a slow column of motes in its own colours around the body. Rising
+ * embers suit warm skins, star glints cold or dark ones, sparks the rest.
+ */
+const auraAcc = new Map<number, number>();
+const auraKind = new Map<string, 'ember' | 'star' | 'spark'>();
+function kindOf(s: { id: string; color: string }) {
+  let k = auraKind.get(s.id);
+  if (!k) {
+    const h = hueOf(s.color);
+    k = h < 60 || h > 330 ? 'ember' : h > 180 && h < 300 ? 'star' : 'spark';
+    auraKind.set(s.id, k);
+  }
+  return k;
+}
+export function skinAura(c: FxCtx, uid: number, dt: number) {
+  const hero = c.hero(uid);
+  if (!hero) return;
+  const s = unitSkin(hero, c.team(uid)) ? equippedSkin(hero) : null;
+  if (!s || s.rarity !== 'legendary') return;
+  const p = c.pos(uid);
+  if (!p) return;
+  const r = c.vfx.rand;
+  let a = (auraAcc.get(uid) ?? r() * 0.2) + dt;
+  const kind = kindOf(s);
+  const cols = [hexc(s.color), hexc(s.color), hexc(s.color2)] as C3[];
+  while (a > 0.22) {
+    a -= 0.22;
+    const ang = r() * 6.2832, rad = 0.25 + r() * 0.3;
+    c.vfx.burst({
+      x: p.x + Math.cos(ang) * rad, z: p.z + Math.sin(ang) * rad * 0.6, y: 0.1 + r() * 1.1, n: 1,
+      speed: [0.02, 0.12], up: kind === 'ember' ? [0.5, 0.9] : [0.15, 0.4], life: [0.8, 1.4],
+      size: kind === 'star' ? [1, 2] : [1, 1.5], colors: cols, kind, gravity: -0.05, drag: 0.8, swirl: 0.15, inten: 0.9, additive: true,
+    });
+  }
+  auraAcc.set(uid, a);
+}
