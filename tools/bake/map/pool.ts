@@ -40,7 +40,7 @@ export class Pool {
       this.pump();
     });
   }
-  async render(params: SceneParams, view: View, sel: { layers?: string[]; names?: string[]; noShadow?: boolean }, band = 6): Promise<GBuf> {
+  async render(params: SceneParams, view: View, sel: { layers?: string[]; names?: string[]; noShadow?: boolean; reflectY?: number }, band = 6): Promise<GBuf> {
     const full = allocG(view.w, view.h);
     const jobs: Promise<void>[] = [];
     for (let y = 0; y < view.h; y += band) {

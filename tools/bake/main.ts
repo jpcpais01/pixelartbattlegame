@@ -42,6 +42,8 @@ function trim(fr: Frame, ax: number, ay: number, key = ''): { rect: Omit<Rect, '
 let clipWarn = 0;
 const clipKeys = new Set<string>();
 
+const FRAME_MULT = Number(process.env.FRAME_MULT ?? 2);
+
 function bakeHero(id: string) {
   const art = HEROES[id];
   if (!art) throw new Error('unknown hero ' + id);
@@ -52,7 +54,9 @@ function bakeHero(id: string) {
   const meta: Record<string, unknown> = { id, pitch: PITCH, ppu: art.ppu ?? 30, anims: {} as Record<string, unknown> };
   const t0 = Date.now();
   const pts: Record<string, Record<string, [number, number]>[][]> = {};
-  for (const [an, def] of Object.entries(art.anims)) {
+  for (const [an, def0] of Object.entries(art.anims)) {
+    // smoother motion: bake in-betweens (loops x2, one-shots keep their keys and gain one frame between each)
+    const def = { ...def0, frames: def0.loop ? def0.frames * FRAME_MULT : (def0.frames - 1) * FRAME_MULT + 1 };
     for (let d = 0; d < DIRS.length; d++) {
       for (let f = 0; f < def.frames; f++) {
         const t = def.loop ? f / def.frames : f / Math.max(1, def.frames - 1);
@@ -98,7 +102,7 @@ function bakeHero(id: string) {
 
   // shelf pack
   const order = items.map((_, i) => i).sort((a, b) => items[b].tr.rect.h - items[a].tr.rect.h);
-  const MAXW = 1024;
+  const MAXW = 2048;
   let x = 0, y = 0, rowH = 0, W = 0;
   const pos: [number, number][] = new Array(items.length);
   for (const i of order) {
@@ -126,7 +130,7 @@ function bakeHero(id: string) {
     if (it.key === 'portrait' || it.key === 'splash') { meta[it.key] = rect; return; }
     const [an, ds, fs_] = it.key.split('|');
     const def = art.anims[an];
-    anims[an] ??= { frames: def.frames, loop: def.loop, dirs: DIRS.map(() => []) };
+    anims[an] ??= { frames: def.loop ? def.frames * FRAME_MULT : (def.frames - 1) * FRAME_MULT + 1, loop: def.loop, dirs: DIRS.map(() => []) };
     anims[an].dirs[Number(ds)][Number(fs_)] = rect;
   });
   for (const an of Object.keys(anims)) anims[an].pts = pts[an];

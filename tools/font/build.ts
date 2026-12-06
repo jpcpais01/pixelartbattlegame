@@ -11,6 +11,7 @@
 import opentype from 'opentype.js';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { REGULAR, BOLD, MINI, type Glyph } from './glyphs';
+import { RUNE, sheared, TRACK as RUNE_TRACK, SPACE as RUNE_SPACE } from './rune';
 
 const PX = 100;
 
@@ -69,7 +70,7 @@ function trace(g: Glyph, baseRow: number): [number, number][][] {
   return loops;
 }
 
-function makeFont(family: string, style: string, set: Record<string, Glyph>, opts: { baseRow: number; ascender: number; descender: number; space: number; track: number; alias?: (c: string) => string | null }) {
+function makeFont(family: string, style: string, set: Record<string, Glyph>, opts: { baseRow: number; ascender: number; descender: number; space: number; track: number; alias?: (c: string) => string | null; shape?: (g: Glyph) => Glyph }) {
   const notdef = new opentype.Glyph({ name: '.notdef', unicode: 0, advanceWidth: 4 * PX, path: new opentype.Path() });
   const glyphs = [notdef];
   const space = new opentype.Glyph({ name: 'space', unicode: 32, advanceWidth: opts.space * PX, path: new opentype.Path() });
@@ -82,7 +83,7 @@ function makeFont(family: string, style: string, set: Record<string, Glyph>, opt
     if (seen.has(code)) return;
     seen.add(code);
     const path = new opentype.Path();
-    for (const loop of trace(g, opts.baseRow)) {
+    for (const loop of trace(opts.shape ? opts.shape(g) : g, opts.baseRow)) {
       loop.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
       path.close();
     }
@@ -106,6 +107,8 @@ const text = { baseRow: 6, ascender: 8, descender: 2, space: 3, track: 1 };
 const out: [string, opentype.Font][] = [
   ['aether-regular.ttf', makeFont('Aether', 'Regular', REGULAR, text)],
   ['aether-bold.ttf', makeFont('Aether', 'Bold', BOLD, { ...text, space: 3 })],
+  // display face: italic shear is baked into the outlines, the advance ignores the overhang
+  ['aether-rune.ttf', makeFont('Aether Rune', 'Regular', RUNE, { baseRow: 8, ascender: 10, descender: 1, space: RUNE_SPACE, track: RUNE_TRACK, alias: (c) => c.toUpperCase(), shape: sheared })],
   ['aether-mini.ttf', makeFont('Aether Mini', 'Regular', MINI, { baseRow: 4, ascender: 6, descender: 1, space: 2, track: 1, alias: (c) => c.toUpperCase() })],
 ];
 for (const [name, font] of out) {

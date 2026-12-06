@@ -13,7 +13,7 @@ import { createMap, type MapLayer } from './map';
 import type { Battle, SimEvent, Unit } from '../sim/battle';
 import { DT } from '../sim/battle';
 import { HEROES, type HeroId } from '../data/heroes';
-import { hexX, hexZ, benchX, BENCH_Z, COLS, ROWS, BENCH, nearestCell, HEX_W } from '../sim/hex';
+import { hexX, hexZ, benchX, BENCH_Z, BENCH, nearestCell, HEX_W } from '../sim/hex';
 import type { Director, FxCtx, ProjState, ActEv, HeroFx, Cinematic } from './fx/api';
 import { HERO_FX, LEGENDARY_FX } from './fx/registry';
 import { commonFx } from './fx/common';
@@ -108,8 +108,12 @@ export class Stage {
   battleDone = false;
   onTitle: (name: string, sub: string, color: string, dur: number) => void = () => {};
   onBattleEnd: () => void = () => {};
+  // ui: a hero's special just started (name callouts)
+  onSpecial?: (uid: number, heroId: string) => void;
   // director state
   private shakeAmp = 0;
+  /** user setting: 0 disables screen shake */
+  shakeScale = 1;
   private shakeT = 0;
   private flashC: C3 = [1, 1, 1];
   private flashA = 0;
@@ -310,13 +314,23 @@ export class Stage {
 
   // ------------------------------------------------------------------ director
   director: Director = {
-    shake: (px, dur) => { this.shakeAmp = Math.max(this.shakeAmp, px); this.shakeT = Math.max(this.shakeT, dur); },
+    // shake is deliberately tamed: big fights are already busy, so only real impacts move the camera, and gently
+    shake: (px, dur) => {
+      const a = px * 0.35 * this.shakeScale;
+      if (a < 0.9) return;
+      this.shakeAmp = Math.min(this.cine ? 3 : 2, Math.max(this.shakeAmp, a));
+      this.shakeT = Math.max(this.shakeT, Math.min(dur, 0.35));
+    },
     flash: (col, a, dur) => { this.flashC = col; this.flashA = Math.max(this.flashA, a); this.flashD = dur; },
     hitstop: (dur) => { this.hitstopT = Math.max(this.hitstopT, dur); },
     slowmo: (s, dur) => { this.slowS = s; this.slowT = dur; },
-    shock: (x, z, s, v = 140, d = 0.45) => { this.shocks.push({ x, z, s, v, t: 0, d }); },
-    ca: (a, dur) => { this.caA = Math.max(this.caA, a); this.caT = Math.max(this.caT, dur); },
-    zoom: (to, x, z, dur, hold, back = 0.5) => { this.zoomTr = { from: this.zoomNow, to, t: 0, inD: dur, hold, outD: back, x, z }; },
+    shock: (x, z, s, v = 140, d = 0.45) => { if (this.shocks.length < 4) this.shocks.push({ x, z, s: s * (this.cine ? 0.7 : 0.45), v, t: 0, d }); },
+    ca: (a, dur) => { if (!this.cine) return; this.caA = Math.max(this.caA, a * 0.4); this.caT = Math.max(this.caT, dur); },
+    zoom: (to, x, z, dur, hold, back = 0.5) => {
+      // outside cinematics keep camera pushes subtle (fractional zoom shimmers pixel art)
+      if (!this.cine) to = 1 + (to - 1) * 0.4;
+      this.zoomTr = { from: this.zoomNow, to, t: 0, inD: dur, hold, outD: back, x, z };
+    },
     darken: (a, i, h, o) => { this.darkTr = { from: 0, to: a, t: 0, inD: i, hold: h, outD: o }; },
     desat: (a, i, h, o) => { this.desatTr = { from: 0, to: a, t: 0, inD: i, hold: h, outD: o }; },
     letterbox: (on) => { this.letterTo = on ? 1 : 0; },
@@ -426,6 +440,7 @@ export class Stage {
         else commonFx.act(c, e);
         this.pendingImpacts.push(e);
         if (e.slot === 'special') commonFx.specialFlourish(c, e);
+        if (e.slot === 'special') this.onSpecial?.(e.u, u.hero); // ui:
         break;
       }
       case 'proj': {
@@ -568,7 +583,9 @@ export class Stage {
     if (this.shakeT > 0) {
       this.shakeT -= dt;
       const a = this.shakeAmp * Math.min(1, this.shakeT * 4);
-      P.shake = [Math.round((Math.random() * 2 - 1) * a), Math.round((Math.random() * 2 - 1) * a)];
+      // smooth low-frequency wobble instead of per-frame random jitter
+      const T = this.time * 38;
+      P.shake = [Math.round(Math.sin(T) * a), Math.round(Math.sin(T * 1.37 + 1.3) * a * 0.6)];
       if (this.shakeT <= 0) this.shakeAmp = 0;
     } else P.shake = [0, 0];
     // flash
@@ -722,7 +739,7 @@ export class Stage {
     this.r.camY = this.cam.z * PPU * GROUND;
     this.map.draw(out, this.time, rawDt);
     // board overlays (plan)
-    if (this.showGrid) this.drawGrid(geo);
+    this.drawGrid(geo);
     const units = this.battle ? this.battleUnits() : this.planUnits;
     const all = [...units, ...this.benchUnits];
     for (const u of all) this.drawUnit(u, geo, over);
@@ -740,18 +757,17 @@ export class Stage {
     this.r.render(geo, fx, add, over);
   }
 
-  private drawGrid(geo: DrawItem[]) {
-    for (let r = 4; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-      const sx = Math.round(this.cam.sx(hexX(c, r))), sy = Math.round(this.cam.sy(hexZ(r)));
-      const hl = this.highlight && this.highlight.col === c && this.highlight.row === r;
-      const w = 30, h = Math.round(30 * GROUND);
-      geo.push({ i: { x: sx - w / 2, y: sy - h / 2, w, h, kind: Kind.Ring, p1: hl ? 2 : 1, col: hl ? (this.highlight!.ok ? [0.5, 1, 0.7, 1] : [1, 0.4, 0.4, 1]) : [0.85, 0.95, 1, 0.55], col2: hl ? [0.3, 0.8, 0.5, 1] : [0.6, 0.75, 0.9, 1], e0: hl ? 0.8 : 0.25, depth: 0.975 } });
-    }
-    for (let i = 0; i < BENCH; i++) {
-      const sx = Math.round(this.cam.sx(benchX(i))), sy = Math.round(this.cam.sy(BENCH_Z));
-      const hl = this.benchHighlight === i;
-      geo.push({ i: { x: sx - 13, y: sy - 8, w: 26, h: 16, kind: Kind.Ring, p1: hl ? 2 : 1, col: hl ? [0.5, 1, 0.7, 1] : [0.9, 0.85, 0.7, 0.6], col2: [0.6, 0.55, 0.45, 1], e0: hl ? 0.8 : 0.2, depth: 0.975 } });
-    }
+  /** plan-phase placement overlay: eases in while planning, fades out over ~0.4 s when the battle starts */
+  private gridAlpha = 0;
+  private gridT = -1;
+  private drawGrid(_geo: DrawItem[]) {
+    const dt = this.gridT < 0 ? 0 : Math.max(0, Math.min(0.1, this.time - this.gridT));
+    this.gridT = this.time;
+    this.gridAlpha = this.showGrid ? Math.min(1, this.gridAlpha + dt / 0.25) : Math.max(0, this.gridAlpha - dt / 0.4);
+    if (this.showGrid && dt === 0 && this.gridAlpha === 0) this.gridAlpha = 1;
+    if (this.gridAlpha <= 0 || !this.out) return;
+    const a = this.gridAlpha * this.gridAlpha * (3 - 2 * this.gridAlpha);
+    this.map.drawGrid?.(this.out, a, this.highlight, this.benchHighlight);
   }
 
   private drawUnit(u: VUnit, geo: DrawItem[], over: DrawItem[]) {

@@ -1,19 +1,22 @@
 /**
- * Aetherfall Sanctum — the floating sky-island arena.
+ * Aetherfall Sanctum — the floating sky-island arena (v2).
  *
- * Everything static is baked offline by tools/bake/map (same SDF + toon
- * pipeline as the heroes) into one ground texture drawn as a single quad
- * behind all units. On top of it, a small prop atlas animates the life of the
- * island: the hovering gate crystal, banners, swaying grass, looping
- * waterfalls, distant islets and birds; plus cheap procedural extras (crystal
- * glows and lights, canal glints, drifting petals and aether motes, cloud
- * wisps under the island). ~250 instanced quads per frame, 2 texture binds.
+ * Static art is baked offline by tools/bake/map (SDF raymarch + toon shading,
+ * the plaza painted pixel by pixel; no hexes in the ground) into one ground
+ * texture drawn as a single quad behind all units. Behind it, through holes
+ * left where the canal is, the animated water: reflection frames + two
+ * scrolling flow-streak layers. Around it: falls, far islets, cloud banks and
+ * drifting puffs (parallax by speed), swaying flora, crystal/obelisk/lantern
+ * glows with dynamic lights, petals, motes, fireflies and birds.
+ * The plan-phase hex overlay art is generated here at startup (pixel-exact,
+ * aligned to the same world anchor) and drawn by `drawGrid`.
+ * ~200-300 instanced quads per frame, 3 texture binds, <= 8 lights.
  */
-import { Kind, type Renderer, type DrawItem } from '../render/renderer';
+import { Kind, type Renderer, type DrawItem, type RGBA } from '../render/renderer';
 import { texFromImage, loadImage, type Tex } from '../render/gl';
-import { PPU, HEIGHT } from '../render/proj';
+import { PPU, GROUND, HEIGHT } from '../render/proj';
 import type { FxOut } from './vfx';
-import { hexX, hexZ, BENCH_Z, COLS, HEX_W } from '../sim/hex';
+import { hexX, hexZ, BENCH_Z, BENCH, benchX, COLS, ROWS, HEX_W } from '../sim/hex';
 import META from '../gen/map/map.json';
 
 export interface MapLayer {
@@ -23,73 +26,154 @@ export interface MapLayer {
   draw(out: FxOut, time: number, dt: number): void;
   /** world-z range the camera should keep in view (top of enemy area .. bench) */
   frame: { zTop: number; zBottom: number };
+  /**
+   * plan-phase placement overlay: thin hex grid over the player half, the
+   * hovered cell (ok / blocked) and bench pad rings; `alpha` fades it (0..1)
+   */
+  drawGrid?(out: FxOut, alpha: number, hl: { col: number; row: number; ok: boolean } | null, benchHl: number): void;
 }
 
 interface Sheet { color: Tex; nrm: Tex }
 type C3 = [number, number, number];
 
 async function sheet(r: Renderer, name: string): Promise<Sheet> {
-  const [c, n] = await Promise.all([loadImage(`/art/map/${name}.png`), loadImage(`/art/map/${name}_n.png`)]);
+  const [c, n] = await Promise.all([loadImage(`/art/map/${name}.webp`), loadImage(`/art/map/${name}_n.webp`)]);
   return { color: texFromImage(r.gl, c), nrm: texFromImage(r.gl, n) };
 }
 
 const FR = META.frames as Record<string, number[][]>;
+const CX = META.cx;
 const AETHER: C3 = [0.45, 0.95, 1];
-const AETHER_EDGE: C3 = [0.12, 0.45, 0.75];
-const CLOUD_TINT: [number, number, number, number] = [0.97, 0.95, 0.97, 1];
+const AETHER_EDGE: RGBA = [0.12, 0.45, 0.75, 1];
+const CLOUD_TINT: RGBA = [1, 1, 1, 1];
+/** cloud-bank base tone (paint2d CLOUD_TONES[1]) */
+const BANK_BASE: C3 = [0xc9 / 255, 0xb2 / 255, 0xcd / 255];
 
-/** tiny deterministic hash */
 const hh = (n: number) => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
 };
 
-// distant islets: world position + variant (kept clear of the board)
-const ISLETS: { x: number; y: number; z: number; v: number; ph: number }[] = [
-  { x: -3.3, y: 3.2, z: -8.2, v: 2, ph: 0 },
-  { x: 3.6, y: 2.6, z: -8.0, v: 1, ph: 2 },
-  { x: -8.3, y: 1.0, z: -3.6, v: 0, ph: 4 },
-  { x: 8.5, y: 0.4, z: 0.6, v: 2, ph: 1 },
-  { x: -8.0, y: -2.8, z: 4.6, v: 1, ph: 3 },
+// far islets (world position; v = variant, d = haze level 0 near / 1 far)
+const ISLETS = [
+  { x: CX - 3.0, y: 0.3, z: -12.2, v: 0, d: 1, ph: 0, fall: true },
+  { x: CX + 3.2, y: 1.1, z: -12.8, v: 1, d: 1, ph: 2, fall: false },
+  { x: CX - 7.6, y: 2.6, z: -12.0, v: 2, d: 1, ph: 4, fall: false },
+  { x: CX - 10.6, y: 0.4, z: -6.0, v: 1, d: 1, ph: 1, fall: false },
+  { x: CX + 10.2, y: -2.6, z: 1.5, v: 0, d: 0, ph: 3, fall: true },
+  { x: CX - 3.5, y: -7.2, z: 5.0, v: 1, d: 0, ph: 5, fall: false },
+  { x: CX + 4.0, y: -6.9, z: 6.0, v: 2, d: 0, ph: 2.5, fall: false },
 ];
 
-// drifting clouds: screen-wrapped x phase, world height
+// drifting puffs: screen-wrapped x phase, world height; front ones pass before the underside
 const CLOUDS = [
-  { x0: 0.1, sp: 2.2, y: -3.2, z: 4.2, v: 2, front: true, flip: false },
-  { x0: 0.62, sp: 3.1, y: -2.2, z: 5.6, v: 1, front: true, flip: true },
-  { x0: 0.35, sp: 1.5, y: -5.6, z: 3.0, v: 0, front: false, flip: false },
-  { x0: 0.85, sp: 1.2, y: -6.4, z: 6.0, v: 2, front: false, flip: true },
-  { x0: 0.5, sp: 1.8, y: 4.6, z: -9.6, v: 1, front: false, flip: false },
-  { x0: 0.15, sp: 0.9, y: -7.5, z: 8.5, v: 3, front: false, flip: false },
-  { x0: 0.7, sp: 0.7, y: -8.6, z: 7.0, v: 3, front: false, flip: true },
+  { x0: 0.1, sp: 2.2, y: -4.2, z: 5.2, v: 2, front: true, flip: false },
+  { x0: 0.62, sp: 3.1, y: -3.0, z: 6.6, v: 1, front: true, flip: true },
+  { x0: 0.35, sp: 1.5, y: -6.6, z: 4.0, v: 0, front: false, flip: false },
+  { x0: 0.85, sp: 1.2, y: -7.6, z: 7.0, v: 2, front: false, flip: true },
+  { x0: 0.5, sp: 1.0, y: 6.2, z: -12.6, v: 1, front: false, flip: false },
+  { x0: 0.15, sp: 0.8, y: 7.4, z: -13.5, v: 0, front: false, flip: true },
+  { x0: 0.75, sp: 0.6, y: 5.0, z: -11.0, v: 3, front: false, flip: false },
 ];
 
-// zig-zag seam between the two halves (top edge of row 4): an aether current runs along it
-const SEAM: [number, number][] = [];
-{
-  const R = HEX_W / Math.sqrt(3), z4 = hexZ(4);
-  for (let c = 0; c < COLS; c++) {
-    const x = hexX(c, 4);
-    if (c === 0) SEAM.push([x - HEX_W / 2, z4 - R / 2]);
-    SEAM.push([x, z4 - R], [x + HEX_W / 2, z4 - R / 2]);
+interface Mote { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; kind: 0 | 1 | 2; ph: number }
+
+// ------------------------------------------------------------------ plan-phase grid art (built once, white, tinted at draw time)
+
+interface Region { u: number; v: number; w: number; h: number; x0: number; y0: number }
+interface GridArt { tex: Tex; lines: Region; fill: Region[]; edge: Region[]; pad: Region }
+
+function buildGridArt(r: Renderer): GridArt {
+  const RC = HEX_W / Math.sqrt(3);
+  const KX = PPU, KZ = PPU * GROUND;
+  // world-pixel bounds of the player half (rows 4..7)
+  const bx0 = Math.floor(hexX(0, 4) * KX - HEX_W * KX / 2) - 2, bx1 = Math.ceil(hexX(COLS - 1, 5) * KX + HEX_W * KX / 2) + 2;
+  const by0 = Math.floor(hexZ(4) * KZ - RC * KZ) - 2, by1 = Math.ceil(hexZ(ROWS - 1) * KZ + RC * KZ) + 2;
+  const RW = bx1 - bx0 + 1, RH = by1 - by0 + 1;
+  const padRX = 0.47 * KX, padRY = 0.47 * KZ;
+  const PW = Math.ceil(padRX * 2) + 3, PH = Math.ceil(padRY * 2) + 3;
+  const W = RW, H = RH * 5 + PH + 6;
+  const px = new Uint8ClampedArray(W * H * 4);
+  const set = (x: number, y: number, v: number) => {
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    const i = (y * W + x) * 4;
+    const c = Math.max(px[i], Math.round(v * 255));
+    px[i] = px[i + 1] = px[i + 2] = c;
+    px[i + 3] = 255;
+  };
+  const verts = (c: number, rr: number) => {
+    const cx = hexX(c, rr) * KX, cz = hexZ(rr) * KZ;
+    const hw = (HEX_W / 2) * KX, t = RC * KZ, s = (RC / 2) * KZ;
+    return [[cx, cz - t], [cx + hw, cz - s], [cx + hw, cz + s], [cx, cz + t], [cx - hw, cz + s], [cx - hw, cz - s]];
+  };
+  // one pixel per column (shallow) or row (steep), endpoints ordered so shared edges rasterise identically
+  const line = (oy: number, a: number[], b: number[], v: number) => {
+    if (a[0] > b[0] || (a[0] === b[0] && a[1] > b[1])) [a, b] = [b, a];
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      for (let x = Math.round(a[0]); x <= Math.round(b[0]); x++) {
+        const t = Math.max(0, Math.min(1, (x - a[0]) / (dx || 1)));
+        set(x - bx0, Math.round(a[1] + t * dy) - by0 + oy, v);
+      }
+    } else {
+      for (let y = Math.round(a[1]); y <= Math.round(b[1]); y++) {
+        const t = Math.max(0, Math.min(1, (y - a[1]) / (dy || 1)));
+        set(Math.round(a[0] + t * dx) - bx0, y - by0 + oy, v);
+      }
+    }
+  };
+  const edgeKey = (a: number[], b: number[]) => [a, b].map((p) => `${Math.round(p[0] * 4)},${Math.round(p[1] * 4)}`).sort().join('|');
+  const count = new Map<string, number>();
+  for (let rr = 4; rr < ROWS; rr++) for (let c = 0; c < COLS; c++) {
+    const V = verts(c, rr);
+    for (let k = 0; k < 6; k++) { const key = edgeKey(V[k], V[(k + 1) % 6]); count.set(key, (count.get(key) ?? 0) + 1); }
   }
-}
-const SEAM_LEN = SEAM.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - SEAM[i - 1][0], p[1] - SEAM[i - 1][1]) : 0), 0);
-function seamAt(d: number): [number, number] {
-  for (let i = 1; i < SEAM.length; i++) {
-    const a = SEAM[i - 1], b = SEAM[i];
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (d <= l) return [a[0] + ((b[0] - a[0]) * d) / l, a[1] + ((b[1] - a[1]) * d) / l];
-    d -= l;
+  // region 0: the grid (inner joints dimmer than the outer boundary, brighter vertices)
+  for (let rr = 4; rr < ROWS; rr++) for (let c = 0; c < COLS; c++) {
+    const V = verts(c, rr);
+    for (let k = 0; k < 6; k++) line(0, V[k], V[(k + 1) % 6], count.get(edgeKey(V[k], V[(k + 1) % 6]))! > 1 ? 0.8 : 1);
   }
-  return SEAM[SEAM.length - 1];
+  for (let rr = 4; rr < ROWS; rr++) for (let c = 0; c < COLS; c++) for (const p of verts(c, rr)) set(Math.round(p[0]) - bx0, Math.round(p[1]) - by0, 1);
+  // regions 1-4: per-cell fills (inset) and edges, split by row parity so a cell's rect holds only its own art
+  for (let rr = 4; rr < ROWS; rr++) for (let c = 0; c < COLS; c++) {
+    const par = rr & 1;
+    const oyF = RH * (1 + par), oyE = RH * (3 + par);
+    const cx = hexX(c, rr), cz = hexZ(rr);
+    for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) {
+      const wx = Math.abs((x + 0.5) / KX - cx), wz = Math.abs((y + 0.5) / KZ - cz);
+      const hw = HEX_W / 2 - 1.6 / KX, R = RC - 1.6 / KZ;
+      if (wx <= hw && wz <= R - (wx * R) / (HEX_W / 2)) set(x - bx0, y - by0 + oyF, 1);
+    }
+    const V = verts(c, rr);
+    for (let k = 0; k < 6; k++) line(oyE, V[k], V[(k + 1) % 6], 1);
+  }
+  // region 5: bench pad ring (1px ellipse outline)
+  const pcx = Math.floor(PW / 2), pcy = Math.floor(PH / 2), poy = RH * 5 + 3;
+  const inside = (x: number, y: number) => ((x - pcx) / padRX) ** 2 + ((y - pcy) / padRY) ** 2 <= 1;
+  for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+    if (inside(x, y) && (!inside(x + 1, y) || !inside(x - 1, y) || !inside(x, y + 1) || !inside(x, y - 1))) {
+      const i = ((poy + y) * W + x) * 4;
+      px[i] = px[i + 1] = px[i + 2] = 255; px[i + 3] = 255;
+    }
+  }
+  const tex = texFromImage(r.gl, new ImageData(px, W, H));
+  const reg = (k: number): Region => ({ u: 0, v: RH * k, w: RW, h: RH, x0: bx0, y0: by0 });
+  return {
+    tex,
+    lines: reg(0),
+    fill: [reg(1), reg(2)],
+    edge: [reg(3), reg(4)],
+    pad: { u: 0, v: poy, w: PW, h: PH, x0: -pcx, y0: -pcy },
+  };
 }
 
-interface Mote { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; kind: 0 | 1; ph: number }
+// ------------------------------------------------------------------ the map
 
 export async function createMap(r: Renderer): Promise<MapLayer> {
-  const [ground, props] = await Promise.all([sheet(r, 'ground'), sheet(r, 'props')]);
+  const [ground, water, props] = await Promise.all([sheet(r, 'ground'), sheet(r, 'water'), sheet(r, 'props')]);
   const G = META.ground;
+  const WT = META.water;
+  const grid = buildGridArt(r);
   // the map owns the mood: soft bloom that leaves clouds alone and lets aether glow
   r.post.bloomThr = 1.05;
 
@@ -97,18 +181,19 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
   let spawnAcc = 0;
   let seed = 1;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  let birdT = 6;
+  let birdT = 5;
   let birdRun: { y: number; dir: number; t0: number; n: number } | null = null;
+  const flies = Array.from({ length: 7 }, (_, i) => ({ x: CX + (i & 1 ? 1 : -1) * (5.2 + hh(i) * 2.2), z: -3.5 + hh(i + 9) * 8.5, ph: hh(i + 3) * 6 }));
 
-  const spr = (out: DrawItem[], key: string, f: number, x: number, y: number, depth: number, col?: [number, number, number, number], flip = false, unlit = false) => {
+  const spr = (out: DrawItem[], key: string, f: number, x: number, y: number, depth: number, col?: RGBA, flip = false, unlit = false) => {
     const n = FR[key].length;
     const fr = FR[key][((f % n) + n) % n];
     out.push({ tex: props.color, ntex: props.nrm, i: { x: x + (flip ? -(fr[2] + fr[4]) : fr[4]), y: y + fr[5], w: fr[2], h: fr[3], u: fr[0], v: fr[1], uw: fr[2], vh: fr[3], depth, col, flip, unlit } });
   };
 
   const map: MapLayer = {
-    palette: { skyTop: [0.27, 0.42, 0.75], skyBot: [1.0, 0.78, 0.62], cloud: [0.97, 0.88, 0.85], amb: [1, 0.96, 0.93] },
-    frame: { zTop: hexZ(0) - 1.9, zBottom: BENCH_Z + 0.75 },
+    palette: { skyTop: [0.27, 0.42, 0.75], skyBot: [1.0, 0.8, 0.66], cloud: [0.97, 0.9, 0.9], amb: [1, 0.97, 0.94] },
+    frame: { zTop: hexZ(0) - 1.75, zBottom: BENCH_Z + 0.75 },
     draw(out, time, dt) {
       const cam = out.cam;
       const t = time;
@@ -117,131 +202,165 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
       const Y = (z: number, y = 0) => Math.round(cam.sy(z, y));
       const iw = cam.iw, ih = cam.ih;
       const onScreen = (sx: number, sy: number, m: number) => sx > -m && sx < iw + m && sy > -m && sy < ih + m;
+      const lights: { l: FxOut['lights'][0]; p: number }[] = [];
+      const light = (x: number, y: number, z: number, rad: number, col: C3, i: number, p: number) => {
+        if (onScreen(x, y, rad)) lights.push({ l: { x, y, z, r: rad, col, i }, p });
+      };
 
-      // ---- distant islets (behind the island)
+      // ---- far islets (behind everything), slow bob; the big ones trail a thin fall
       for (const s of ISLETS) {
-        const bob = Math.round(Math.sin(t * 0.5 + s.ph) * 1.5);
-        spr(out.geo, 'islet' + s.v, 0, X(s.x), Y(s.z, s.y) + bob, 0.995);
+        const bob = Math.round(Math.sin(t * 0.4 + s.ph) * 1.5);
+        const sx = X(s.x), sy = Y(s.z, s.y) + bob;
+        if (!onScreen(sx, sy, 90)) continue;
+        spr(out.geo, 'islet' + s.v, s.d, sx, sy, 0.997 + s.d * 0.001);
+        if (s.fall) spr(out.geo, 'isletFall', Math.floor(t * 10 + s.ph * 3), sx + Math.round((s.v === 0 ? 12 : 8) * (s.d ? 0.6 : 1)) * (s.x > CX ? -1 : 1), sy + 2, 0.997 + s.d * 0.001);
+      }
+
+      // ---- sea of clouds below the island: two banks drifting at different speeds (parallax)
+      const bank = (v: number, y: number, z: number, sp: number, depth: number, tint: RGBA) => {
+        const fw = FR.bank[v][2];
+        const by = Y(z, y);
+        if (by - FR.bank[v][3] > ih) return;
+        const off = ((t * sp) % fw + fw) % fw;
+        for (let x = -off; x < iw; x += fw) spr(out.geo, 'bank', v, Math.round(x), by, depth, tint, false, true);
+        // the bank's body continues down to the bottom of the screen
+        if (by < ih) out.geo.push({ i: { x: 0, y: by, w: iw, h: ih - by, kind: Kind.Square, col: [BANK_BASE[0] * tint[0], BANK_BASE[1] * tint[1], BANK_BASE[2] * tint[2], 1], depth, unlit: true } });
+      };
+      bank(1, -7.4, 4.0, 2.5, 0.999, [0.84, 0.82, 0.94, 1]);
+      bank(0, -7.7, 6.5, 5, 0.9865, CLOUD_TINT);
+      bank(2, -8.6, 7.6, 8, 0.986, [1.02, 1.0, 1.02, 1]);
+
+      // ---- water: reflection frames + flow streaks scrolling outward from the centre (behind the ground's hole)
+      {
+        const wf = Math.floor(t * 7) % WT.frames;
+        const wx = ox + WT.x, wy = oy + WT.y;
+        out.geo.push({ tex: water.color, ntex: water.nrm, i: { x: wx, y: wy, w: WT.w, h: WT.h, u: 0, v: wf * WT.h, uw: WT.w, vh: WT.h, depth: 0.993 } });
+        const split = ox + WT.split;
+        for (let k = 0; k < 2; k++) {
+          const sp = k ? 15 : 6.5;
+          const ty = WT.tileY + k * (WT.h + 1);
+          const segs: [number, number, number][] = [[wx, split, 1], [split, wx + WT.w, -1]];
+          for (const [a, b, dir] of segs) {
+            for (let x = a; x < b; x += WT.tileW) {
+              const w = Math.min(WT.tileW, b - x);
+              const u = ((((x - ox) + dir * t * sp) % WT.tileW) + WT.tileW) % WT.tileW;
+              out.geo.push({ tex: water.color, ntex: water.nrm, i: { x, y: wy, w, h: WT.h, u: Math.floor(u), v: ty, uw: w, vh: WT.h, depth: 0.992 - k * 0.0005 } });
+            }
+          }
+        }
       }
 
       // ---- ground
       out.geo.push({ tex: ground.color, ntex: ground.nrm, i: { x: ox - G.ax, y: oy - G.ay, w: G.w, h: G.h, u: 0, v: 0, uw: G.w, vh: G.h, depth: 0.99 } });
 
-      // ---- gate crystal: hovers, glows, lights the enemy back line
+      // ---- waterfalls: spouts into the canal, canal ends off the sides, front spouts into the sky
+      const wf = Math.floor(t * 16);
+      META.cascades.forEach((c, i) => spr(out.geo, 'cascade', wf + i * 5, X(c.x), Y(c.z, c.y), cam.depth(c.z + 0.2)));
+      META.sideFalls.forEach((c, i) => spr(out.geo, 'sideFall', wf + i * 7, X(c.x), Y(c.z, c.y), 0.988, undefined, i === 1));
+      META.frontFalls.forEach((c, i) => spr(out.geo, 'frontFall', wf + i * 3, X(c.x), Y(c.z, c.y), 0.988));
+
+      // ---- gate crystal: hovers, glows, lights the terrace
       const ac = META.archCrystal;
       const bob = Math.round(Math.sin(t * 1.4) * 2);
       const pulse = 0.5 + 0.5 * Math.sin(t * 2.1);
       spr(out.geo, 'archCrystal', 0, ox, oy + bob, cam.depth(ac.z + 0.3));
       const acx = cam.sx(ac.x), acy = cam.sy(ac.z, ac.y) + bob;
-      out.add.push({ i: { x: Math.round(acx - 22), y: Math.round(acy - 22), w: 44, h: 44, kind: Kind.Glow, p1: 1.8, col: [AETHER[0], AETHER[1], AETHER[2], 1], col2: AETHER_EDGE.concat(1) as [number, number, number, number], inten: 0.35 + 0.2 * pulse, depth: cam.depth(ac.z + 0.3) } });
-      out.lights.push({ x: acx, y: cam.sy(ac.z, 0), z: ac.y * PPU * HEIGHT + 8, r: 95, col: AETHER, i: 0.55 + 0.25 * pulse });
+      out.add.push({ i: { x: Math.round(acx - 16), y: Math.round(acy - 16), w: 32, h: 32, kind: Kind.Glow, p1: 2.2, col: [AETHER[0], AETHER[1], AETHER[2], 1], col2: AETHER_EDGE, inten: 0.22 + 0.12 * pulse, depth: cam.depth(ac.z + 0.3) } });
+      light(acx, cam.sy(ac.z, 0), ac.y * PPU * HEIGHT + 8, 70, AETHER, 0.24 + 0.1 * pulse, 2);
 
-      // faint rune halo turning behind the crystal
-      out.add.push({ i: { x: Math.round(acx - 27), y: Math.round(acy - 27), w: 54, h: 54, kind: Kind.Runes, p1: 0.25, p2: 3, col: [0.35, 0.8, 0.95, 1], col2: [0.2, 0.5, 0.8, 1], inten: 0.16 + 0.06 * pulse, depth: cam.depth(ac.z + 0.1) } });
+      // ---- banners on the gate
+      META.banners.forEach((b, i) => spr(out.geo, 'banner' + i, Math.floor(t * 6 + i * 3), ox, oy, cam.depth(b.z)));
+
+      // ---- rune obelisks on the halfway line: breathing glow + cool light
+      META.obelisks.forEach((o, i) => {
+        const sx = cam.sx(o.x), sy = cam.sy(o.z, o.y);
+        const p = 0.5 + 0.5 * Math.sin(t * 1.6 + i * Math.PI);
+        out.add.push({ i: { x: Math.round(sx - 6), y: Math.round(sy - 6), w: 12, h: 12, kind: Kind.Glow, p1: 1.6, col: [0.7, 1, 1, 1], col2: AETHER_EDGE, inten: 0.25 + 0.2 * p, depth: cam.depth(o.z + 0.3) } });
+        light(sx, cam.sy(o.z, 0), o.y * PPU * HEIGHT * 0.6, 56, AETHER, 0.22 + 0.08 * p, 3);
+      });
 
       // ---- warm lanterns at the bench ends (the player's side)
       META.lanterns.forEach((l, i) => {
         const sx = cam.sx(l.x), sy = cam.sy(l.z, l.y);
-        if (!onScreen(sx, sy, 40)) return;
         const fl = 0.85 + 0.1 * Math.sin(t * 7.3 + i * 2) + 0.05 * Math.sin(t * 13.1 + i);
-        out.add.push({ i: { x: Math.round(sx - 13), y: Math.round(sy - 13), w: 26, h: 26, kind: Kind.Glow, p1: 2.4, col: [1, 0.85, 0.5, 1], col2: [0.85, 0.45, 0.15, 1], inten: 0.3 * fl, depth: cam.depth(l.z - 0.3) } });
-        out.lights.push({ x: sx, y: cam.sy(l.z, 0), z: l.y * PPU * HEIGHT + 8, r: 58, col: [1, 0.72, 0.38], i: 0.45 * fl });
+        out.add.push({ i: { x: Math.round(sx - 9), y: Math.round(sy - 9), w: 18, h: 18, kind: Kind.Glow, p1: 2.4, col: [1, 0.85, 0.5, 1], col2: [0.85, 0.45, 0.15, 1], inten: 0.28 * fl, depth: cam.depth(l.z - 0.3) } });
+        light(sx, cam.sy(l.z, 0), l.y * PPU * HEIGHT + 8, 48, [1, 0.72, 0.38], 0.26 * fl, 1);
       });
 
-      // ---- aether current: two bright pips run along the seam between the halves
-      for (let k = 0; k < 2; k++) {
-        const cyc = (t * 0.16 + k * 0.5) % 1;
-        if (cyc > 0.55) continue;
-        const dd = (cyc / 0.55) * SEAM_LEN;
-        const [px, pz] = seamAt(k ? SEAM_LEN - dd : dd);
-        const fade = Math.min(1, Math.sin((cyc / 0.55) * Math.PI) * 2.5);
-        out.add.push({ i: { x: X(px) - 4, y: Y(pz) - 3, w: 8, h: 6, kind: Kind.Glow, p1: 1.4, col: [0.75, 1, 1, 1], col2: AETHER_EDGE.concat(1) as [number, number, number, number], inten: 0.7 * fade, depth: 0.975 } });
-      }
-
-      // ---- twinkles on the crystals
-      for (let k = 0; k < 3; k++) {
-        const slot = Math.floor(t * 1.6 + k * 0.33);
-        const ph = (t * 1.6 + k * 0.33) % 1;
-        const src = k === 0 ? META.archCrystal : META.clusters[slot % 2];
-        const sx = cam.sx(src.x + (hh(slot * 3 + k) - 0.5) * 0.7), sy = cam.sy(src.z, src.y + (hh(slot * 5 + k) - 0.5) * 0.9) + (k === 0 ? bob : 0);
-        const a = Math.sin(ph * Math.PI);
-        if (a < 0.2) continue;
-        const sz = a > 0.75 ? 7 : 5;
-        out.add.push({ i: { x: Math.round(sx - sz / 2), y: Math.round(sy - sz / 2), w: sz, h: sz, kind: Kind.Sparkle, col: [0.85, 1, 1, 1], col2: [0.3, 0.8, 1, 1], inten: 0.9 * a, depth: cam.depth(src.z + 0.4) } });
-      }
-
-      // ---- banners on the gate
-      META.banners.forEach((b, i) => {
-        const f = Math.floor(t * 5 + i * 2.5) % 6;
-        spr(out.geo, 'banner' + i, f, ox, oy, cam.depth(b.z));
-      });
-
-      // ---- crystal clusters: glow + light (only when on screen)
+      // ---- crystal clusters: glow + light; glints that pop now and then
       META.clusters.forEach((c, i) => {
         const sx = cam.sx(c.x), sy = cam.sy(c.z, c.y);
         if (!onScreen(sx, sy, 60)) return;
         const p = 0.5 + 0.5 * Math.sin(t * 1.7 + i * 1.9);
-        const sz = Math.round(36 * c.s);
-        out.add.push({ i: { x: Math.round(sx - sz / 2), y: Math.round(sy - sz / 2), w: sz, h: sz, kind: Kind.Glow, p1: 2.2, col: [AETHER[0], AETHER[1], AETHER[2], 1], col2: AETHER_EDGE.concat(1) as [number, number, number, number], inten: 0.22 + 0.12 * p, depth: cam.depth(c.z + 0.6) } });
-        out.lights.push({ x: sx, y: cam.sy(c.z, 0), z: c.y * PPU * HEIGHT + 8, r: 70 * c.s, col: AETHER, i: 0.35 + 0.15 * p });
+        const sz = Math.round(22 * c.s);
+        out.add.push({ i: { x: Math.round(sx - sz / 2), y: Math.round(sy - sz / 2), w: sz, h: sz, kind: Kind.Glow, p1: 2.6, col: [AETHER[0], AETHER[1], AETHER[2], 1], col2: AETHER_EDGE, inten: 0.12 + 0.08 * p, depth: cam.depth(c.z + 0.6) } });
+        light(sx, cam.sy(c.z, 0), c.y * PPU * HEIGHT + 8, 58 * c.s, AETHER, 0.22 + 0.08 * p, 4);
       });
       META.under.forEach((c, i) => {
         const sx = cam.sx(c.x), sy = cam.sy(c.z, c.y);
         if (!onScreen(sx, sy, 50)) return;
         const p = 0.5 + 0.5 * Math.sin(t * 1.3 + i * 2.3);
-        const sz = Math.round(40 * c.s);
-        out.add.push({ i: { x: Math.round(sx - sz / 2), y: Math.round(sy - sz / 2), w: sz, h: sz, kind: Kind.Glow, p1: 2.2, col: [AETHER[0], AETHER[1], AETHER[2], 1], col2: AETHER_EDGE.concat(1) as [number, number, number, number], inten: 0.2 + 0.12 * p, depth: 0.985 } });
+        const sz = Math.round(18 * c.s);
+        out.add.push({ i: { x: Math.round(sx - sz / 2), y: Math.round(sy - sz / 2), w: sz, h: sz, kind: Kind.Glow, p1: 2.6, col: [AETHER[0], AETHER[1], AETHER[2], 1], col2: AETHER_EDGE, inten: 0.1 + 0.08 * p, depth: 0.985 } });
       });
-
-      // ---- waterfalls (looping frames)
-      const wf = Math.floor(t * 14);
-      for (const c of META.cascades) spr(out.geo, 'cascade', wf + (c.x > 0 ? 3 : 0), X(c.x), Y(c.z, c.y), cam.depth(c.z + 0.1));
-      for (const c of META.sideFalls) spr(out.geo, 'sideFall', wf + (c.x > 0 ? 5 : 0), X(c.x), Y(c.z, c.y), 0.985, undefined, c.x > 0);
-      for (const c of META.frontFalls) spr(out.geo, 'frontFall', wf + (c.x > 0 ? 2 : 0), X(c.x), Y(c.z, c.y), 0.985);
-
-      // ---- canal glints flowing out toward both ends
-      const cn = META.canal;
-      for (let i = 0; i < 16; i++) {
-        const dir = i & 1 ? 1 : -1;
-        const span = dir > 0 ? cn.x1 : -cn.x0;
-        const k = (hh(i) + t * (0.05 + hh(i + 9) * 0.04)) % 1;
-        const x = dir * (0.8 + k * (span - 0.8));
-        const z = cn.z0 + 0.1 + hh(i + 3) * (cn.z1 - cn.z0 - 0.2);
-        const tw = Math.sin(t * 6 + i * 2.1);
-        if (tw < -0.2) continue;
-        out.fx.push({ i: { x: X(x), y: Y(z, cn.y), w: tw > 0.6 ? 3 : 2, h: 1, kind: Kind.Square, col: [0.86, 0.97, 1, 1], depth: 0.985 } });
+      for (let k = 0; k < 3; k++) {
+        const slot = Math.floor(t * 1.3 + k * 0.33);
+        const ph = (t * 1.3 + k * 0.33) % 1;
+        const src = k === 0 ? { ...META.archCrystal, y: META.archCrystal.y } : META.clusters[slot % META.clusters.length];
+        const sx = cam.sx(src.x + (hh(slot * 3 + k) - 0.5) * 0.6), sy = cam.sy(src.z, src.y + (hh(slot * 5 + k) - 0.5) * 0.8) + (k === 0 ? bob : 0);
+        const a = Math.sin(ph * Math.PI);
+        if (a < 0.25) continue;
+        const sz = a > 0.8 ? 7 : 5;
+        out.add.push({ i: { x: Math.round(sx - sz / 2), y: Math.round(sy - sz / 2), w: sz, h: sz, kind: Kind.Sparkle, col: [0.85, 1, 1, 1], col2: [0.3, 0.8, 1, 1], inten: 0.8 * a, depth: cam.depth(src.z + 0.4) } });
       }
 
-      // ---- grass tufts sway with a travelling gust
-      const gust = t * 2.2;
+      // ---- canal glints riding the current
+      const cn = META.canal;
+      for (let i = 0; i < 10; i++) {
+        const dir = i & 1 ? 1 : -1;
+        const k = (hh(i) + t * (0.03 + hh(i + 9) * 0.03)) % 1;
+        const x = CX + dir * (0.9 + k * 9);
+        const z = cn.z0 + 0.25 + hh(i + 3) * (cn.z1 - cn.z0 - 0.35);
+        const tw = Math.sin(t * 5 + i * 2.1);
+        if (tw < 0.3) continue;
+        const sx = X(x), sy = Y(z, cn.y);
+        if (!onScreen(sx, sy, 4)) continue;
+        out.add.push({ i: { x: sx - 1, y: sy - 1, w: 3, h: 3, kind: Kind.Sparkle, col: [0.9, 1, 1, 1], col2: [0.5, 0.8, 1, 1], inten: 0.5 * tw, depth: 0.989 } });
+      }
+
+      // ---- grass tufts, flowers and ferns sway with a travelling gust
+      const gust = t * 1.9;
       for (const f of META.flora) {
         const sx = X(f[0]), sy = Y(f[2], f[1]);
         if (!onScreen(sx, sy, 12)) continue;
-        const w = Math.sin(gust - f[0] * 0.55 + f[2] * 0.2) + Math.sin(t * 1.3 + f[0]) * 0.4;
-        const fr = w > 0.75 ? 2 : w > 0.1 ? 1 : w > -0.6 ? 0 : 3;
+        const w = Math.sin(gust - f[0] * 0.5 + f[2] * 0.2) * 0.8 + Math.sin(t * 1.1 + f[0] * 1.7) * 0.35;
+        // 6-frame lean cycle: map the wind value onto the loop's phase so it eases back and forth
+        const fr = Math.round(((Math.asin(Math.max(-1, Math.min(1, w))) / Math.PI + 0.5) * 3 + 4.5)) % 6;
         spr(out.geo, 'tuft' + f[3], fr, sx, sy, cam.depth(f[2]), undefined, hh(f[0] * 7 + f[2]) > 0.5);
       }
 
-      // ---- clouds drifting past the underside (front) and far below (behind)
-      for (let i = 0; i < CLOUDS.length; i++) {
-        const c = CLOUDS[i];
-        const v = c.v, fw = FR.cloud[v][2];
+      // ---- drifting puffs (front ones slide past the underside, back ones in the far sky)
+      for (const c of CLOUDS) {
+        const fw = FR.cloud[c.v][2];
         const span = iw + fw + 60;
         const x = ((c.x0 * span + t * c.sp) % span) - fw / 2 - 30;
-        spr(out.geo, 'cloud', v, Math.round(x), Y(c.z, c.y), c.front ? 0.985 : 0.996, CLOUD_TINT, c.flip, true);
+        const sy = Y(c.z, c.y);
+        if (sy < -20 || sy - 40 > ih) continue;
+        spr(out.geo, 'cloud', c.v, Math.round(x), sy, c.front ? 0.985 : 0.996, CLOUD_TINT, c.flip, true);
       }
 
-      // ---- petals from the blossom trees + aether motes from the crystals
+      // ---- petals from the blossom trees, aether motes from the crystals
       spawnAcc += dt;
-      while (spawnAcc > 0.22) {
-        spawnAcc -= 0.22;
-        if (motes.length > 40) break;
-        if (rnd() < 0.55) {
+      while (spawnAcc > 0.25) {
+        spawnAcc -= 0.25;
+        if (motes.length > 36) break;
+        const r0 = rnd();
+        if (r0 < 0.5) {
           const tr = META.trees[rnd() < 0.5 ? 0 : 1];
-          motes.push({ x: tr.x + (rnd() - 0.5) * 1.4, y: tr.y + (rnd() - 0.3) * 0.8, z: tr.z + (rnd() - 0.5) * 0.8, vx: (tr.x < 0 ? 0.35 : -0.35) + (rnd() - 0.5) * 0.3, vy: -0.18 - rnd() * 0.12, vz: 0.5 + rnd() * 0.35, t: 0, life: 9 + rnd() * 5, kind: 0, ph: rnd() * 6 });
+          motes.push({ x: tr.x + (rnd() - 0.5) * 1.4, y: tr.y + (rnd() - 0.3) * 0.8, z: tr.z + (rnd() - 0.5) * 0.8, vx: (tr.x < CX ? 0.3 : -0.3) + (rnd() - 0.5) * 0.3, vy: -0.2 - rnd() * 0.12, vz: 0.45 + rnd() * 0.3, t: 0, life: 9 + rnd() * 4, kind: 0, ph: rnd() * 6 });
         } else {
-          const src = rnd() < 0.6 ? META.clusters[Math.floor(rnd() * META.clusters.length)] : META.archCrystal;
-          motes.push({ x: src.x + (rnd() - 0.5) * 0.9, y: src.y - 0.6 + rnd() * 0.6, z: src.z + (rnd() - 0.5) * 0.5, vx: (rnd() - 0.5) * 0.12, vy: 0.22 + rnd() * 0.2, vz: (rnd() - 0.5) * 0.1, t: 0, life: 3 + rnd() * 2.5, kind: 1, ph: rnd() * 6 });
+          const src = rnd() < 0.5 ? META.clusters[Math.floor(rnd() * META.clusters.length)] : rnd() < 0.5 ? META.archCrystal : META.obelisks[rnd() < 0.5 ? 0 : 1];
+          motes.push({ x: src.x + (rnd() - 0.5) * 0.7, y: src.y - 0.5 + rnd() * 0.5, z: src.z + (rnd() - 0.5) * 0.4, vx: (rnd() - 0.5) * 0.12, vy: 0.2 + rnd() * 0.18, vz: (rnd() - 0.5) * 0.1, t: 0, life: 3 + rnd() * 2.5, kind: 1, ph: rnd() * 6 });
         }
       }
       for (let i = motes.length - 1; i >= 0; i--) {
@@ -255,29 +374,72 @@ export async function createMap(r: Renderer): Promise<MapLayer> {
         const k = m.t / m.life;
         const a = Math.min(1, m.t * 2, (1 - k) * 3);
         const sx = X(m.x), sy = Y(m.z, m.y);
+        if (!onScreen(sx, sy, 4)) continue;
         if (m.kind === 0) {
           out.fx.push({ i: { x: sx - 2, y: sy - 1, w: 4, h: 3, kind: Kind.Petal, rot: m.t * 2 + m.ph, col: [1, 0.78, 0.84, a], col2: [0.93, 0.55, 0.7, 1], depth: cam.depth(m.z, 60) } });
         } else {
           const tw = 0.6 + 0.4 * Math.sin(m.t * 9 + m.ph);
-          out.add.push({ i: { x: sx - 1, y: sy - 1, w: 3, h: 3, kind: Kind.Glow, p1: 1, col: [0.7, 1, 1, 1], col2: AETHER_EDGE.concat(1) as [number, number, number, number], inten: 0.9 * a * tw, depth: cam.depth(m.z, 60) } });
+          out.add.push({ i: { x: sx - 1, y: sy - 1, w: 3, h: 3, kind: Kind.Glow, p1: 1, col: [0.7, 1, 1, 1], col2: AETHER_EDGE, inten: 0.8 * a * tw, depth: cam.depth(m.z, 60) } });
         }
+      }
+
+      // ---- fireflies over the meadows at the sides (slow figure-eights, soft blink)
+      for (let i = 0; i < flies.length; i++) {
+        const f = flies[i];
+        const fx = f.x + Math.sin(t * 0.35 + f.ph) * 0.8, fz = f.z + Math.sin(t * 0.5 + f.ph * 2) * 0.5;
+        const fy = 0.45 + Math.sin(t * 0.9 + f.ph) * 0.2;
+        const sx = X(fx), sy = Y(fz, fy);
+        if (!onScreen(sx, sy, 3)) continue;
+        const blink = Math.max(0, Math.sin(t * 1.7 + f.ph * 5));
+        if (blink < 0.15) continue;
+        out.add.push({ i: { x: sx - 1, y: sy - 1, w: 3, h: 3, kind: Kind.Glow, p1: 1, col: [1, 1, 0.6, 1], col2: [0.6, 0.8, 0.2, 1], inten: 0.75 * blink, depth: cam.depth(fz, 40) } });
       }
 
       // ---- birds: a small flock crosses the upper sky now and then
       birdT -= dt;
-      if (!birdRun && birdT <= 0) {
-        birdRun = { y: 0.08 + rnd() * 0.16, dir: rnd() < 0.5 ? 1 : -1, t0: t, n: 3 + Math.floor(rnd() * 3) };
-      }
+      if (!birdRun && birdT <= 0) birdRun = { y: 0.1 + rnd() * 0.12, dir: rnd() < 0.5 ? 1 : -1, t0: t, n: 3 + Math.floor(rnd() * 3) };
       if (birdRun) {
         const el = t - birdRun.t0;
-        const bx = birdRun.dir > 0 ? -20 + el * 22 : iw + 20 - el * 22;
+        const bx = birdRun.dir > 0 ? -20 + el * 20 : iw + 20 - el * 20;
         for (let i = 0; i < birdRun.n; i++) {
-          const fx = Math.round(bx - birdRun.dir * (i * 7 + (i & 1) * 3));
+          const fx = Math.round(bx - birdRun.dir * (i * 8 + (i & 1) * 3));
           const fy = Math.round(ih * birdRun.y + (i & 1) * 4 + i * 2 + Math.sin(el * 2 + i) * 1.5);
-          const f = Math.floor(el * 8 + i * 1.3) % 4;
-          spr(out.fx, 'bird', f === 3 ? 1 : f, fx, fy, 0.996);
+          const f = Math.floor(el * 9 + i * 1.3) % 6;
+          spr(out.fx, 'bird', [0, 1, 2, 3, 2, 1][f], fx, fy, 0.996, undefined, birdRun.dir < 0);
         }
-        if (el * 22 > iw + 80) { birdRun = null; birdT = 14 + rnd() * 12; }
+        if (el * 20 > iw + 90) { birdRun = null; birdT = 16 + rnd() * 14; }
+      }
+
+      // ---- at most 8 map lights, most important first
+      lights.sort((a, b) => a.p - b.p);
+      for (const l of lights.slice(0, 8)) out.lights.push(l.l);
+    },
+
+    drawGrid(out, alpha, hl, benchHl) {
+      if (alpha <= 0.01) return;
+      const cam = out.cam;
+      const ox = Math.round(cam.sx(0)), oy = Math.round(cam.sy(0));
+      // crisp opaque lines (dither-faded only while easing in/out), soft additive fill for the hovered cell
+      const quad = (list: DrawItem[], rg: Region, x: number, y: number, w: number, h: number, du: number, dv: number, col: RGBA, inten: number, depth = 0.975) =>
+        list.push({ tex: grid.tex, i: { x, y, w, h, u: rg.u + du, v: rg.v + dv, uw: w, vh: h, col, inten, depth } });
+      const L = grid.lines;
+      const a = alpha > 0.97 ? 1 : alpha;
+      quad(out.fx, L, ox + L.x0, oy + L.y0, L.w, L.h, 0, 0, [1, 0.93, 0.72, a], 1);
+      if (hl && hl.row >= 4) {
+        const par = hl.row & 1;
+        const KX = PPU, KZ = PPU * GROUND, RC = HEX_W / Math.sqrt(3);
+        const x0 = Math.floor(hexX(hl.col, hl.row) * KX - (HEX_W / 2) * KX) - 1, x1 = Math.ceil(hexX(hl.col, hl.row) * KX + (HEX_W / 2) * KX) + 1;
+        const y0 = Math.floor(hexZ(hl.row) * KZ - RC * KZ) - 1, y1 = Math.ceil(hexZ(hl.row) * KZ + RC * KZ) + 1;
+        const col: RGBA = hl.ok ? [0.4, 1, 0.55, a] : [1, 0.35, 0.3, a];
+        const pulse = 0.85 + 0.15 * Math.sin(performance.now() / 160);
+        quad(out.add, grid.fill[par], ox + x0, oy + y0, x1 - x0 + 1, y1 - y0 + 1, x0 - L.x0, y0 - L.y0, [col[0], col[1], col[2], 1], 0.26 * alpha * pulse, 0.974);
+        quad(out.fx, grid.edge[par], ox + x0, oy + y0, x1 - x0 + 1, y1 - y0 + 1, x0 - L.x0, y0 - L.y0, col, 1, 0.973);
+      }
+      const P = grid.pad;
+      for (let i = 0; i < BENCH; i++) {
+        const sx = Math.round(cam.sx(benchX(i))), sy = Math.round(cam.sy(BENCH_Z));
+        const on = benchHl === i;
+        quad(out.fx, P, sx + P.x0, sy + P.y0, P.w, P.h, 0, 0, on ? [0.4, 1, 0.55, a] : [0.95, 0.86, 0.62, a], 1);
       }
     },
   };

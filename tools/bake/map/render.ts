@@ -126,6 +126,8 @@ export interface RenderOpts {
   /** objects that cast shadows / occlude (default: all with cast !== false) */
   light?: LightCfg;
   noShadow?: boolean;
+  /** custom ray per pixel (e.g. water reflections): [ox,oy,oz,dx,dy,dz,tmax] or null to skip */
+  ray?: (px: number, py: number) => number[] | null;
 }
 
 /** Render rows [y0, y0+rows) of a view. */
@@ -146,26 +148,35 @@ export function renderRows(objs: Obj[], view: View, y0: number, rows: number, ro
   for (let py = y0; py < y0 + rows; py++) {
     const Q = (py + 0.5 - ay) / PPU;
     for (let pxi = 0; pxi < w; pxi++) {
-      const X = (pxi + 0.5 - ax) / PPU;
-      const oy = YTOP, oz = (Q + HEIGHT * YTOP) / GROUND;
+      let X = (pxi + 0.5 - ax) / PPU;
+      let oy = YTOP, oz = (Q + HEIGHT * YTOP) / GROUND;
+      let rdx = 0, rdy = DY, rdz = DZ, rmax = 1e9;
+      if (ro.ray) {
+        const rr = ro.ray(pxi, py);
+        if (!rr) continue;
+        [X, oy, oz, rdx, rdy, rdz] = rr;
+        rmax = rr[6] ?? 1e9;
+      }
       cand.length = 0;
       let tmin = 1e9, tmax = -1e9;
       for (const i of prim) {
         const b = objs[i].box;
-        if (X < b[0] - 0.05 || X > b[3] + 0.05) continue;
-        const s = slab(b, X, oy, oz, 0, DY, DZ, 0.05);
+        if (rdx === 0 && (X < b[0] - 0.05 || X > b[3] + 0.05)) continue;
+        const s = slab(b, X, oy, oz, rdx, rdy, rdz, 0.05);
         if (!s) continue;
         cand.push(i);
         if (s[0] < tmin) tmin = s[0];
         if (s[1] > tmax) tmax = s[1];
       }
       if (!cand.length) continue;
+      tmax = Math.min(tmax, rmax);
       let t = Math.max(0, tmin);
       let found = false;
       let x = X, y = 0, z = 0;
       for (let s = 0; s < 400 && t <= tmax; s++) {
-        y = oy + DY * t;
-        z = oz + DZ * t;
+        x = X + rdx * t;
+        y = oy + rdy * t;
+        z = oz + rdz * t;
         const d = distC(objs, cand, x, y, z);
         if (d < 0.004) { found = true; break; }
         t += Math.max(d * 0.85, 0.004);

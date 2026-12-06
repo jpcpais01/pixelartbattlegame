@@ -365,8 +365,8 @@ const aim = (o: Partial<Record<string, V3>> = {}): P =>
     kneeR: [22, 0, 0],
     thighL: [-24, 0, 10],
     kneeL: [22, 0, 0],
-    gunT: [-0.12, -0.12, 0.24],
-    gunR: [-2, 46, 0],
+    gunT: [-0.07, -0.03, 0.25],
+    gunR: [-4, 72, -10],
     ...o,
   });
 
@@ -381,8 +381,8 @@ const recoil = (o: Partial<Record<string, V3>> = {}): P =>
     kneeR: [26, 0, 0],
     thighL: [-28, 0, 10],
     kneeL: [10, 0, 0],
-    gunT: [-0.12, -0.12, 0.13],
-    gunR: [-7, 44, 0],
+    gunT: [-0.07, -0.01, 0.14],
+    gunR: [-12, 70, -10],
     ...o,
   });
 
@@ -405,12 +405,12 @@ const anims: HeroArt['anims'] = {
     pose: (() => {
       const tr = track([
         { t: 0, p: idleBase(0) },
-        { t: F(1, 8), p: aim({ _root: [0, -0.07, 0.0], gunR: [10, 44, 0], gunT: [-0.13, -0.16, 0.2] }), e: easeOut },
+        { t: F(1, 8), p: aim({ _root: [0, -0.07, 0.0], gunR: [6, 64, -8], gunT: [-0.09, -0.08, 0.21] }), e: easeOut },
         { t: F(2, 8), p: aim() },
-        { t: F(3, 8), p: aim({ _root: [0, -0.06, 0.02], spine: [14, -12, 0], gunT: [-0.12, -0.12, 0.27] }) },
+        { t: F(3, 8), p: aim({ _root: [0, -0.06, 0.02], spine: [14, -12, 0], gunT: [-0.07, -0.03, 0.28] }) },
         { t: F(4, 8), p: recoil(), e: (x) => x },
-        { t: F(5, 8), p: recoil({ _root: [0, -0.04, -0.07], spine: [2, -10, 0], gunR: [-3, 42, 0], gunT: [-0.12, -0.12, 0.18] }), e: easeOut },
-        { t: F(6, 8), p: aim({ _root: [0, -0.04, -0.03], gunR: [4, 40, 0] }) },
+        { t: F(5, 8), p: recoil({ _root: [0, -0.04, -0.07], spine: [2, -10, 0], gunR: [-8, 70, -10], gunT: [-0.07, -0.02, 0.18] }), e: easeOut },
+        { t: F(6, 8), p: aim({ _root: [0, -0.04, -0.03], gunR: [2, 62, -8], gunT: [-0.08, -0.06, 0.22] }) },
         { t: 1, p: idleBase(0) },
       ]);
       return (t: number) => solve(tr(t) as P);

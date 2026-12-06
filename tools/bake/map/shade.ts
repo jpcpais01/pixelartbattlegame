@@ -45,6 +45,8 @@ export interface Img {
   h: number;
   color: Uint8ClampedArray;
   nrm: Uint8ClampedArray;
+  /** 1 where a contour line was drawn (painters keep these) */
+  line?: Uint8Array;
 }
 
 const OUTLINE_BASE = hex('#120c1c');
@@ -74,6 +76,7 @@ export function shade(g: GBuf, mats: Mat[], so: ShadeOpts = {}): Img {
     void idx;
   }
   const fidx = new Float32Array(vidx);
+  const lineM = new Uint8Array(N);
   const lineT = so.lineT ?? 0.16, lineObjT = so.lineObjT ?? 0.05;
   for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
     const i = py * w + px;
@@ -92,6 +95,7 @@ export function shade(g: GBuf, mats: Mat[], so: ShadeOpts = {}): Img {
       else if (dd > lineObjT && g.obj[i] !== g.obj[j]) line = true;
     }
     if (line) {
+      lineM[i] = 1;
       const v = Math.min(vidx[i] - 1.6, 0.2);
       fidx[i] = v < -0.5 ? -1 : v;
     }
@@ -136,7 +140,7 @@ export function shade(g: GBuf, mats: Mat[], so: ShadeOpts = {}): Img {
       on[i * 4 + 2] = m.emissive && m.emissive > 0.5 ? nrm[best * 4 + 2] * 0.6 : 0;
       on[i * 4 + 3] = 255;
     }
-    return { w, h, color: oc, nrm: on };
+    return { w, h, color: oc, nrm: on, line: lineM };
   }
-  return { w, h, color, nrm };
+  return { w, h, color, nrm, line: lineM };
 }

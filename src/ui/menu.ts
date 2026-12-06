@@ -6,7 +6,7 @@ import { h, clear } from './core';
 import { icon } from './icons';
 import { heroCanvas } from './art';
 import type { Sheets } from './sheets';
-import { settings, saveSettings } from './settings';
+import { settings, saveSettings, buzz } from './settings';
 import { sfx } from '../audio/sfx';
 import type { Mode } from '../game/game';
 import { CLASSES, CLASS_IDS } from '../data/classes';
@@ -40,7 +40,7 @@ export function mainMenu(parent: HTMLElement, host: MenuHost) {
       h('span', { class: 'mode-ic' }, icon(ic, { scale: 2 })),
       h('span', { class: 'mode-t' },
         h('span', { class: 'mode-top' }, h('b', { class: 'mode-name' }, name), h('span', { class: 'mode-sub mono' }, sub)),
-        h('span', { class: 'mode-d' }, text)),
+        text ? h('span', { class: 'mode-d' }, text) : null),
       h('span', { class: 'mode-check' }));
   const el = h('div', { class: 'menu' },
     h('div', { class: 'menu-top' },
@@ -48,8 +48,8 @@ export function mainMenu(parent: HTMLElement, host: MenuHost) {
       h('div', { class: 'tagline mini' }, 'DRAFT · FUSE · ASCEND')),
     h('div', { class: 'menu-bottom' },
       h('div', { class: 'modes' },
-        modeCard('5v5', 'Skirmish', '5 v 5', 'Quick, punchy duels. Field up to five heroes.', 'swords'),
-        modeCard('10v10', 'Warfront', '10 v 10', 'Grand armies. Level to ten and build deep synergies.', 'crown')),
+        modeCard('5v5', 'Skirmish', '5 v 5', '', 'swords'),
+        modeCard('10v10', 'Warfront', '10 v 10', '', 'crown')),
       h('button', { class: 'btn gold big play', onclick: () => { sfx.unlock(); sfx.play('fight', 0.6); host.play(mode); } }, icon('play', { color: '#3a1e08' }), h('b', { class: 't2b' }, 'Play')),
       h('div', { class: 'menu-row' },
         h('button', { class: 'btn mbtn', onclick: () => { sfx.unlock(); sfx.play('click'); howToPlay(host.sheets); } }, icon('book'), h('span', null, 'How to play')),
@@ -64,7 +64,7 @@ export function mainMenu(parent: HTMLElement, host: MenuHost) {
 export function settingsPanel(sheets: Sheets, apply: () => void) {
   const toggle = (label: string, desc: string, get: () => boolean, set: (v: boolean) => void, ic?: string) => {
     const b = h('button', { class: 'tog' + (get() ? ' on' : ''), onclick: () => { set(!get()); saveSettings(); apply(); b.classList.toggle('on', get()); sfx.play('click', 1, get() ? 1.2 : 0.9); } }, h('i'));
-    return h('div', { class: 'set-row' }, ic ? icon(ic) : null, h('div', { class: 'set-t' }, h('b', null, label), h('span', { class: 'dim' }, desc)), b);
+    return h('div', { class: 'set-row' }, ic ? icon(ic) : null, h('div', { class: 'set-t' }, h('b', null, label), desc ? h('span', { class: 'dim' }, desc) : null), b);
   };
   const seg = (label: string, desc: string, opts: [string, number][], get: () => number, set: (v: number) => void) => {
     const wrap = h('div', { class: 'seg' });
@@ -73,31 +73,33 @@ export function settingsPanel(sheets: Sheets, apply: () => void) {
       for (const [t, v] of opts) wrap.appendChild(h('button', { class: 'seg-b' + (get() === v ? ' on' : ''), onclick: () => { set(v); saveSettings(); apply(); sfx.play('click'); draw(); } }, t));
     };
     draw();
-    return h('div', { class: 'set-row col' }, h('div', { class: 'set-t' }, h('b', null, label), h('span', { class: 'dim' }, desc)), wrap);
+    return h('div', { class: 'set-row col' }, h('div', { class: 'set-t' }, h('b', null, label), desc ? h('span', { class: 'dim' }, desc) : null), wrap);
   };
   sheets.open([
-    toggle('Sound', 'Procedural effects and interface sounds.', () => !settings.muted, (v) => { settings.muted = !v; }, 'sound'),
-    toggle('Reduced effects', 'Softer screen shake and flashes.', () => settings.reducedFx, (v) => { settings.reducedFx = v; }, 'eye'),
-    seg('Planning timer', 'Seconds to plan before the battle starts.', [['20', 20], ['30', 30], ['45', 45], ['60', 60], ['OFF', 0]], () => settings.planTime, (v) => { settings.planTime = v; }),
-    seg('Battle speed', 'Default playback speed for battles.', [['1x', 1], ['2x', 2]], () => settings.battleSpeed, (v) => { settings.battleSpeed = v as 1 | 2; }),
+    toggle('Sound', '', () => !settings.muted, (v) => { settings.muted = !v; }, 'sound'),
+    toggle('Screen shake', '', () => settings.shake, (v) => { settings.shake = v; }, 'shake'),
+    toggle('Soft flashes', '', () => settings.reducedFx, (v) => { settings.reducedFx = v; }, 'eye'),
+    toggle('Vibration', '', () => settings.haptics, (v) => { settings.haptics = v; if (v) buzz(20); }, 'bolt'),
+    seg('Planning timer', '', [['20', 20], ['30', 30], ['45', 45], ['60', 60], ['OFF', 0]], () => settings.planTime, (v) => { settings.planTime = v; }),
+    seg('Battle speed', '', [['1x', 1], ['2x', 2], ['3x', 3]], () => settings.battleSpeed, (v) => { settings.battleSpeed = v as 1 | 2 | 3; }),
   ], { title: 'Settings', cls: 'settings' });
 }
 
 export function howToPlay(sheets: Sheets) {
   const pages: { t: string; ic: string; body: (HTMLElement | string)[] }[] = [
     { t: 'Recruit', ic: 'coin', body: [
-      h('p', null, 'Each round you earn gold. Spend it in the shop: tap a card to recruit, or drag it straight onto the board. Hold a card to read about the hero.'),
-      h('p', null, h('b', { class: 'hot' }, 'Interest: '), 'every 10 gold you hold earns +1 more per round (up to +5). Win or lose streaks pay a bonus too.'),
+      h('p', null, h('b', null, 'Tap'), ' a card to recruit: the hero walks straight onto the field if there is room. ', h('b', null, 'Drag'), ' it to place it exactly. ', h('b', null, 'Hold'), ' a card for details; its synergies light up while you press.'),
+      h('p', null, h('b', { class: 'hot' }, 'Interest: '), 'every 10 gold you keep pays +1 per round (the pips under your gold, up to +5). Win or lose streaks pay too.'),
       h('p', null, h('b', { class: 'hot' }, 'Roll'), ' (2 gold) refreshes the shop. ', h('b', { class: 'hot' }, 'Lock'), ' keeps it for next round.'),
     ] },
     { t: 'Fuse', ic: 'star', body: [
-      h('p', null, 'Three copies of the same hero fuse automatically into a stronger ', h('b', { class: 'hot' }, '2★'), ' hero. Three 2★ make a ', h('b', { class: 'cyan' }, '3★'), '.'),
+      h('p', null, 'Three copies of a hero fuse into a stronger ', h('b', { class: 'hot' }, '2★'), '. Three 2★ make a ', h('b', { class: 'cyan' }, '3★'), '.'),
       h('div', { class: 'fuse-demo' }, heroCanvas('garrick', 24, 24), heroCanvas('garrick', 24, 24), heroCanvas('garrick', 24, 24), h('b', { class: 't2' }, '→'), heroCanvas('garrick', 30, 30)),
-      h('p', null, 'Shop cards show pips for copies you already own.'),
+      h('p', null, 'A glowing shop card completes a fusion when you buy it.'),
     ] },
     { t: 'Deploy', ic: 'unit', body: [
-      h('p', null, 'Drag heroes between your bench and the four rows of your board. Your ', h('b', { class: 'hot' }, 'level'), ' is how many heroes can fight.'),
-      h('p', null, 'Buy XP (4 gold) to level up faster. Drag a hero onto the shop to sell it. Tap a hero for its full kit.'),
+      h('p', null, 'Drag heroes around, or ', h('b', null, 'tap'), ' one and tap a spot. The counter next to Fight shows heroes on the field / your ', h('b', { class: 'hot' }, 'level'), '.'),
+      h('p', null, 'Tap the level bar to buy XP (4 gold). Sell by dragging a hero onto the shop, or tap it and press the coin. ', h('b', null, 'Undo'), ' takes back your last buy, sell or move.'),
       h('p', null, 'Melee heroes belong up front; ranged heroes behind them.'),
     ] },
     { t: 'Synergies', ic: 'rune', body: [
@@ -107,11 +109,12 @@ export function howToPlay(sheets: Sheets) {
     { t: 'Augments', ic: 'crystal', body: [
       h('p', null, 'After every round, pick one of three augments and give it to a hero. Each card can be rerolled once.'),
       h('div', { class: 'tier-strip' }, (Object.keys(TIER_INFO) as (keyof typeof TIER_INFO)[]).map((t) => h('span', { class: 'tier-chip', style: `--ac:${TIER_INFO[t].color}` }, TIER_INFO[t].name))),
-      h('p', null, h('b', { class: 'leg' }, 'Legendary'), ' augments unleash a unique cinematic ultimate mid-battle. Rounds 8 and 16 bring a Legendary Ascension.'),
+      h('p', null, h('b', { class: 'leg' }, 'Legendary'), ' augments unleash a cinematic ultimate mid-battle. The gems on the round track mark special offerings: gold (4), legendary (8, 16), prismatic (12).'),
     ] },
     { t: 'Battle', ic: 'fight', body: [
       h('p', null, 'When the timer ends — or you press ', h('b', { class: 'hot' }, 'Fight'), ' — your heroes battle another player’s army automatically.'),
       h('p', null, 'Losers take damage for every surviving enemy. Last commander standing wins.'),
+      h('p', null, 'Tap the speed button for 1x, 2x or 3x. Keys: 1-5 buy, D roll, F XP, L lock, Space fight, Ctrl+Z undo.'),
     ] },
   ];
   let i = 0;
