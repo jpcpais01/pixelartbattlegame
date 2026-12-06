@@ -1,6 +1,7 @@
 /** Morwen skins: Blood Moon (epic), Starlit Coven (legendary). */
+import { mandala, collar, orbAt, soft } from './shape';
 import { M } from '../morwen';
-import { recolor as rc, tones, glow, motes, orbit, type HeroSkins } from './kit';
+import { recolor as rc, tones, glow, motes, orbit, horns, wings, type HeroSkins } from './kit';
 const S: HeroSkins = { hero: 'morwen', M, skins: [
   { id: 'bloodmoon', ink: '#0c0204', mats: {
     gown: rc(M.gown, { h: 352, s: 0.65, l: 1.1 }),
@@ -10,7 +11,14 @@ const S: HeroSkins = { hero: 'morwen', M, skins: [
     eye: rc(M.eye, { h: 355, s: 1 }),
     lips: rc(M.lips, { h: 350, s: 0.8, l: 0.8 }),
     hair: tones(M.hair, ['#140808', '#2a1012', '#44181c', '#621e24', '#8a2a2e']),
-  }, extra(cv, P, c) { motes(cv, P, glow(['#6a0a14', '#d01a2a', '#ff5a5a', '#ffb0a8', '#ffffff']), c, { n: 6, r: 0.34, rise: true, y0: 0.6, y1: -0.8, tone: 2 }); } },
+  }, extra(cv, P, c) {
+    const feather = soft(['#0c0204', '#1e060a', '#3a0a14', '#6a1222', '#a02a3a']);
+    const blood = glow(['#6a0a14', '#d01a2a', '#ff5a5a', '#ffb0a8', '#ffffff'], 2, 1, '#2a0408');
+    collar(cv, feather, { n: 11, back: true, len: 0.16, w: 0.035, up: 0.6, out: 0.8 });
+    mandala(cv, blood, c, { r: 0.16, y: 0.34, dist: 0.18, w: 0.03 });
+    horns(cv, P, feather, { len: 0.14, curl: 0.5, w: 0.026, y: 0.0, x: 0.13 });
+    orbAt(cv, P.lantern, blood, { r: 0.05 });
+ motes(cv, P, glow(['#6a0a14', '#d01a2a', '#ff5a5a', '#ffb0a8', '#ffffff']), c, { n: 6, r: 0.34, rise: true, y0: 0.6, y1: -0.8, tone: 2 }); } },
   { id: 'starlit', ink: '#04061a', mats: {
     gown: rc(M.gown, { h: 228, s: 0.65, l: 1.25 }),
     gownIn: rc(M.gownIn, { h: 232, s: 0.55, l: 1.2 }),
@@ -22,6 +30,14 @@ const S: HeroSkins = { hero: 'morwen', M, skins: [
     hair: tones(M.hair, ['#3a4a6a', '#6a82aa', '#a8c0e0', '#dce8f8', '#ffffff']),
     bone: tones(M.bone, ['#4a5468', '#7e8aa4', '#b8c4dc', '#e4ecf8', '#ffffff']),
   }, extra(cv, P, c) {
+    const star = glow(['#4a6ad0', '#a8c4ff', '#ffffff', '#ffffff', '#ffffff'], 2, 1, '#1a2a6a');
+    const gold = glow(['#b8781e', '#f6c444', '#ffe88a', '#fffbe0', '#ffffff'], 2, 1, '#6a3a10');
+    const night = soft(['#02040e', '#060c24', '#0e1a44', '#1a2c6a', '#2a44a0']);
+    wings(cv, P, night, star, c, { span: 0.62, feathers: 7, y: 0.06, flap: 8 });
+    mandala(cv, gold, c, { r: 0.28, y: 0.18, spokes: 8, inner: star, spin: 0.2, dist: 0.24 });
+    collar(cv, star, { n: 9, back: true, len: 0.1, w: 0.02, up: 0.8, out: 0.5 });
+    orbAt(cv, P.lantern, star, { r: 0.055, ring: gold, c });
+
     const g = glow(['#b8781e', '#f6c444', '#ffe88a', '#fffbe0', '#ffffff'], 2, 1, '#5a3008');
     orbit(cv, P, g, c, { n: 3, r: 0.3, y: 0.42, size: 0.022, around: 'chest' });
     motes(cv, P, glow(['#4a6ad0', '#a8c4ff', '#ffffff', '#ffffff', '#ffffff']), c, { n: 9, r: 0.42, big: 1, tone: 2 });

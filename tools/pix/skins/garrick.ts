@@ -1,6 +1,7 @@
 /** Garrick skins: Obsidian Oath (epic), Celestial Sovereign (legendary). */
 import { M } from '../garrick';
-import { recolor as rc, tones, glow, halo, wings, motes, type HeroSkins } from './kit';
+import { recolor as rc, tones, glow, halo, wings, motes, horns, type HeroSkins } from './kit';
+import { pauldrons, kneeSpikes, bladeOver, helmWings, tassets, mandala, crest } from './shape';
 
 const obsidian: HeroSkins['skins'][number] = {
   id: 'obsidian',
@@ -22,7 +23,13 @@ const obsidian: HeroSkins['skins'][number] = {
   },
   ink: '#08050c',
   extra(cv, P, c) {
-    motes(cv, P, glow(['#5a0a14', '#a8162a', '#ff3a44', '#ff9a8a', '#ffffff']), c, { n: 5, r: 0.3, rise: true, y0: -0.75, y1: 0.45, cycles: 1, tone: 2 });
+    const plate = tones(M.steel, ['#0e0a16', '#1e1630', '#33284a', '#4e3e68', '#8a76aa']);
+    const ember = glow(['#5a0a14', '#a8162a', '#ff3a44', '#ff9a8a', '#ffffff'], 2, 0.8, '#2a0408');
+    pauldrons(cv, plate, { r: 0.1, flare: 1.25, layers: 2, rim: ember, spikes: 3, spikeLen: 0.12, spikeM: plate });
+    horns(cv, P, tones(M.steel, ['#0a0810', '#1a1424', '#2e2440', '#4a3c60', '#7a6898']), { len: 0.24, curl: 0.85, w: 0.04, y: 0.06, x: 0.12 });
+    kneeSpikes(cv, plate, { len: 0.08 });
+    bladeOver(cv, P, tones(M.blade, ['#1a0a14', '#3a1020', '#6a1428', '#c02a3a', '#ff8a8a'], { emis: 0.35 }), { w0: 0.045, w1: 0.01, teeth: 4, toothM: plate, ext: 1.12 });
+    motes(cv, P, ember, c, { n: 5, r: 0.3, rise: true, y0: -0.75, y1: 0.45, cycles: 1, tone: 2 });
   },
 };
 
@@ -47,8 +54,17 @@ const celestial: HeroSkins['skins'][number] = {
   ink: '#1a1030',
   extra(cv, P, c) {
     const gold = glow(['#b8781e', '#f6c444', '#ffe88a', '#fffbe0', '#ffffff'], 2, 1, '#8a4a12');
+    const goldM = tones(M.gold, ['#6a3a10', '#b8781e', '#f6c444', '#ffe88a', '#fffbe0']);
+    const white = tones(M.steel, ['#7a6a80', '#b8b0c8', '#ecE8f8', '#ffffff', '#ffffff']);
+    const sky = glow(['#7ac4f4', '#c8ecff', '#f0fbff', '#ffffff', '#ffffff'], 1, 0.7, '#3a6ab0');
+    mandala(cv, gold, c, { r: 0.3, y: 0.2, spokes: 12, inner: sky, dist: 0.24 });
     halo(cv, P, gold, { r: 0.13, y: 0.42, back: 0.08 });
-    wings(cv, P, glow(['#7ac4f4', '#c8ecff', '#f0fbff', '#ffffff', '#ffffff'], 1, 0.7, '#3a6ab0'), glow(['#f6c444', '#ffe88a', '#fff6c8', '#ffffff', '#ffffff'], 1, 0.8, '#a8661c'), c, { span: 0.72, feathers: 6, y: 0.1 });
+    wings(cv, P, sky, glow(['#f6c444', '#ffe88a', '#fff6c8', '#ffffff', '#ffffff'], 1, 0.8, '#a8661c'), c, { span: 0.8, feathers: 7, y: 0.1 });
+    pauldrons(cv, white, { r: 0.1, flare: 1.3, layers: 3, rim: goldM, fin: 0.16, spikeM: goldM });
+    helmWings(cv, white, goldM, { size: 0.17, y: 0.04 });
+    crest(cv, goldM, { h: 0.06, n: 5, w: 0.018 });
+    tassets(cv, white, { n: 6, len: 0.2, rim: goldM });
+    bladeOver(cv, P, tones(M.blade, ['#b8781e', '#f6c444', '#fff0b0', '#ffffff', '#ffffff'], { emis: 0.6 }), { w0: 0.05, w1: 0.012, ext: 1.2, guard: goldM, guardW: 0.09 });
     motes(cv, P, gold, c, { n: 6, r: 0.36, cycles: 1, big: 1 });
   },
 };

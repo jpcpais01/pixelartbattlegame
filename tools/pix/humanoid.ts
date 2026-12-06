@@ -59,6 +59,9 @@ export interface Rig {
   fwd: V3; up: V3; right: V3;
 }
 
+/** the rig and pose of the last solve (the one the hero's draw used); skins read it to fit armour and props */
+export const LAST: { r: Rig | null; p: Pose | null } = { r: null, p: null };
+
 export function solve(b: Body, p: Pose): Rig {
   const pelvis = v3(p, 'pelvis');
   const Rp = rotY(n1(p, 'hipYaw'));
@@ -75,13 +78,15 @@ export function solve(b: Body, p: Pose): Rig {
   const hipL = add(pelvis, apply(Rp, [b.hip, -0.035, 0]));
   const legR = ik(hipR, v3(p, 'footR'), b.thigh, b.shin, apply(Rp, [-0.12, 0, 1]));
   const legL = ik(hipL, v3(p, 'footL'), b.thigh, b.shin, apply(Rp, [0.12, 0, 1]));
-  return {
+  const rig: Rig = {
     b, pelvis, Rp, Rc, Rh, chest, neck, head, shR, shL,
     elR: armR.mid, elL: armL.mid, haR: armR.end, haL: armL.end,
     hipR, hipL, knR: legR.mid, knL: legL.mid, anR: legR.end, anL: legL.end,
     wpn: norm(v3(p, 'wpn')), off: norm(v3(p, 'off')),
     fwd: apply(Rc, [0, 0, 1]), up: apply(Rc, [0, 1, 0]), right: apply(Rc, [-1, 0, 0]),
   };
+  LAST.r = rig; LAST.p = p;
+  return rig;
 }
 
 // ------------------------------------------------------------------ drawing helpers
