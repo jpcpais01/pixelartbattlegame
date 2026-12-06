@@ -56,7 +56,8 @@ let probe: HTMLDivElement | null = null;
 export function measure(root: HTMLElement) {
   const dpr = window.devicePixelRatio || 1;
   const dw = innerWidth * dpr, dh = innerHeight * dpr;
-  const k = Math.max(1, Math.floor(Math.min(dw / 256, dh / 440)));
+  // largest whole device-pixel scale that keeps >= 236 x 420 art px (360 pt phones get 3x, not 2x)
+  const k = Math.max(1, Math.floor(Math.min(dw / 236, dh / 420)));
   U.k = k;
   U.dpr = dpr;
   U.px = k / dpr;

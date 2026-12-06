@@ -14,18 +14,20 @@ import { PPU, GROUND } from './render/proj';
 import { loadSheets } from './render/sprites';
 import { Stage } from './view/stage';
 import { Battle, type UnitSpec } from './sim/battle';
-import { HERO_IDS, type HeroId } from './data/heroes';
+import { HERO_IDS, HEROES, type HeroId } from './data/heroes';
 import { Rng } from './sim/rng';
 import { classCounts } from './sim/traits';
 import { Game, type Mode } from './game/game';
 import { sfx } from './audio/sfx';
 import { h, measure, U } from './ui/core';
 import { installStyle } from './ui/style';
-import { settings } from './ui/settings';
+import { settings, saveSettings } from './ui/settings';
 import { Sheets } from './ui/sheets';
 import { Hud } from './ui/hud';
 import { loadingScreen, mainMenu, pauseMenu } from './ui/menu';
-import { AugmentUI, resultBanner, gameOverScreen, legendaryTitle, type RunStats } from './ui/phases';
+import { AugmentUI, resultBanner, gameOverScreen, type RunStats } from './ui/phases';
+import { Callouts } from './ui/typer';
+import { TIER_INFO } from './data/augments';
 
 type W = { __manual?: boolean; __frame?: (dt: number) => void; __stage?: Stage; __app?: App };
 
@@ -65,6 +67,10 @@ class App {
   game!: Game;
   speed = 1;
   fast: boolean;
+  /** rune callouts: special names, legendary titles, banners */
+  words: Callouts;
+  /** my result per finished round (timeline) */
+  history: ('win' | 'loss' | 'draw')[] = [];
   private q = new URLSearchParams(location.search);
   private screen: 'menu' | 'game' | 'over' = 'menu';
   private menuEl: HTMLElement | null = null;
@@ -80,6 +86,7 @@ class App {
     this.fast = this.q.has('fast');
     this.layer = h('div', { class: 'layer' });
     ui.appendChild(this.layer);
+    this.words = new Callouts(ui);
     this.sheets = new Sheets(ui, {
       get game() { return app.screen === 'game' ? app.game : null; },
       buy: (slot) => this.hud?.buy(slot),
@@ -99,7 +106,18 @@ class App {
     d.shake = (px, dur) => shake(settings.reducedFx ? px * 0.3 : px, dur);
     d.flash = (c, a, dur) => flash(c, settings.reducedFx ? a * 0.35 : a, dur);
     d.ca = (a, dur) => ca(settings.reducedFx ? 0 : a, dur);
-    stage.onTitle = (n, s, c, dur) => { if (this.screen === 'game') legendaryTitle(this.ui, n, s, c, dur); };
+    // legendary cinematics: just the name, typed big in the rune face (the subtitle is dropped on purpose)
+    stage.onTitle = (n, _s, c, dur) => { if (this.screen === 'game') this.words.title(n, c, dur); };
+    // every hero special: its name typed above the caster
+    stage.onSpecial = (uid, hero) => {
+      if (this.screen !== 'game') return;
+      const d = HEROES[hero as HeroId];
+      if (!d) return;
+      this.words.special(d.special.name, d.color, uid, () => {
+        const p = stage.posOf(uid);
+        return p ? stage.screenOf(p.x, p.z, p.y + 2.05) : null;
+      });
+    };
     stage.onBattleEnd = () => this.battleEnded();
     this.applySettings();
     const w = window as unknown as W;
@@ -131,6 +149,7 @@ class App {
 
   applySettings() {
     sfx.setMuted(settings.muted);
+    this.stage.shakeScale = settings.shake ? 1 : 0;
   }
 
   onResize() {
@@ -155,6 +174,7 @@ class App {
     st.update(dt * sp);
     this.hud?.update(dt);
     this.aug?.update();
+    this.words.update(dt);
     st.render(dt * sp);
   }
 
@@ -177,6 +197,7 @@ class App {
   menu() {
     this.screen = 'menu';
     this.quietWorld = true;
+    this.words.clear();
     this.sheets.close(true);
     this.hud?.destroy();
     this.hud = null;
@@ -225,17 +246,20 @@ class App {
     this.game = new Game(mode, seed, settings.name || 'You');
     if (this.fast && this.q.has('gold')) { this.game.me.gold = Number(this.q.get('gold')); this.game.changed(); }
     this.stats = { wins: 0, losses: 0, draws: 0, bestStreak: 0, fusions: 0, augments: 0, rerolls: 0, dealt: 0 };
+    this.history = [];
+    this.words.clear();
     this.speed = settings.battleSpeed;
     this.hud = new Hud(this, this.layer);
     this.hud.setMode('plan');
     this.hud.startTimer();
     this.updateReserve();
-    this.roundSplash(`Round ${this.game.round}`, 'Recruit your first heroes');
+    this.roundSplash();
   }
 
   setSpeed(s: number) {
     this.speed = s;
-    settings.battleSpeed = s as 1 | 2;
+    settings.battleSpeed = s as 1 | 2 | 3;
+    saveSettings();
   }
 
   openPause() {
@@ -254,7 +278,7 @@ class App {
     this.updateReserve();
     sfx.play('fight');
     const opp = g.players[g.battleOpp];
-    this.roundSplash('Fight!', `vs ${opp?.name ?? 'a ghost'}`, true);
+    this.fightSplash(opp?.name ?? 'Ghost', opp?.color ?? '#888');
   }
 
   private battleEnded() {
@@ -275,6 +299,7 @@ class App {
     g.finishBattles();
     const opp = g.players[g.battleOpp];
     const res = me.lastResult ?? 'draw';
+    this.history[g.round - 1] = res;
     if (res === 'win') { this.stats.wins++; this.stats.dealt += opp?.lastDamage ?? 0; }
     else if (res === 'loss') this.stats.losses++;
     else this.stats.draws++;
@@ -284,7 +309,7 @@ class App {
     resultBanner(this.layer, {
       res, oppName: opp?.name ?? 'Ghost', oppColor: opp?.color ?? '#888', dmgTaken: me.lastDamage, dmgDealt: opp?.lastDamage ?? 0,
       hpBefore, hpAfter: me.hp, income, streak: me.streak,
-    }, () => this.afterResult(), this.fast);
+    }, () => this.afterResult(), this.fast, this.words);
   }
 
   private afterResult() {
@@ -312,8 +337,7 @@ class App {
     this.hud.startTimer();
     this.hud.render();
     this.updateReserve();
-    const fixed = this.game.fixedTier();
-    this.roundSplash(`Round ${this.game.round}`, fixed ? `${fixed.label} after this round` : `+${this.game.me.gold} gold available`);
+    this.roundSplash();
   }
 
   private gameOver() {
@@ -326,10 +350,24 @@ class App {
     this.overEl = gameOverScreen(this.layer, g, this.stats, () => this.play(g.mode), () => this.menu());
   }
 
-  /** brief centred round / fight card */
-  private roundSplash(title: string, sub: string, fight = false) {
-    const el = h('div', { class: 'splash' + (fight ? ' fight' : '') }, h('b', { class: 'sp-t' }, title), h('span', { class: 'sp-s' }, sub));
+  /** "ROUND N" typed in the rune face; special augment rounds get a small tier kicker */
+  private roundSplash() {
+    const g = this.game;
+    const fixed = g.fixedTier();
+    const y = Math.round(innerHeight * 0.36);
+    this.words.banner(`Round ${g.round}`, '#f1ecff', { y, scale: 3, hold: this.fast ? 0.1 : 0.55, speed: 0.045 });
+    if (fixed) this.kicker(fixed.label.toUpperCase(), TIER_INFO[fixed.tier].color, y);
+  }
+
+  private fightSplash(opp: string, color: string) {
+    const y = Math.round(innerHeight * 0.36);
+    this.words.banner('Fight!', '#ffd45a', { y, scale: 4, hold: this.fast ? 0.05 : 0.35, speed: 0.04 });
+    this.kicker('VS ' + opp.toUpperCase(), color, y);
+  }
+
+  private kicker(text: string, color: string, y: number) {
+    const el = h('div', { class: 'kicker mini', style: `top:${y}px;color:${color}` }, text);
     this.layer.appendChild(el);
-    setTimeout(() => el.remove(), this.fast ? 500 : 1500);
+    setTimeout(() => el.remove(), this.fast ? 500 : 1600);
   }
 }

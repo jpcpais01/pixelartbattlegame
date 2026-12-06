@@ -1,19 +1,29 @@
 /**
- * In-game HUD: top bar, synergy + standings rails, shop dock, drag & drop
- * between shop / bench / board, fusion + level feedback, battle overlay.
+ * In-game HUD.
+ *
+ * Plan:   slim top strip (menu · round timeline · health), compact synergy and
+ *         standings rails, and one dock: level/XP · gold · roll · lock over the
+ *         shop, with FIGHT as the single primary action above it.
+ * Battle: almost nothing: a tiny alive-count pill and the speed toggle.
+ *
+ * Interaction: tap a card to recruit (it walks onto the board if there is
+ * room), drag cards or heroes anywhere, tap a hero to select it and tap a
+ * cell to move it, long-press for details. Undo covers buys, sells, moves
+ * and XP within the planning phase.
  */
 import { h, U, clear, clamp } from './core';
 import { icon } from './icons';
 import { heroCanvas } from './art';
 import { HEROES, type HeroId } from '../data/heroes';
 import { CLASSES, CLASS_IDS, BREAKS, tierFor, type ClassId } from '../data/classes';
+import { TIER_INFO } from '../data/augments';
 import { MODES, type Game, type UnitInst } from '../game/game';
 import type { Stage, VUnit } from '../view/stage';
 import { hexX, hexZ, benchX, BENCH_Z, COLS } from '../sim/hex';
 import { sfx } from '../audio/sfx';
 import { Kind } from '../render/renderer';
 import { commonFx } from '../view/fx/common';
-import { settings } from './settings';
+import { settings, buzz, tipSeen, markTip } from './settings';
 import type { Sheets } from './sheets';
 
 export interface HudHost {
@@ -25,39 +35,65 @@ export interface HudHost {
   speed: number;
   setSpeed(s: number): void;
   fast: boolean;
+  /** results of past rounds, oldest first */
+  history: ('win' | 'loss' | 'draw')[];
 }
 
 const COST_COL = ['#9aa7bd', '#4fd189', '#3fa2ff', '#c46bff', '#ffb02e'];
 export const costColor = (c: number) => COST_COL[c - 1] ?? '#ffffff';
+const HOLD_MS = 450;
 
 type Drag =
-  | { kind: 'unit'; inst: UnitInst; v: VUnit; x0: number; y0: number; t0: number; active: boolean; id: number; ghost?: HTMLElement | null }
+  | { kind: 'unit'; inst: UnitInst; v: VUnit; x0: number; y0: number; t0: number; active: boolean; id: number; ghost?: HTMLElement | null; hold: number }
   | { kind: 'shop'; slot: number; hero: HeroId; x0: number; y0: number; t0: number; active: boolean; id: number; el: HTMLElement; ghost: HTMLElement | null; v: VUnit; hold: number };
+
+interface Snap {
+  board: (UnitInst | null)[];
+  bench: (UnitInst | null)[];
+  shop: (HeroId | null)[];
+  gold: number;
+  xp: number;
+  level: number;
+  locked: boolean;
+  pool: Record<string, number>;
+  fusions: number;
+}
 
 export class Hud {
   root: HTMLElement;
   private top!: HTMLElement;
+  private timeline!: HTMLElement;
+  private hpEl!: HTMLElement;
   private traits!: HTMLElement;
   private stand!: HTMLElement;
+  private vs!: HTMLElement;
+  private speedBtn!: HTMLElement;
   private dock!: HTMLElement;
   private shopEl!: HTMLElement;
   private econ!: HTMLElement;
   private fightBtn!: HTMLElement;
+  private unitsEl!: HTMLElement;
+  private undoBtn!: HTMLElement;
   private toastEl!: HTMLElement;
-  private battleBar!: HTMLElement;
+  private selBar!: HTMLElement;
+  private coach!: HTMLElement;
   private fx!: HTMLElement;
   private vus = new Map<number, VUnit>();
   private drag: Drag | null = null;
+  private sel: UnitInst | null = null;
+  private preview: HeroId | null = null;
   private shopKey = '';
   private fusionSeen = 0;
   private lastLevel = 1;
   private goldShown = 0;
   private hpShown = 100;
   private dirty = true;
+  private undo: Snap[] = [];
   timeLeft = 30;
   private timerMax = 30;
   private unsub: () => void;
   private pendingSpawn: number[] = [];
+  private tipId = '';
   mode: 'plan' | 'battle' | 'idle' = 'plan';
 
   constructor(public host: HudHost, parent: HTMLElement) {
@@ -76,10 +112,12 @@ export class Hud {
     this.onCanvasDown = this.onCanvasDown.bind(this);
     this.onMove = this.onMove.bind(this);
     this.onUp = this.onUp.bind(this);
+    this.onKey = this.onKey.bind(this);
     cv.addEventListener('pointerdown', this.onCanvasDown);
     addEventListener('pointermove', this.onMove);
     addEventListener('pointerup', this.onUp);
     addEventListener('pointercancel', this.onUp);
+    addEventListener('keydown', this.onKey);
   }
 
   destroy() {
@@ -89,29 +127,31 @@ export class Hud {
     removeEventListener('pointermove', this.onMove);
     removeEventListener('pointerup', this.onUp);
     removeEventListener('pointercancel', this.onUp);
+    removeEventListener('keydown', this.onKey);
     this.root.remove();
     this.host.stage.planUnits = [];
     this.host.stage.benchUnits = [];
     this.host.stage.showGrid = false;
+    this.host.stage.highlight = null;
+    this.host.stage.benchHighlight = -1;
   }
 
   get game() { return this.host.game; }
   get stage() { return this.host.stage; }
 
   // ------------------------------------------------------------------ layout metrics (art px)
-  /** HUD heights (art px, without safe areas) used for stage.reserve */
   metrics() {
     const W = Math.min(U.w, 420);
     const cardW = Math.floor((W - 10 - 4 * 3) / 5);
-    const cardH = Math.round(cardW * 1.36);
-    const dockH = 4 + 24 + 4 + cardH + 6;
-    return { W, cardW, cardH, dockH, topH: 30, tabH: 15 };
+    const cardH = Math.round(cardW * 1.3);
+    const dockH = 4 + 22 + 4 + cardH + 6;
+    return { W, cardW, cardH, dockH, topH: 22, tabH: 24 };
   }
 
   reserveFor(mode: 'plan' | 'battle' | 'idle') {
     const m = this.metrics();
-    const top = (m.topH + 4) * U.px + U.safe.top;
-    if (mode === 'battle') return { top: top + 6 * U.px, bottom: 30 * U.px + U.safe.bottom };
+    const top = (m.topH + 6) * U.px + U.safe.top;
+    if (mode === 'battle') return { top: 24 * U.px + U.safe.top, bottom: 26 * U.px + U.safe.bottom };
     return { top, bottom: (m.dockH + m.tabH + 2) * U.px + U.safe.bottom };
   }
 
@@ -123,21 +163,32 @@ export class Hud {
     r.style.setProperty('--cw', String(m.cardW));
     r.style.setProperty('--ch', String(m.cardH));
     r.style.setProperty('--dw', String(m.W));
-    this.top = h('div', { class: 'topbar' });
+    this.timeline = h('div', { class: 'tl' });
+    this.hpEl = h('div', { class: 'hpc' });
+    this.top = h('div', { class: 'topbar' },
+      h('button', { class: 'btn icon-btn gear', 'aria-label': 'Menu', onclick: () => { sfx.play('click'); this.host.openPause(); } }, icon('gear')),
+      this.timeline,
+      this.hpEl);
     this.traits = h('div', { class: 'rail traits' });
-    this.stand = h('div', { class: 'rail stand', onclick: () => { sfx.play('click'); this.host.sheets.standings(); } });
+    this.stand = h('button', { class: 'rail stand', 'aria-label': 'Standings', onclick: () => { sfx.play('click'); this.host.sheets.standings(); } });
+    this.vs = h('div', { class: 'bvs' });
+    this.speedBtn = h('button', { class: 'btn speed', 'aria-label': 'Battle speed', onclick: () => this.cycleSpeed() });
     this.econ = h('div', { class: 'econ' });
     this.shopEl = h('div', { class: 'shop' });
-    this.fightBtn = h('button', { class: 'fight', onclick: () => this.fightClick() },
-      h('span', { class: 'fight-in' }, icon('fight', { scale: 1 }), h('b', null, 'FIGHT'), h('span', { class: 'secs mono' }, '')),
+    this.fightBtn = h('button', { class: 'fight', 'aria-label': 'Fight', onclick: () => this.fightClick() },
+      h('span', { class: 'fight-in' }, icon('fight', { color: '#3a1e08' }), h('b', null, 'FIGHT'), h('span', { class: 'secs' }, '')),
       h('span', { class: 'fight-bar' }, h('i')));
+    this.unitsEl = h('button', { class: 'units', 'aria-label': 'Heroes on the field', onclick: () => this.unitsHint() });
+    this.undoBtn = h('button', { class: 'btn icon-btn undo', 'aria-label': 'Undo', onclick: () => this.doUndo() }, icon('undo'));
     this.dock = h('div', { class: 'dock' },
-      this.fightBtn,
-      h('div', { class: 'dock-body panel' }, this.econ, this.shopEl, h('div', { class: 'sellzone' }, h('div', { class: 'sell-in' }, icon('sell', { scale: 2 }), h('b', { class: 't2' }, 'SELL'), h('span', { class: 'sellv' }, '')))));
+      h('div', { class: 'dock-top' }, this.unitsEl, this.fightBtn, this.undoBtn),
+      h('div', { class: 'dock-body panel' }, this.econ, this.shopEl,
+        h('div', { class: 'sellzone' }, h('div', { class: 'sell-in' }, icon('sell', { scale: 2 }), h('span', { class: 'sellv' }, '')))));
     this.toastEl = h('div', { class: 'toasts' });
-    this.battleBar = h('div', { class: 'battlebar' });
+    this.selBar = h('div', { class: 'selbar' });
+    this.coach = h('div', { class: 'coach' });
     this.fx = h('div', { class: 'fxlayer' });
-    r.append(this.top, this.traits, this.stand, this.dock, this.battleBar, this.toastEl, this.fx);
+    r.append(this.top, this.traits, this.stand, this.vs, this.speedBtn, this.dock, this.selBar, this.coach, this.toastEl, this.fx);
     this.shopKey = '';
     this.dirty = true;
   }
@@ -152,7 +203,7 @@ export class Hud {
     this.root.classList.toggle('plan', mode === 'plan');
     this.root.classList.toggle('battle', mode === 'battle');
     this.root.classList.toggle('idle', mode === 'idle');
-    if (mode !== 'plan') this.cancelDrag();
+    if (mode !== 'plan') { this.cancelDrag(); this.select(null); this.undo = []; this.setTip(''); }
     this.dirty = true;
   }
 
@@ -160,6 +211,7 @@ export class Hud {
     const t = this.host.fast ? 600 : settings.planTime;
     this.timerMax = t || 0;
     this.timeLeft = t || 0;
+    this.undo = [];
   }
 
   // ------------------------------------------------------------------ per-frame
@@ -169,12 +221,12 @@ export class Hud {
       this.timeLeft -= dt;
       if (this.timeLeft <= 0 && !this.drag?.active) { this.timeLeft = 0; this.host.fight(); return; }
     }
-    // fusion events
     while (this.fusionSeen < g.fusions.length) this.celebrateFusion(g.fusions[this.fusionSeen++]);
     if (me.level !== this.lastLevel) {
       if (me.level > this.lastLevel) this.levelUp();
       this.lastLevel = me.level;
     }
+    if (this.sel && !g.units(me).includes(this.sel)) this.select(null);
     if (this.dirty) { this.dirty = false; this.render(); }
     // tickers
     this.goldShown += (me.gold - this.goldShown) * Math.min(1, dt * 12);
@@ -185,14 +237,17 @@ export class Hud {
     if (gv) gv.textContent = String(Math.round(this.goldShown));
     const hv = this.root.querySelector('.hp-v');
     if (hv) hv.textContent = String(Math.max(0, Math.round(this.hpShown)));
-    // timer
     if (this.mode === 'plan') {
+      const timed = this.timerMax > 0 && this.timerMax < 600;
       const secs = this.fightBtn.querySelector('.secs')!;
-      const s = Math.ceil(this.timeLeft);
-      secs.textContent = this.timerMax > 0 && this.timerMax < 600 ? String(s) : '';
-      const f = this.timerMax > 0 && this.timerMax < 600 ? clamp(this.timeLeft / this.timerMax, 0, 1) : 1;
+      const s = String(Math.ceil(this.timeLeft));
+      const want = timed ? s : '';
+      if (secs.textContent !== want) secs.textContent = want;
+      const f = timed ? clamp(this.timeLeft / this.timerMax, 0, 1) : 1;
       (this.fightBtn.querySelector('.fight-bar i') as HTMLElement).style.width = `${(f * 100).toFixed(1)}%`;
-      this.fightBtn.classList.toggle('urgent', this.timerMax > 0 && this.timerMax < 600 && this.timeLeft < 6);
+      this.fightBtn.classList.toggle('urgent', timed && this.timeLeft < 6);
+      this.placeSelBar();
+      this.updateTips();
     }
     if (this.mode === 'battle') this.renderBattleCounts();
     this.syncUnits(dt);
@@ -227,7 +282,6 @@ export class Hud {
     });
     for (const k of [...this.vus.keys()]) if (!seen.has(k)) this.vus.delete(k);
     if (this.drag?.active && this.drag.kind === 'shop' && this.drag.v.alpha > 0) plan.push(this.drag.v);
-    // the dragged unit draws last (on top)
     if (this.drag?.active && this.drag.kind === 'unit') {
       const v = this.drag.v;
       const a = plan.indexOf(v), b = bench.indexOf(v);
@@ -256,76 +310,88 @@ export class Hud {
     v.augs = u.augments.length;
     v.animT = (this.stage.time * 1.1 + ((u.uid * 0.37) % 1)) % 1;
     v.flash = Math.max(0, v.flash - dt * 2.5);
+    // the selected hero breathes a soft highlight
+    if (this.sel === u && !(this.drag?.active)) v.flash = Math.max(v.flash, 0.25 + 0.15 * Math.round(Math.sin(this.stage.time * 6) * 2) / 2);
     return v;
   }
 
   // ------------------------------------------------------------------ render
   render() {
+    if (this.mode === 'battle') { this.renderVs(); this.renderSpeed(); return; }
     this.renderTop();
-    if (this.mode !== 'battle') {
-      this.renderTraits();
-      this.renderStandings();
-      this.renderEcon();
-      this.renderShop();
-    } else this.renderBattleBar();
+    this.renderTraits();
+    this.renderStandings();
+    this.renderEcon();
+    this.renderShop();
+    this.renderUnits();
+    this.undoBtn.classList.toggle('show', this.undo.length > 0 && this.mode === 'plan');
   }
 
   private renderTop() {
     const g = this.game, me = g.me;
-    const t = this.top;
-    clear(t);
-    const fixed = g.fixedTier();
-    if (this.mode === 'battle') {
-      const opp = g.players[g.battleOpp];
-      t.append(
-        h('div', { class: 'vs' },
-          h('div', { class: 'vs-side me' }, h('span', { class: 'sw', style: `background:${me.color}` }), h('b', { class: 'vs-name' }, 'You'), h('span', { class: 'vs-n mono', 'data-team': '0' }, '')),
-          h('div', { class: 'vs-mid' }, h('span', { class: 'mini dim' }, `ROUND ${g.round}`), h('b', { class: 'vs-x' }, 'VS')),
-          h('div', { class: 'vs-side opp' }, h('span', { class: 'vs-n mono', 'data-team': '1' }, ''), h('b', { class: 'vs-name' }, opp?.name ?? 'Ghost'), h('span', { class: 'sw', style: `background:${opp?.color ?? '#888'}` }))),
-      );
-      return;
+    // health + streak
+    clear(this.hpEl);
+    if (me.streak >= 2 || me.streak <= -2) {
+      this.hpEl.append(h('span', { class: 'streak ' + (me.streak > 0 ? 'win' : 'loss'), title: `${Math.abs(me.streak)} ${me.streak > 0 ? 'win' : 'loss'} streak` },
+        icon(me.streak > 0 ? 'flame' : 'frost'), h('b', null, String(Math.abs(me.streak)))));
     }
-    t.append(
-      h('button', { class: 'btn icon-btn', 'aria-label': 'Menu', onclick: () => { sfx.play('click'); this.host.openPause(); } }, icon('gear')),
-      h('div', { class: 'round' },
-        h('b', { class: 'round-n' }, `Round ${g.round}`),
-        h('span', { class: 'round-sub mini' + (fixed ? ' hot' : '') }, fixed ? fixed.label.toUpperCase() : this.mode === 'plan' ? 'PLANNING' : '')),
-      h('div', { class: 'stats' },
-        me.streak <= -2 || me.streak >= 2 ? h('div', { class: 'streak ' + (me.streak > 0 ? 'win' : 'loss') }, icon(me.streak > 0 ? 'flame' : 'frost'), h('b', { class: 'mono' }, String(Math.abs(me.streak)))) : null,
-        h('div', { class: 'hp chip' }, icon('heart'), h('b', { class: 'hp-v mono' }, String(Math.round(this.hpShown))))),
-    );
+    this.hpEl.append(h('span', { class: 'hp chip' }, icon('heart'), h('b', { class: 'hp-v' }, String(Math.round(this.hpShown)))));
+    // round timeline: a couple of past results, this round, the next few; special augment rounds glow
+    clear(this.timeline);
+    const hist = this.host.history;
+    const r = g.round;
+    const from = Math.max(1, r - 3), to = from + 6;
+    for (let k = from; k <= to; k++) {
+      const special = this.specialTier(k);
+      if (k < r) {
+        const res = hist[k - 1];
+        this.timeline.appendChild(h('i', { class: 'tl-p ' + (res ?? 'draw') }));
+      } else if (k === r) {
+        this.timeline.appendChild(h('b', { class: 'tl-now' + (special ? ' sp' : ''), style: special ? `--ac:${TIER_INFO[special].color}` : '' }, String(r)));
+      } else {
+        this.timeline.appendChild(h('i', { class: 'tl-f' + (special ? ' sp' : ''), style: special ? `--ac:${TIER_INFO[special].color}` : '' }));
+      }
+    }
+  }
+
+  private specialTier(round: number) {
+    if (round === 4) return 'gold' as const;
+    if (round === 8 || round === 16) return 'legendary' as const;
+    if (round === 12) return 'prismatic' as const;
+    return null;
   }
 
   private renderTraits() {
-    const counts = this.game.classCountsOf(this.game.me);
-    const list = CLASS_IDS.map((c) => ({ c, n: counts[c], t: tierFor(counts[c]) }))
-      .filter((x) => x.n > 0)
-      .sort((a, b) => b.t - a.t || b.n - a.n);
+    const g = this.game;
+    const counts = g.classCountsOf(g.me);
+    const add: Partial<Record<ClassId, number>> = {};
+    if (this.preview) for (const c of HEROES[this.preview].classes) add[c] = 1;
+    const list = CLASS_IDS.map((c) => ({ c, n: counts[c], p: add[c] ?? 0 }))
+      .filter((x) => x.n + x.p > 0)
+      .sort((a, b) => tierFor(b.n) - tierFor(a.n) || b.n - a.n);
     clear(this.traits);
-    for (const { c, n, t } of list) {
+    this.traits.classList.toggle('previewing', !!this.preview);
+    for (const { c, n, p } of list) {
       const d = CLASSES[c];
-      const next = BREAKS.find((b) => b > n);
-      const row = h('button', { class: 'trait' + (t >= 0 ? ' on' : '') + (t >= 2 ? ' hi' : '') + (t >= 3 ? ' max' : ''), style: `--cc:${d.color}`, onclick: () => { sfx.play('click'); this.host.sheets.classInfo(c); } },
-        h('span', { class: 'hexb' }, icon(d.icon, { color: t >= 0 ? d.color : '#6e6496' })),
-        h('span', { class: 'tr-body' },
-          h('span', { class: 'tr-top' }, h('b', { class: 'tr-n mono' }, String(n)), h('span', { class: 'tr-name' }, d.name)),
-          h('span', { class: 'pips' }, BREAKS.map((b, i) => h('i', { class: n >= b ? 'f' + (i === t ? ' cur' : '') : '' }))),
-          next ? null : null));
+      const t = tierFor(n), tp = tierFor(n + p);
+      const next = BREAKS.find((b) => b > n + p);
+      const up = p > 0 && tp > t;
+      const row = h('button', { class: 'trait' + (n > 0 ? ' on' : '') + (t >= 1 ? ' hi' : '') + (t >= 3 ? ' max' : '') + (p ? ' pv' : '') + (up ? ' up' : ''), style: `--cc:${d.color}`, 'aria-label': d.name, onclick: () => { sfx.play('click'); this.host.sheets.classInfo(c); } },
+        h('span', { class: 'hexb' }, icon(d.icon, { color: n > 0 || p ? d.color : '#6e6496' })),
+        h('b', { class: 'tr-n' }, String(n + p)),
+        next ? h('span', { class: 'tr-next' }, '/' + next) : null);
       this.traits.appendChild(row);
     }
-    if (!list.length) this.traits.appendChild(h('div', { class: 'trait-empty mini dim' }, 'PLACE HEROES', h('br'), 'TO FORM SYNERGIES'));
   }
 
   private renderStandings() {
     const g = this.game;
     clear(this.stand);
-    const st = g.standings();
-    for (const pl of st) {
+    for (const pl of g.standings()) {
       const f = Math.max(0, pl.hp) / 100;
-      this.stand.appendChild(h('div', { class: 'srow' + (pl.id === 0 ? ' me' : '') + (pl.alive ? '' : ' dead') },
-        h('span', { class: 'sav', style: `--pc:${pl.color}` }, pl.alive ? h('span', { class: 'mini' }, pl.name.slice(0, 1).toUpperCase()) : icon('skull', { mini: false, cls: 'sk' })),
-        h('span', { class: 'sbar' }, h('i', { style: `width:${Math.round(f * 100)}%` })),
-        h('b', { class: 'shp mono' }, pl.alive ? String(pl.hp) : '')));
+      this.stand.appendChild(h('span', { class: 'srow' + (pl.id === 0 ? ' me' : '') + (pl.alive ? '' : ' dead') },
+        h('span', { class: 'sav', style: `--pc:${pl.color}` }),
+        h('span', { class: 'sbar' }, h('i', { style: `width:${Math.round(f * 100)}%` }))));
     }
   }
 
@@ -333,24 +399,26 @@ export class Hud {
     const g = this.game, me = g.me;
     const need = g.xpToNext(me);
     const maxed = me.level >= g.maxLevel;
-    const onBoard = g.boardCount(me);
     const interest = g.interest(me);
+    const segs = Math.max(1, Math.round(need / 2));
+    const filled = maxed ? segs : Math.floor(me.xp / 2);
     clear(this.econ);
     this.econ.append(
-      h('button', { class: 'btn ebtn xpb' + (me.gold < 4 || maxed ? ' off' : ''), onclick: () => this.buyXp() },
-        icon('xp'), h('span', { class: 'eb-t' }, h('b', null, 'XP'), h('span', { class: 'cost mono' }, icon('coin', { mini: true, color: '#ffc93a' }), '4'))),
-      h('div', { class: 'lvl' },
-        h('div', { class: 'lvl-top' },
-          h('b', { class: 'lvl-n' }, `Lv ${me.level}`),
-          h('span', { class: 'units mono' + (onBoard < me.level && me.bench.some(Boolean) ? ' warn' : '') }, icon('unit', { mini: false, cls: 'u-ic' }), `${onBoard}/${me.level}`)),
-        h('div', { class: 'xpbar' }, h('i', { style: `width:${maxed ? 100 : Math.round((me.xp / Math.max(1, need)) * 100)}%` }), h('span', { class: 'mini' }, maxed ? 'MAX' : `${me.xp}/${need}`))),
-      h('div', { class: 'goldbox' },
-        h('div', { class: 'gold-main' }, icon('coin'), h('b', { class: 'gold-v t2b' }, String(Math.round(this.goldShown)))),
-        h('div', { class: 'interest', title: 'Interest' }, [0, 1, 2, 3, 4].map((i) => h('i', { class: i < interest ? 'f' : '' })))),
-      h('button', { class: 'btn ebtn rr' + (me.gold < 2 ? ' off' : ''), onclick: () => this.reroll() },
-        icon('reroll'), h('span', { class: 'eb-t' }, h('b', null, 'Roll'), h('span', { class: 'cost mono' }, icon('coin', { mini: true, color: '#ffc93a' }), '2'))),
-      h('button', { class: 'btn ebtn lockb' + (me.locked ? ' on' : ''), 'aria-label': 'Lock shop', onclick: () => { me.locked = !me.locked; sfx.play('click', 1, me.locked ? 0.8 : 1.1); g.changed(); } }, icon(me.locked ? 'lock' : 'unlock')),
+      h('button', { class: 'btn lvlb' + (maxed ? ' maxed' : me.gold < 4 ? ' off' : ''), 'aria-label': 'Buy XP', onclick: () => this.buyXp() },
+        h('span', { class: 'lv-badge' }, h('span', { class: 'mini' }, 'LV'), h('b', null, String(me.level))),
+        h('span', { class: 'lv-bar' + (segs > 12 ? ' fine' : '') }, Array.from({ length: segs }, (_, i) => h('i', { class: i < filled ? 'f' : '' }))),
+        maxed ? h('span', { class: 'mini lv-max' }, 'MAX') : h('span', { class: 'cost' }, icon('up', { cls: 'upi' }), icon('coin', { mini: true, color: '#ffc93a' }), h('b', null, '4'))),
+      h('div', { class: 'goldbox', title: 'Gold · interest' },
+        h('div', { class: 'gold-main' }, icon('coin'), h('b', { class: 'gold-v' }, String(Math.round(this.goldShown)))),
+        h('div', { class: 'interest' }, [0, 1, 2, 3, 4].map((i) => {
+          const part = i === interest && interest < 5 ? (me.gold % 10) / 10 : 0;
+          return h('i', { class: i < interest ? 'f' : '' }, part > 0 ? h('u', { style: `width:${Math.round(part * 100)}%` }) : null);
+        }))),
+      h('button', { class: 'btn rr' + (me.gold < 2 ? ' off' : ''), 'aria-label': 'Reroll shop', onclick: () => this.reroll() },
+        icon('reroll'), h('span', { class: 'cost' }, icon('coin', { mini: true, color: '#ffc93a' }), h('b', null, '2'))),
+      h('button', { class: 'btn icon-btn lockb' + (me.locked ? ' on' : ''), 'aria-label': me.locked ? 'Unlock shop' : 'Lock shop', onclick: () => this.toggleLock() }, icon(me.locked ? 'lock' : 'unlock')),
     );
+    this.dock.classList.toggle('locked', me.locked);
   }
 
   private renderShop() {
@@ -363,19 +431,19 @@ export class Hud {
       me.shop.forEach((hero, i) => {
         if (!hero) { this.shopEl.appendChild(h('div', { class: 'card empty' })); return; }
         const d = HEROES[hero];
-        const port = heroCanvas(hero, m.cardW - 4, m.cardH - 4 - 21);
+        const port = heroCanvas(hero, m.cardW - 4, m.cardH - 4 - 12);
         const el = h('div', { class: `card c${d.cost}`, 'data-slot': String(i), style: `--tc:${costColor(d.cost)};--hc:${d.color}` },
           h('div', { class: 'card-art' }, port, h('span', { class: 'card-cls' }, d.classes.map((c) => icon(CLASSES[c].icon, { mini: true, color: CLASSES[c].color })))),
+          h('span', { class: 'card-cost' }, String(d.cost)),
           h('div', { class: 'card-copies' }),
-          h('div', { class: 'card-foot' },
-            h('span', { class: 'card-name' }, d.name),
-            h('span', { class: 'card-cost mono' }, icon('coin', { mini: true, color: '#ffc93a' }), String(d.cost))),
+          h('div', { class: 'card-foot' }, h('span', { class: 'card-name' }, d.name)),
           h('div', { class: 'card-shine' }));
         el.addEventListener('pointerdown', (e) => this.onCardDown(e, i, el));
+        el.addEventListener('contextmenu', (e) => e.preventDefault());
         this.shopEl.appendChild(el);
       });
     }
-    // live state: affordability + copies
+    // live state: affordability + copies + fusion readiness
     const owned = g.units(me);
     this.shopEl.querySelectorAll<HTMLElement>('.card[data-slot]').forEach((el) => {
       const i = Number(el.dataset.slot);
@@ -383,59 +451,130 @@ export class Hud {
       if (!hero) return;
       const c1 = owned.filter((u) => u.hero === hero && u.star === 1).length;
       const c2 = owned.filter((u) => u.hero === hero && u.star === 2).length;
+      const fuse = c1 >= 2;
       el.classList.toggle('poor', me.gold < HEROES[hero].cost);
-      el.classList.toggle('fuse', c1 >= 2);
+      el.classList.toggle('fuse', fuse);
+      el.classList.toggle('fuse3', fuse && c2 >= 2);
       const cp = el.querySelector('.card-copies')!;
       clear(cp);
-      if (c1 > 0 || c2 > 0) {
-        cp.append(h('span', { class: 'copies' }, [0, 1].map((k) => h('i', { class: k < c1 ? 'f' : '' })), c1 >= 2 ? h('b', { class: 'mini' }, c2 >= 2 ? '★★★' : '★★') : null));
-      }
+      if (fuse) cp.append(h('span', { class: 'fuse-b' }, fuse && c2 >= 2 ? '★★★' : '★★'));
+      else if (c1 > 0) cp.append(h('span', { class: 'copies' }, [0, 1].map((k) => h('i', { class: k < c1 ? 'f' : '' }))));
     });
   }
 
-  private renderBattleBar() {
-    clear(this.battleBar);
-    const counts = this.game.classCountsOf(this.game.me);
-    const act = CLASS_IDS.filter((c) => tierFor(counts[c]) >= 0).sort((a, b) => tierFor(counts[b]) - tierFor(counts[a]));
-    this.battleBar.append(
-      h('div', { class: 'bb-traits' }, act.map((c) => h('span', { class: 'bb-t', style: `--cc:${CLASSES[c].color}` }, icon(CLASSES[c].icon, { color: CLASSES[c].color }), h('b', { class: 'mono' }, String(counts[c]))))),
-      h('button', { class: 'btn speed', onclick: () => { sfx.play('click'); this.host.setSpeed(this.host.speed === 1 ? 2 : 1); this.renderBattleBar(); } }, icon('speed'), h('b', { class: 'mono' }, `${this.host.speed}x`)),
-    );
+  private renderUnits() {
+    const g = this.game, me = g.me;
+    const n = g.boardCount(me), cap = me.level;
+    const bench = me.bench.some(Boolean);
+    clear(this.unitsEl);
+    this.unitsEl.append(icon('unit'), h('b', null, String(n)), h('span', null, '/' + cap));
+    this.unitsEl.classList.toggle('can', n < cap && bench);
+    this.unitsEl.classList.toggle('full', n >= cap);
+  }
+
+  private renderVs() {
+    const g = this.game, me = g.me;
+    const opp = g.players[g.battleOpp];
+    clear(this.vs);
+    this.vs.append(
+      h('span', { class: 'vs-c me', style: `--pc:${me.color}`, 'data-team': '0' }, ''),
+      icon('swords', { cls: 'vs-x' }),
+      h('span', { class: 'vs-c opp', style: `--pc:${opp?.color ?? '#888'}`, 'data-team': '1' }, ''),
+      h('span', { class: 'vs-name mini', style: `color:${opp?.color ?? '#888'}` }, (opp?.name ?? 'Ghost').toUpperCase()));
+    this.renderBattleCounts();
+  }
+
+  private renderSpeed() {
+    clear(this.speedBtn);
+    this.speedBtn.append(icon('speed'), h('b', null, `${this.host.speed}x`));
+  }
+
+  private cycleSpeed() {
+    sfx.play('click');
+    buzz(6);
+    const s = this.host.speed >= 3 ? 1 : this.host.speed + 1;
+    this.host.setSpeed(s);
+    this.renderSpeed();
   }
 
   private renderBattleCounts() {
     const b = this.stage.battle;
     if (!b) return;
     for (const team of [0, 1]) {
-      const el = this.top.querySelector(`.vs-n[data-team="${team}"]`);
+      const el = this.vs.querySelector(`.vs-c[data-team="${team}"]`);
       if (!el) continue;
       const alive = b.units.filter((u) => u.team === team && u.alive).length;
-      const tot = b.units.filter((u) => u.team === team).length;
-      const s = `${alive}/${tot}`;
+      const s = String(alive);
       if (el.textContent !== s) el.textContent = s;
     }
+  }
+
+  // ------------------------------------------------------------------ undo
+  private snapshot() {
+    const g = this.game, me = g.me;
+    this.undo.push({ board: [...me.board], bench: [...me.bench], shop: [...me.shop], gold: me.gold, xp: me.xp, level: me.level, locked: me.locked, pool: { ...g.pool }, fusions: g.fusions.length });
+    if (this.undo.length > 20) this.undo.shift();
+  }
+
+  private doUndo() {
+    const s = this.undo.pop();
+    if (!s || this.mode !== 'plan') return;
+    const g = this.game, me = g.me;
+    me.board.splice(0, me.board.length, ...s.board);
+    me.bench.splice(0, me.bench.length, ...s.bench);
+    me.shop.splice(0, me.shop.length, ...s.shop);
+    me.gold = s.gold;
+    me.xp = s.xp;
+    me.level = s.level;
+    me.locked = s.locked;
+    Object.assign(g.pool, s.pool);
+    g.fusions.length = s.fusions;
+    this.fusionSeen = Math.min(this.fusionSeen, s.fusions);
+    this.lastLevel = me.level;
+    this.shopKey = '';
+    this.select(null);
+    sfx.play('click', 0.8, 0.8);
+    buzz(6);
+    g.changed();
   }
 
   // ------------------------------------------------------------------ actions
   private fightClick() {
     if (this.mode !== 'plan') return;
     sfx.play('click');
+    buzz(12);
+    markTip('fight');
     this.host.fight();
+  }
+
+  private toggleLock() {
+    const me = this.game.me;
+    me.locked = !me.locked;
+    sfx.play('click', 1, me.locked ? 0.8 : 1.1);
+    buzz(6);
+    this.game.changed();
+    this.toast(me.locked ? 'Shop locked' : 'Shop unlocked', me.locked ? 'good' : '');
   }
 
   private buyXp() {
     const g = this.game;
-    if (g.me.level >= g.maxLevel) { this.toast('Max level reached'); return; }
-    if (!g.buyXp(g.me)) { this.toast('Not enough gold', 'bad'); sfx.play('click', 0.6, 0.6); return; }
+    if (g.me.level >= g.maxLevel) { this.toast('Max level'); return; }
+    if (g.me.gold < 4) { this.noGold(); return; }
+    this.snapshot();
+    g.buyXp(g.me);
     sfx.play('coin', 0.7, 1.2);
-    this.pulse('.xpbar');
+    buzz(8);
+    this.pulse('.lvlb');
   }
 
   private reroll() {
     const g = this.game;
-    if (!g.reroll(g.me)) { this.toast('Not enough gold', 'bad'); sfx.play('click', 0.6, 0.6); return; }
+    if (g.me.gold < 2) { this.noGold(); return; }
+    g.reroll(g.me);
+    this.undo = []; // a reroll reveals new cards: no peeking back
     g.me.locked = false;
     sfx.play('reroll');
+    buzz(8);
     this.shopKey = '';
     this.render();
     this.shopEl.querySelectorAll('.card').forEach((c, i) => {
@@ -444,22 +583,50 @@ export class Hud {
     });
   }
 
+  private noGold(slot?: number) {
+    this.toast('Not enough gold', 'bad');
+    if (slot !== undefined) this.shake(`.card[data-slot="${slot}"]`);
+    this.shake('.goldbox');
+    sfx.play('click', 0.6, 0.6);
+    buzz([10, 40, 10]);
+  }
+
+  /** best free board cell for a hero: melee in front, ranged behind, centre first */
+  private bestCell(hero: HeroId) {
+    const me = this.game.me;
+    const ranged = HEROES[hero].stats.range > 1;
+    for (const r of ranged ? [3, 2, 1, 0] : [0, 1, 2, 3]) for (const c of [3, 2, 4, 1, 5, 0, 6]) {
+      const i = r * COLS + c;
+      if (!me.board[i]) return i;
+    }
+    return -1;
+  }
+
   buy(slot: number, to?: { board?: number; bench?: number }): UnitInst | null {
     const g = this.game, me = g.me;
     const hero = me.shop[slot];
     if (!hero) return null;
-    if (me.gold < HEROES[hero].cost) { this.toast('Not enough gold', 'bad'); this.shake(slot); sfx.play('click', 0.6, 0.6); return null; }
+    if (me.gold < HEROES[hero].cost) { this.noGold(slot); return null; }
+    const snap = this.undo.length;
+    this.snapshot();
     const before = g.fusions.length;
     const u = g.buy(me, slot);
-    if (!u) { this.toast('Bench is full', 'bad'); this.shake(slot); sfx.play('click', 0.6, 0.6); return null; }
+    if (!u) { this.undo.length = snap; this.toast('Bench full · sell or place', 'bad'); this.shake(`.card[data-slot="${slot}"]`); sfx.play('click', 0.6, 0.6); buzz([10, 40, 10]); return null; }
     sfx.play('buy');
+    buzz(10);
+    markTip('buy');
     const fused = g.fusions.length > before;
-    if (!fused && to) {
-      if (to.board !== undefined) {
-        if (!g.move(me, u, { board: to.board })) this.toast(`Board is full (${g.boardCount(me)}/${me.level})`, 'bad');
-      } else if (to.bench !== undefined) g.move(me, u, { bench: to.bench });
+    if (!fused) {
+      if (to?.board !== undefined) {
+        if (!g.move(me, u, { board: to.board })) this.boardFull();
+      } else if (to?.bench !== undefined) g.move(me, u, { bench: to.bench });
+      else if (g.boardCount(me) < me.level) {
+        // QoL: a tapped recruit walks straight onto the board when there is room
+        const cell = this.bestCell(u.hero);
+        if (cell >= 0) g.move(me, u, { board: cell });
+      }
+      this.pendingSpawn.push(u.uid);
     }
-    if (!fused) this.pendingSpawn.push(u.uid);
     return u;
   }
 
@@ -468,26 +635,112 @@ export class Hud {
     const v = g.sellValue(u);
     const view = this.vus.get(u.uid);
     const at = view ? this.stage.screenOf(view.x, view.z, 1) : null;
+    this.snapshot();
+    if (this.sel === u) this.select(null);
     g.sell(g.me, u);
     sfx.play('sell');
+    buzz(10);
     setTimeout(() => sfx.play('coin', 0.8), 90);
     this.floatText(`+${v}`, at, 'goldf');
   }
 
+  private boardFull() {
+    const me = this.game.me;
+    const maxed = me.level >= this.game.maxLevel;
+    this.toast(maxed ? 'Field is full' : 'Field full · level up for more', 'bad');
+    this.shake('.units');
+    if (!maxed) this.pulse('.lvlb');
+    sfx.play('click', 0.6, 0.6);
+    buzz([10, 40, 10]);
+  }
+
+  private unitsHint() {
+    const g = this.game, me = g.me;
+    sfx.play('click');
+    const n = g.boardCount(me);
+    this.toast(n < me.level ? `${me.level - n} more can fight` : me.level >= g.maxLevel ? 'Field is full' : 'Level up to field more');
+  }
+
+  // ------------------------------------------------------------------ selection (tap to select, tap to place)
+  private select(u: UnitInst | null) {
+    if (this.sel === u) return;
+    this.sel = u;
+    const st = this.stage;
+    if (!this.drag?.active) {
+      st.showGrid = !!u;
+      st.highlight = null;
+      st.benchHighlight = -1;
+    }
+    clear(this.selBar);
+    this.selBar.classList.toggle('show', !!u);
+    if (!u) return;
+    const val = this.game.sellValue(u);
+    const precious = u.star >= 2 || u.augments.length > 0;
+    let armed = false;
+    const sell = h('button', { class: 'btn sb-sell', 'aria-label': 'Sell' }, icon('sell', { mini: false }), h('b', null, `+${val}`));
+    sell.addEventListener('click', () => {
+      // two-step confirm only for valuable heroes
+      if (precious && !armed) { armed = true; sell.classList.add('armed'); clear(sell); sell.append(h('b', null, 'Sell?')); sfx.play('click', 0.8, 0.7); setTimeout(() => { if (armed && sell.isConnected) { armed = false; sell.classList.remove('armed'); clear(sell); sell.append(icon('sell'), h('b', null, `+${val}`)); } }, 2200); return; }
+      this.sellUnit(u);
+    });
+    this.selBar.append(
+      h('button', { class: 'btn icon-btn sb-info', 'aria-label': 'Details', onclick: () => { sfx.play('click'); const x = u; this.select(null); this.host.sheets.unitInfo(x); } }, icon('info')),
+      sell);
+    this.placeSelBar();
+  }
+
+  private placeSelBar() {
+    if (!this.sel) return;
+    const v = this.vus.get(this.sel.uid);
+    if (!v) return;
+    const s = this.stage.screenOf(v.x, v.z, 1.75);
+    const r = this.selBar.getBoundingClientRect();
+    const x = clamp(s.x - r.width / 2, 4, innerWidth - r.width - 4);
+    const y = Math.max(U.safe.top + 4, s.y - r.height);
+    this.selBar.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+
+  /** tap on the world with a hero selected: move it there */
+  private placeSelected(x: number, y: number) {
+    const u = this.sel;
+    if (!u) return false;
+    const g = this.game, me = g.me;
+    const pk = this.stage.pick(x, y);
+    let ok = false;
+    if (pk.board && pk.board.row >= 4) {
+      const idx = (pk.board.row - 4) * COLS + pk.board.col;
+      if (me.board[idx] === u) { this.select(null); return true; }
+      this.snapshot();
+      ok = g.move(me, u, { board: idx });
+      if (!ok) { this.undo.pop(); this.boardFull(); }
+    } else if (pk.bench !== undefined) {
+      if (me.bench[pk.bench] === u) { this.select(null); return true; }
+      this.snapshot();
+      ok = g.move(me, u, { bench: pk.bench });
+      if (!ok) this.undo.pop();
+    } else return false;
+    if (ok) { sfx.play('place'); buzz(8); markTip('drag'); }
+    this.select(null);
+    this.syncUnits();
+    return true;
+  }
+
   // ------------------------------------------------------------------ feedback
   toast(msg: string, kind: 'bad' | 'good' | '' = '') {
+    const last = this.toastEl.lastElementChild as HTMLElement | null;
+    if (last && last.textContent === msg && !last.classList.contains('out')) { last.classList.remove('bump'); void last.offsetWidth; last.classList.add('bump'); return; }
     const t = h('div', { class: 'toast ' + kind }, msg);
     this.toastEl.appendChild(t);
     while (this.toastEl.children.length > 2) this.toastEl.firstChild!.remove();
-    setTimeout(() => t.classList.add('out'), 1500);
-    setTimeout(() => t.remove(), 1900);
+    setTimeout(() => t.classList.add('out'), 1400);
+    setTimeout(() => t.remove(), 1800);
   }
 
-  private shake(slot: number) {
-    const el = this.shopEl.querySelector(`.card[data-slot="${slot}"]`);
+  private shake(sel: string) {
+    const el = this.root.querySelector(sel) as HTMLElement | null;
     if (!el) return;
     el.classList.remove('nope');
-    void (el as HTMLElement).offsetWidth;
+    void el.offsetWidth;
     el.classList.add('nope');
   }
 
@@ -510,29 +763,102 @@ export class Hud {
 
   private celebrateFusion(f: { uid: number; star: number; hero: HeroId }) {
     sfx.play('fuse');
-    // find it next frame (after sync)
+    buzz([12, 30, 20]);
     requestAnimationFrame(() => {
       const v = this.vus.get(f.uid) ?? [...this.stage.planUnits, ...this.stage.benchUnits].find((u) => u.key === f.uid);
       const col = f.star === 3 ? [0.6, 1, 1] as [number, number, number] : [1, 0.85, 0.35] as [number, number, number];
-      if (v) {
-        v.flash = 1.4;
-        const vfx = this.stage.vfx;
-        vfx.shape({ kind: Kind.Shock, layer: 'add', flat: true, x: v.x, z: v.z, y: 0.02, w: (k) => 10 + 50 * (1 - (1 - k) * (1 - k)), p1: 0.2, p2: (k) => k * k, col: [1, 1, 1], col2: col, life: 0.55, inten: 2 });
-        vfx.shape({ kind: Kind.Beam, x: v.x, z: v.z + 0.01, y: 2.2, w: 90, h: (k) => 16 * (1 - k), rot: Math.PI / 2, col: [1, 1, 0.9], col2: col, p2: 0.4, life: 0.45, inten: 2 });
-        vfx.burst({ x: v.x, z: v.z, y: 0.4, n: 34, speed: [0.4, 2.2], up: [1.5, 4], life: [0.5, 1], size: [1, 2], colors: [[1, 1, 1], col, [1, 0.6, 0.2]], kind: 'star', gravity: 4, drag: 1.5, inten: 2 });
-        vfx.light({ x: v.x, z: v.z, y: 0.8, col, r: 3, i: 2, life: 0.6 });
-        this.stage.director.flash([1, 0.95, 0.8], settings.reducedFx ? 0.1 : 0.25, 0.25);
-        const s = this.stage.screenOf(v.x, v.z, 1.9);
-        this.floatText('★'.repeat(f.star), s, f.star === 3 ? 'star3' : 'star2');
-      }
-      this.toast(`${HEROES[f.hero].name} fused to ${f.star}★`, 'good');
+      if (!v) return;
+      v.flash = 1.4;
+      const vfx = this.stage.vfx;
+      vfx.shape({ kind: Kind.Shock, layer: 'add', flat: true, x: v.x, z: v.z, y: 0.02, w: (k) => 10 + 50 * (1 - (1 - k) * (1 - k)), p1: 0.2, p2: (k) => k * k, col: [1, 1, 1], col2: col, life: 0.55, inten: 2 });
+      vfx.shape({ kind: Kind.Beam, x: v.x, z: v.z + 0.01, y: 2.2, w: 90, h: (k) => 16 * (1 - k), rot: Math.PI / 2, col: [1, 1, 0.9], col2: col, p2: 0.4, life: 0.45, inten: 2 });
+      vfx.burst({ x: v.x, z: v.z, y: 0.4, n: 34, speed: [0.4, 2.2], up: [1.5, 4], life: [0.5, 1], size: [1, 2], colors: [[1, 1, 1], col, [1, 0.6, 0.2]], kind: 'star', gravity: 4, drag: 1.5, inten: 2 });
+      vfx.light({ x: v.x, z: v.z, y: 0.8, col, r: 3, i: 2, life: 0.6 });
+      this.stage.director.flash([1, 0.95, 0.8], settings.reducedFx ? 0.08 : 0.18, 0.2);
+      const s = this.stage.screenOf(v.x, v.z, 1.9);
+      this.floatText('★'.repeat(f.star), s, f.star === 3 ? 'star3' : 'star2');
     });
   }
 
   private levelUp() {
     sfx.play('levelup');
-    this.pulse('.lvl');
-    this.toast(`Level ${this.game.me.level} — ${this.game.me.level} heroes on the field`, 'good');
+    buzz([8, 30, 8]);
+    this.pulse('.lvlb');
+    this.pulse('.units');
+    const el = this.root.querySelector('.units') as HTMLElement | null;
+    const r = el?.getBoundingClientRect();
+    this.floatText('+1', r ? { x: r.left + r.width / 2, y: r.top - 4 * U.px } : null, 'lvlf');
+    markTip('level');
+  }
+
+  // ------------------------------------------------------------------ coach hints (first run only)
+  private setTip(id: string, text = '', at: { x: number; y: number } | null = null, below = false) {
+    if (id !== this.tipId) {
+      this.tipId = id;
+      clear(this.coach);
+      this.coach.className = 'coach' + (id ? ' show' : '') + (below ? ' below' : '');
+      if (id) this.coach.append(h('span', null, text), h('i'));
+    }
+    if (id && at) {
+      const r = this.coach.getBoundingClientRect();
+      const x = clamp(at.x - r.width / 2, 4, innerWidth - r.width - 4);
+      const y = below ? at.y : at.y - r.height;
+      this.coach.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+      this.coach.style.setProperty('--ax', `${Math.round(at.x - x)}px`);
+    }
+  }
+
+  private updateTips() {
+    if (this.host.fast || this.host.sheets.isOpen() || this.drag?.active) { this.setTip(''); return; }
+    const g = this.game, me = g.me;
+    const owned = g.units(me).length;
+    if (!tipSeen('buy') && owned === 0) {
+      const card = this.shopEl.querySelector('.card[data-slot]:not(.poor)') as HTMLElement | null;
+      if (card) {
+        const r = card.getBoundingClientRect();
+        this.setTip('buy', 'Tap to recruit', { x: r.left + r.width / 2, y: r.top - 2 * U.px });
+        return;
+      }
+    }
+    if (!tipSeen('drag') && g.round >= 2 && me.bench.some(Boolean) && g.boardCount(me) < me.level) {
+      const u = me.bench.find(Boolean)!;
+      const v = this.vus.get(u.uid);
+      if (v && !this.sel) {
+        const s = this.stage.screenOf(v.x, v.z, 1.9);
+        this.setTip('drag', 'Drag onto the field', s);
+        return;
+      }
+    }
+    if (!tipSeen('level') && me.bench.some(Boolean) && g.boardCount(me) >= me.level && me.level < g.maxLevel && me.gold >= 4 && g.round >= 2) {
+      const b = this.root.querySelector('.lvlb') as HTMLElement | null;
+      if (b) {
+        const r = b.getBoundingClientRect();
+        this.setTip('level', 'Level up to field more', { x: r.left + r.width / 2, y: r.top - 2 * U.px });
+        return;
+      }
+    }
+    if (!tipSeen('fight') && tipSeen('buy') && g.round === 1 && g.boardCount(me) > 0) {
+      const r = this.fightBtn.getBoundingClientRect();
+      this.setTip('fight', 'Ready? Fight!', { x: r.left + r.width / 2, y: r.top - 2 * U.px });
+      return;
+    }
+    this.setTip('');
+  }
+
+  // ------------------------------------------------------------------ keyboard (desktop)
+  private onKey(e: KeyboardEvent) {
+    if (this.mode === 'battle' && (e.key === 's' || e.key === 'S')) { this.cycleSpeed(); return; }
+    if (this.mode !== 'plan' || this.host.sheets.isOpen()) return;
+    const k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); this.doUndo(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (k === 'd' || k === 'r') this.reroll();
+    else if (k === 'f') this.buyXp();
+    else if (k === 'l') this.toggleLock();
+    else if (k === ' ' || k === 'enter') { e.preventDefault(); this.fightClick(); }
+    else if (k === 'escape') this.select(null);
+    else if (k >= '1' && k <= '5') this.buy(Number(k) - 1);
+    else if (k === 'e' && this.sel) this.sellUnit(this.sel);
   }
 
   // ------------------------------------------------------------------ drag & drop
@@ -549,10 +875,23 @@ export class Hud {
     sfx.unlock();
     const st = this.stage;
     const v = st.unitAt(e.clientX, e.clientY, [...st.planUnits, ...st.benchUnits]);
-    if (!v) return;
-    const inst = this.game.units(this.game.me).find((u) => u.uid === v.key);
-    if (!inst) return;
-    this.drag = { kind: 'unit', inst, v, x0: e.clientX, y0: e.clientY, t0: performance.now(), active: false, id: e.pointerId };
+    const inst = v ? this.game.units(this.game.me).find((u) => u.uid === v.key) : undefined;
+    if (!v || !inst) {
+      // tap-to-place for a selected hero, otherwise clear the selection
+      if (this.sel && !this.placeSelected(e.clientX, e.clientY)) this.select(null);
+      return;
+    }
+    const d: Drag = { kind: 'unit', inst, v, x0: e.clientX, y0: e.clientY, t0: performance.now(), active: false, id: e.pointerId, hold: 0 };
+    d.hold = window.setTimeout(() => {
+      if (this.drag === d && !d.active) {
+        this.drag = null;
+        sfx.play('click');
+        buzz(10);
+        this.select(null);
+        this.host.sheets.unitInfo(inst);
+      }
+    }, HOLD_MS);
+    this.drag = d;
   }
 
   private onCardDown(e: PointerEvent, slot: number, el: HTMLElement) {
@@ -561,22 +900,33 @@ export class Hud {
     e.preventDefault();
     const hero = this.game.me.shop[slot];
     if (!hero) return;
+    this.select(null);
     const v: VUnit = {
       key: 900000 + slot, hero, star: 1, team: 0, x: 0, z: 0, y: 0.3, fx: 0.45, fz: 0.9, anim: 'idle', animT: 0, flash: 0, tint: [1, 1, 1], alpha: 0,
       bars: false, hp: 1, maxHp: 1, shield: 0, mana: 0, maxMana: 1, special: 0, specialReady: false, dead: false, augs: 0, lifted: true,
     };
     el.classList.add('press');
+    // show which synergies this hero would advance while the finger is down
+    this.preview = hero;
+    this.renderTraits();
     const d: Drag = { kind: 'shop', slot, hero, x0: e.clientX, y0: e.clientY, t0: performance.now(), active: false, id: e.pointerId, el, ghost: null, v, hold: 0 };
     d.hold = window.setTimeout(() => {
       if (this.drag === d && !d.active) {
-        // long press: info
         el.classList.remove('press');
         this.drag = null;
+        this.clearPreview();
         sfx.play('click');
+        buzz(10);
         this.host.sheets.heroInfo(hero, { shopSlot: slot });
       }
-    }, 420);
+    }, HOLD_MS);
     this.drag = d;
+  }
+
+  private clearPreview() {
+    if (!this.preview) return;
+    this.preview = null;
+    this.renderTraits();
   }
 
   private onMove(e: PointerEvent) {
@@ -586,22 +936,23 @@ export class Hud {
     if (!d.active) {
       if (dist < 7) return;
       d.active = true;
+      clearTimeout(d.hold);
+      const m = this.metrics();
       if (d.kind === 'shop') {
-        clearTimeout(d.hold);
         d.el.classList.add('lifted');
-        const m = this.metrics();
         d.ghost = h('div', { class: `ghost c${HEROES[d.hero].cost}`, style: `--tc:${costColor(HEROES[d.hero].cost)}` }, heroCanvas(d.hero, m.cardW - 4, m.cardW - 4));
         this.fx.appendChild(d.ghost);
       } else {
+        this.select(null);
         d.v.lifted = true;
         this.root.classList.add('dragging-unit');
-        const m = this.metrics();
         d.ghost = h('div', { class: `ghost hide c${HEROES[d.inst.hero].cost}` }, heroCanvas(d.inst.hero, m.cardW - 4, m.cardW - 4));
         this.fx.appendChild(d.ghost);
         const val = this.game.sellValue(d.inst);
         const sv = this.root.querySelector('.sellv');
-        if (sv) { clear(sv); sv.append(icon('coin'), h('b', { class: 't2b' }, `+${val}`)); }
+        if (sv) { clear(sv); sv.append(icon('coin'), h('b', null, `+${val}`)); }
         sfx.play('click', 0.5, 1.3);
+        buzz(6);
       }
       this.stage.showGrid = true;
     }
@@ -650,18 +1001,19 @@ export class Hud {
     const d = this.drag;
     if (!d || e.pointerId !== d.id) return;
     this.drag = null;
+    clearTimeout(d.hold);
     const st = this.stage;
-    st.showGrid = false;
+    st.showGrid = !!this.sel;
     st.highlight = null;
     st.benchHighlight = -1;
     this.root.classList.remove('dragging-unit', 'sell-hot');
     const g = this.game, me = g.me;
     if (d.kind === 'shop') {
-      clearTimeout(d.hold);
       d.el.classList.remove('press', 'lifted');
       d.ghost?.remove();
+      this.clearPreview();
       if (!d.active) {
-        if (performance.now() - d.t0 < 420) this.buy(d.slot);
+        if (performance.now() - d.t0 < HOLD_MS) this.buy(d.slot);
         return;
       }
       if (this.overDock(e.clientX, e.clientY)) return;
@@ -676,18 +1028,22 @@ export class Hud {
     d.v.alpha = 1;
     d.ghost?.remove();
     if (!d.active) {
-      sfx.play('click');
-      this.host.sheets.unitInfo(d.inst);
+      // tap: select (tap again to deselect)
+      sfx.play('click', 0.8, this.sel === d.inst ? 0.9 : 1.15);
+      buzz(5);
+      this.select(this.sel === d.inst ? null : d.inst);
       return;
     }
     if (this.overDock(e.clientX, e.clientY)) { this.sellUnit(d.inst); return; }
     const pk = st.pick(e.clientX, e.clientY);
     let ok = false;
+    this.snapshot();
     if (pk.board && pk.board.row >= 4) {
       ok = g.move(me, d.inst, { board: (pk.board.row - 4) * COLS + pk.board.col });
-      if (!ok) this.toast(`Board is full (${g.boardCount(me)}/${me.level}) — level up`, 'bad');
+      if (!ok) this.boardFull();
     } else if (pk.bench !== undefined) ok = g.move(me, d.inst, { bench: pk.bench });
-    if (ok) sfx.play('place');
+    if (ok) { sfx.play('place'); buzz(8); markTip('drag'); }
+    else this.undo.pop();
     this.syncUnits();
   }
 
@@ -695,7 +1051,8 @@ export class Hud {
     const d = this.drag;
     if (!d) return;
     this.drag = null;
-    if (d.kind === 'shop') { clearTimeout(d.hold); d.el.classList.remove('press', 'lifted'); d.ghost?.remove(); }
+    clearTimeout(d.hold);
+    if (d.kind === 'shop') { d.el.classList.remove('press', 'lifted'); d.ghost?.remove(); this.clearPreview(); }
     else { d.v.lifted = false; d.v.alpha = 1; d.ghost?.remove(); }
     this.stage.showGrid = false;
     this.stage.highlight = null;
@@ -706,7 +1063,7 @@ export class Hud {
   /** for tests / automation */
   debugState() {
     const g = this.game;
-    return { round: g.round, phase: g.phase, gold: g.me.gold, level: g.me.level, board: g.boardCount(g.me), bench: g.me.bench.filter(Boolean).length, mode: this.mode, maxLevel: MODES[g.mode].maxLevel };
+    return { round: g.round, phase: g.phase, gold: g.me.gold, level: g.me.level, board: g.boardCount(g.me), bench: g.me.bench.filter(Boolean).length, mode: this.mode, maxLevel: MODES[g.mode].maxLevel, undo: this.undo.length, sel: this.sel?.uid ?? null };
   }
 }
 

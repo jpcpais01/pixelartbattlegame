@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>map-only lab</title>
+  </head>
+  <body>
+    <canvas id="gl"></canvas>
+    <!-- Map-only review harness (no hero atlases needed).
+         &hud=1 HUD reserves 80/200 css px (shaded with hud=2), &grid=1 plan grid,
+         &gridoff=T hides the grid T seconds in (fade test), &hl=c,r highlight a cell,
+         &sky=night tests a cinematic sky palette. Exposes __frame(dt) for tools/shot/rec.mjs. -->
+    <script type="module">
+      import { Renderer } from '/src/render/renderer.ts';
+      import { Stage } from '/src/view/stage.ts';
+      const canvas = document.getElementById('gl');
+      document.body.style.cssText = 'margin:0;background:#07060d;overflow:hidden';
+      canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100dvh;display:block;image-rendering:pixelated';
+      const q = new URLSearchParams(location.search);
+      const r = new Renderer(canvas);
+      const st = new Stage(r);
+      st.reserve = q.get('hud') ? { top: 80, bottom: 200, left: 0, right: 0 } : { top: Number(q.get('top') ?? 52), bottom: Number(q.get('bottom') ?? 40), left: 0, right: 0 };
+      const resize = () => { r.resize(innerWidth, innerHeight, devicePixelRatio || 1); st.layout(); };
+      resize();
+      addEventListener('resize', resize);
+      await st.init();
+      st.layout();
+      if (q.get('hud') === '2') {
+        const mk = (css) => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;right:0;background:rgba(10,8,20,.45);border:1px dashed rgba(255,255,255,.25);' + css; document.body.appendChild(d); };
+        mk('top:0;height:80px'); mk('bottom:0;height:200px');
+      }
+      if (q.get('grid')) st.showGrid = true;
+      if (q.get('hl')) { const [c, rr] = q.get('hl').split(',').map(Number); st.highlight = { col: c, row: rr, ok: !q.get('bad') }; }
+      if (q.get('bench')) st.benchHighlight = Number(q.get('bench'));
+      const off = Number(q.get('gridoff') ?? -1);
+      let t = 0;
+      const frame = (dt) => {
+        t += dt;
+        if (off >= 0 && t > off) st.showGrid = false;
+        st.update(dt);
+        st.render(dt);
+      };
+      window.__stage = st;
+      window.__frame = frame;
+      let last = performance.now();
+      const loop = (now) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!window.__manual) frame(dt); requestAnimationFrame(loop); };
+      requestAnimationFrame(loop);
+    </script>
+  </body>

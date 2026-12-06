@@ -2,17 +2,18 @@
  * Full-screen phase moments: battle result banner, augment draft (with hero
  * targeting), game over, and the legendary cinematic title cards.
  */
-import { h, clear, U, ordinal, p } from './core';
+import { h, clear, ordinal } from './core';
 import { icon } from './icons';
 import { heroCanvas } from './art';
 import { HEROES, type HeroId } from '../data/heroes';
-import { AUGS, TIER_INFO, type AugTier } from '../data/augments';
+import { AUGS, TIER_INFO } from '../data/augments';
 import type { Game, UnitInst } from '../game/game';
 import type { Stage, VUnit } from '../view/stage';
 import { Kind } from '../render/renderer';
 import { sfx } from '../audio/sfx';
 import { settings } from './settings';
 import { hexc } from '../view/vfx';
+import type { Callouts } from './typer';
 
 // ------------------------------------------------------------------ result banner
 export interface RoundResult {
@@ -27,39 +28,35 @@ export interface RoundResult {
   streak: number;
 }
 
-export function resultBanner(parent: HTMLElement, r: RoundResult, onDone: () => void, fast: boolean) {
+export function resultBanner(parent: HTMLElement, r: RoundResult, onDone: () => void, fast: boolean, words?: Callouts) {
   const title = r.res === 'win' ? 'Victory' : r.res === 'loss' ? 'Defeat' : 'Draw';
+  const col = r.res === 'win' ? '#ffd45a' : r.res === 'loss' ? '#ff5b70' : '#c9c0e8';
   const total = r.income.base + r.income.interest + r.income.streak + r.income.win;
-  const line = (label: string, v: number, cls = '') => v ? h('div', { class: 'inc ' + cls }, h('span', null, label), h('b', { class: 'mono' }, `+${v}`)) : null;
+  const hurt = r.hpAfter < r.hpBefore;
+  const dur = fast ? 900 : 2700;
+  // the title is typed in the rune face; one row of facts underneath, no box
   const el = h('div', { class: `result ${r.res}` },
-    h('div', { class: 'res-band' },
-      h('div', { class: 'res-rays' }),
-      h('div', { class: 'res-title' }, title.toUpperCase().split('').map((c, i) => h('span', { style: `animation-delay:${80 + i * 45}ms` }, c))),
-      h('div', { class: 'res-sub' }, r.res === 'win'
-        ? [h('span', null, 'You dealt '), h('b', { class: 'mono hot' }, String(r.dmgDealt)), h('span', null, ` to ${r.oppName}`)]
-        : r.res === 'loss'
-          ? [h('span', null, `${r.oppName} dealt `), h('b', { class: 'mono bad' }, String(r.dmgTaken)), h('span', null, ' to you')]
-          : [h('span', null, 'Both sides take '), h('b', { class: 'mono' }, String(r.dmgTaken))])),
-    h('div', { class: 'res-card panel' },
-      h('div', { class: 'res-hp' }, icon('heart'), h('b', { class: 'mono' }, String(r.hpBefore)), h('span', { class: 'arrow' }, '→'), h('b', { class: 'mono ' + (r.dmgTaken ? 'bad' : '') }, String(Math.max(0, r.hpAfter))),
-        r.streak >= 2 || r.streak <= -2 ? h('span', { class: 'res-streak ' + (r.streak > 0 ? 'win' : 'loss') }, icon(r.streak > 0 ? 'flame' : 'frost'), `${Math.abs(r.streak)} ${r.streak > 0 ? 'win' : 'loss'} streak`) : null),
-      h('div', { class: 'res-inc' },
-        h('div', { class: 'mini dim' }, 'NEXT ROUND INCOME'),
-        line('Base', r.income.base), line('Interest', r.income.interest), line('Streak', r.income.streak, 'hot'), line('Win bonus', r.income.win, 'hot'),
-        h('div', { class: 'inc total' }, h('span', null, 'Total'), h('b', { class: 'mono' }, icon('coin', { mini: true, color: '#ffc93a' }), `+${total}`)))),
-    h('div', { class: 'tap mini' }, 'TAP TO CONTINUE'));
+    h('div', { class: 'res-glow' }),
+    h('div', { class: 'res-facts' },
+      h('span', { class: 'rf hp' + (hurt ? ' hurt' : '') }, icon('heart'), h('b', null, String(Math.max(0, r.hpAfter))), hurt ? h('span', { class: 'rf-d' }, `-${r.hpBefore - Math.max(0, r.hpAfter)}`) : null),
+      h('span', { class: 'rf gold' }, icon('coin'), h('b', null, `+${total}`)),
+      r.streak >= 2 || r.streak <= -2 ? h('span', { class: 'rf streak ' + (r.streak > 0 ? 'win' : 'loss') }, icon(r.streak > 0 ? 'flame' : 'frost'), h('b', null, String(Math.abs(r.streak)))) : null));
   parent.appendChild(el);
+  const y = Math.round(innerHeight * 0.4);
+  el.style.setProperty('--ry', `${y}px`);
+  words?.banner(title, col, { y, scale: 4, hold: dur / 1000 - 1.1, speed: 0.06 });
   sfx.play(r.res === 'win' ? 'victory' : r.res === 'loss' ? 'defeat' : 'chime');
   let done = false;
   const finish = () => {
     if (done) return;
     done = true;
     el.classList.add('out');
+    words?.dismissAll('banner');
     setTimeout(() => { el.remove(); onDone(); }, 260);
   };
   requestAnimationFrame(() => el.classList.add('in'));
   setTimeout(() => el.addEventListener('pointerdown', finish), 450);
-  setTimeout(finish, fast ? 900 : 3800);
+  setTimeout(finish, dur);
 }
 
 // ------------------------------------------------------------------ augments
@@ -71,7 +68,7 @@ export interface AugHost {
   done(applied?: boolean): void;
 }
 
-const TIER_ORDER: AugTier[] = ['bronze', 'silver', 'gold', 'prismatic', 'legendary'];
+
 
 export class AugmentUI {
   el: HTMLElement;
@@ -108,7 +105,6 @@ export class AugmentUI {
       a.tier === 'legendary' ? h('div', { class: 'embers' }, Array.from({ length: 9 }, (_, k) => h('i', { style: `left:${8 + k * 11}%;animation-delay:${(k * 0.37) % 2}s;animation-duration:${1.8 + (k % 3) * 0.5}s` }))) : null,
       h('div', { class: 'acard-gem' }, icon(a.icon, { color: t.color, scale: 2 })),
       h('div', { class: 'acard-txt' },
-        h('div', { class: 'acard-tier mini' }, t.name.toUpperCase()),
         h('b', { class: 'acard-name' }, a.name),
         h('p', { class: 'acard-desc' }, a.desc)),
       h('button', { class: 'btn icon-btn reroll' + (c.rerolled ? ' off' : ''), 'aria-label': 'Reroll card', onclick: (e: Event) => { e.stopPropagation(); this.reroll(i); } }, icon('reroll', { color: c.rerolled ? '#4a4070' : undefined })));
@@ -126,9 +122,7 @@ export class AugmentUI {
     this.el.append(
       h('div', { class: 'aug-scrim' }),
       h('div', { class: 'aug-head' + (special ? ' special' : ''), style: `--ac:${t.color};--ac2:${t.color2}` },
-        h('div', { class: 'mini dim' }, `ROUND ${this.host.game.round} COMPLETE`),
-        h('b', { class: 'aug-title' }, o.label),
-        h('div', { class: 'aug-hint' }, 'Pick one. Each card can be rerolled once.')),
+        special ? h('b', { class: 'aug-title rune-t' }, o.label.toUpperCase()) : h('span', { class: 'mini aug-kicker' }, 'AUGMENT')),
       h('div', { class: 'aug-cards' }, [0, 1, 2].map((i) => this.card(i, deal))),
       h('div', { class: 'aug-foot' }, h('button', { class: 'btn skip', onclick: () => this.skip() }, h('b', null, 'Skip'))));
   }
@@ -176,7 +170,7 @@ export class AugmentUI {
         h('span', { class: 'acard-gem sm' }, icon(a.icon, { color: t.color })),
         h('div', { class: 'aug-mini-t' }, h('b', null, a.name), h('span', { class: 'mini', style: `color:${t.color}` }, t.name.toUpperCase()))),
       h('div', { class: 'aug-pickbar panel' },
-        h('div', { class: 'aug-q' }, h('b', null, 'Choose a hero'), h('span', { class: 'dim' }, ' — tap a portrait or a hero on the board')),
+        h('div', { class: 'aug-q' }, h('b', null, 'Give to')),
         h('div', { class: 'aug-heroes' }, list.map((u) => h('button', { class: 'ahero' + (board.includes(u) ? ' field' : ''), style: `--hc:${HEROES[u.hero].color}`, onclick: () => this.apply(u) },
           heroCanvas(u.hero, 34, 34),
           h('span', { class: 'ah-stars' }, '★'.repeat(u.star)),
@@ -290,7 +284,7 @@ export function gameOverScreen(parent: HTMLElement, g: Game, stats: RunStats, on
     h('div', { class: 'go-place' }, h('b', null, ordinal(place)), h('span', null, ' place')),
     h('div', { class: 'go-sub' }, titles[place - 1]),
     h('div', { class: 'go-card panel' },
-      h('div', { class: 'go-stats' }, stat('ROUNDS', g.round), stat('WINS', stats.wins), stat('BEST STREAK', stats.bestStreak), stat('FUSIONS', stats.fusions), stat('AUGMENTS', stats.augments), stat('DAMAGE DEALT', stats.dealt)),
+      h('div', { class: 'go-stats' }, stat('ROUNDS', g.round), stat('WINS', stats.wins), stat('BEST STREAK', stats.bestStreak), stat('FUSIONS', stats.fusions)),
       units.length ? h('div', { class: 'sec-h mini' }, 'FINAL WARBAND') : null,
       units.length ? h('div', { class: 'go-team' }, units.map((u) => h('div', { class: 'go-u', style: `--hc:${HEROES[u.hero].color}` }, heroCanvas(u.hero, 28, 28), h('span', { class: 'ah-stars' }, '★'.repeat(u.star))))) : null),
     h('div', { class: 'go-actions' },
@@ -300,39 +294,4 @@ export function gameOverScreen(parent: HTMLElement, g: Game, stats: RunStats, on
   requestAnimationFrame(() => el.classList.add('in'));
   sfx.play(place <= 4 ? 'victory' : 'defeat');
   return el;
-}
-
-// ------------------------------------------------------------------ legendary title cards
-export function legendaryTitle(parent: HTMLElement, name: string, sub: string, color: string, dur: number) {
-  const words = name.toUpperCase().split(' ');
-  // pick the biggest integer scale where the words fit in <= 2 lines
-  const maxW = (Math.min(U.w, 420) - 16) / U.px; // in art px
-  const cw = 7.2; // bold glyph advance at 1x incl. tracking + letter-spacing
-  let scale = 4;
-  let lines: string[] = [];
-  for (; scale >= 2; scale--) {
-    lines = [];
-    let cur = '';
-    for (const w of words) {
-      const t = cur ? cur + ' ' + w : w;
-      if (t.length * cw * scale <= maxW) cur = t;
-      else { if (cur) lines.push(cur); cur = w; }
-    }
-    if (cur) lines.push(cur);
-    if (lines.length <= 2 && lines.every((l) => l.length * cw * scale <= maxW)) break;
-  }
-  let k = 0;
-  const el = h('div', { class: 'ltitle', style: `--lc:${color};--ls:${scale};--dur:${dur}s` },
-    h('div', { class: 'lt-band' }, h('div', { class: 'lt-glow' }), h('div', { class: 'lt-scan' })),
-    h('div', { class: 'lt-kicker mini' }, h('i'), 'LEGENDARY', h('i')),
-    h('div', { class: 'lt-name' }, lines.map((l) => h('div', { class: 'lt-line' }, l.split('').map((c) => h('span', { style: `animation-delay:${180 + (k++) * 28}ms` }, c === ' ' ? ' ' : c))))),
-    h('div', { class: 'lt-sub' }, h('i'), h('span', null, sub), h('i')));
-  parent.appendChild(el);
-  // safety net: measured overflow steps the scale down
-  const nm = el.querySelector('.lt-name') as HTMLElement;
-  while (scale > 1 && nm.scrollWidth > (Math.min(U.w, 420) - 8)) { scale--; el.style.setProperty('--ls', String(scale)); }
-  setTimeout(() => el.classList.add('out'), Math.max(600, dur * 1000 - 380));
-  setTimeout(() => el.remove(), dur * 1000 + 50);
-  void p;
-  void TIER_ORDER;
 }
