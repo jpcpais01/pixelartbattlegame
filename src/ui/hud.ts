@@ -11,13 +11,13 @@
  * cell to move it, long-press for details. Undo covers buys, sells, moves
  * and XP within the planning phase.
  */
-import { h, U, clear, clamp } from './core';
+import { h, U, clear, clamp, append } from './core';
 import { icon } from './icons';
 import { heroCanvas } from './art';
 import { ensureTex } from '../render/sprites';
 import { HEROES, type HeroId } from '../data/heroes';
 import { CLASSES, CLASS_IDS, BREAKS, tierFor, type ClassId } from '../data/classes';
-import { TIER_INFO } from '../data/augments';
+import { TIER_INFO, AUGS } from '../data/augments';
 import { MODES, type Game, type UnitInst } from '../game/game';
 import type { Stage, VUnit } from '../view/stage';
 import { hexX, hexZ, benchX, BENCH_Z, COLS } from '../sim/hex';
@@ -177,6 +177,7 @@ export class Hud {
     this.traits = h('div', { class: 'rail traits' });
     this.stand = h('button', { class: 'rail stand', 'aria-label': 'Standings', onclick: () => { sfx.play('click'); this.host.sheets.standings(); } });
     this.vs = h('div', { class: 'bvs' });
+    this.insp = h('div', { class: 'binsp panel' });
     this.speedBtn = h('button', { class: 'btn speed', 'aria-label': 'Battle speed', onclick: () => this.cycleSpeed() });
     this.econ = h('div', { class: 'econ' });
     this.shopEl = h('div', { class: 'shop' });
@@ -193,7 +194,7 @@ export class Hud {
     this.selBar = h('div', { class: 'selbar' });
     this.coach = h('div', { class: 'coach' });
     this.fx = h('div', { class: 'fxlayer' });
-    r.append(this.top, this.traits, this.stand, this.vs, this.speedBtn, this.dock, this.selBar, this.coach, this.toastEl, this.fx);
+    r.append(this.top, this.traits, this.stand, this.vs, this.insp, this.speedBtn, this.dock, this.selBar, this.coach, this.toastEl, this.fx);
     this.shopKey = '';
     this.dirty = true;
   }
@@ -209,6 +210,7 @@ export class Hud {
     this.root.classList.toggle('battle', mode === 'battle');
     this.root.classList.toggle('idle', mode === 'idle');
     if (mode !== 'plan') { this.cancelDrag(); this.select(null); this.undo = []; this.setTip(''); }
+    if (mode !== 'battle') this.inspectUnit(-1);
     this.dirty = true;
   }
 
@@ -222,6 +224,10 @@ export class Hud {
   // ------------------------------------------------------------------ per-frame
   update(dt: number) {
     const g = this.game, me = g.me;
+    if (this.stage.inspect >= 0) {
+      this.inspT += dt;
+      if (this.inspT >= 0.1) { this.inspT = 0; this.renderInspect(); }
+    }
     if (this.mode === 'plan' && this.timerMax > 0 && !this.host.sheets.isOpen()) {
       this.timeLeft -= dt;
       if (this.timeLeft <= 0 && !this.drag?.active) { this.timeLeft = 0; this.host.fight(); return; }
@@ -930,7 +936,73 @@ export class Hud {
     return y >= r.top - 6 && x >= r.left - 20 && x <= r.right + 20;
   }
 
+  // ------------------------------------------------------------------ battle inspect (tap a hero mid-fight)
+  private insp!: HTMLElement;
+  private inspT = 0;
+  private inspGone = 0;
+
+  private battleTap(e: PointerEvent) {
+    const st = this.stage;
+    if (!st.battle || this.host.sheets.isOpen()) return;
+    const v = st.unitAt(e.clientX, e.clientY, st.battleVis.filter((u) => !u.dead && u.alpha > 0.1));
+    const uid = v ? v.key : -1;
+    if (uid < 0 || uid === st.inspect) { if (st.inspect >= 0) sfx.play('click', 0.5, 0.8); this.inspectUnit(-1); return; }
+    sfx.play('click');
+    buzz(6);
+    this.inspectUnit(uid);
+  }
+
+  private inspectUnit(uid: number) {
+    this.stage.inspect = uid;
+    this.inspT = 0;
+    this.inspGone = 0;
+    this.renderInspect(true);
+  }
+
+  /** compact live card for the inspected unit: portrait, stars, HP/shield, mana, damage so far, augments */
+  private renderInspect(rebuild = false) {
+    const st = this.stage, b = st.battle, el = this.insp;
+    const u = b && st.inspect >= 0 ? b.byId.get(st.inspect) : undefined;
+    el.classList.toggle('on', !!u);
+    if (!u) { if (st.inspect >= 0) st.inspect = -1; return; }
+    if (rebuild || el.dataset.uid !== String(u.uid)) {
+      el.dataset.uid = String(u.uid);
+      clear(el);
+      el.style.setProperty('--tc', u.team === 0 ? '#5ad8ff' : '#ff6166');
+      el.classList.toggle('foe', u.team !== 0);
+      append(el, [
+        h('div', { class: 'bi-head' },
+          h('span', { class: 'bi-face' }, heroCanvas(u.hero, 22, 22)),
+          h('div', { class: 'bi-n' },
+            h('b', { class: 'mini' }, HEROES[u.hero].name.toUpperCase()),
+            h('span', { class: 'bi-st' }, Array.from({ length: u.star }, () => icon('star', { mini: true, color: '#ffd45a' })))),
+          h('span', { class: 'bi-side mini' }, u.team === 0 ? 'ALLY' : 'FOE')),
+        h('div', { class: 'bi-bar hp' }, h('i'), h('em'), h('span', { class: 'mini' })),
+        h('div', { class: 'bi-bar mp' }, h('i'), h('span', { class: 'mini' })),
+        h('div', { class: 'bi-stats mini' }),
+        u.augments.length ? h('div', { class: 'bi-augs' }, u.augments.map((id) => { const a = AUGS[id]; return a ? icon(a.icon, { color: TIER_INFO[a.tier].color }) : null; })) : null,
+      ]);
+    }
+    const max = Math.max(1, u.maxHp), sh = u.shield;
+    const hpEl = el.querySelector('.bi-bar.hp') as HTMLElement, mpEl = el.querySelector('.bi-bar.mp') as HTMLElement;
+    (hpEl.querySelector('i') as HTMLElement).style.width = `${(Math.max(0, u.hp) / max) * 100}%`;
+    (hpEl.querySelector('em') as HTMLElement).style.width = `${Math.min(1, sh / max) * 100}%`;
+    (hpEl.querySelector('span') as HTMLElement).textContent = `${Math.max(0, Math.round(u.hp))} / ${Math.round(max)}` + (sh > 0 ? ` +${Math.round(sh)}` : '');
+    const mm = Math.max(1, u.stat('mana'));
+    (mpEl.querySelector('i') as HTMLElement).style.width = `${Math.min(1, u.mana / mm) * 100}%`;
+    (mpEl.querySelector('span') as HTMLElement).textContent = `${Math.round(u.mana)} / ${Math.round(mm)}`;
+    const stats = el.querySelector('.bi-stats') as HTMLElement;
+    stats.textContent = `DMG ${Math.round(u.dmgDealt)}` + (u.healed > 0 ? `  HEAL ${Math.round(u.healed)}` : '') + `  TAKEN ${Math.round(u.dmgTaken)}`;
+    el.classList.toggle('dead', !u.alive);
+    if (!u.alive) {
+      // fallen: the card greys out, then closes on its own
+      this.inspGone += 0.1;
+      if (this.inspGone > 1.6) this.inspectUnit(-1);
+    }
+  }
+
   private onCanvasDown(e: PointerEvent) {
+    if (this.mode === 'battle' && !this.drag) { this.battleTap(e); return; }
     if (this.mode !== 'plan' || this.drag || this.host.sheets.isOpen()) return;
     sfx.unlock();
     const st = this.stage;

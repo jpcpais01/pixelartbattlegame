@@ -150,6 +150,7 @@ export function howToPlay(sheets: Sheets) {
       h('p', null, 'When the timer ends — or you press ', h('b', { class: 'hot' }, 'Fight'), ' — your heroes battle another player’s army automatically.'),
       h('p', null, 'Losers take damage for every surviving enemy. Last commander standing wins.'),
       h('p', null, 'Elements combine between heroes: fire on ice ', h('b', { class: 'hot' }, 'Melts'), ', a blow on a frozen foe ', h('b', { class: 'cyan' }, 'Shatters'), ' it, and fire on poison sets off a ', h('b', { class: 'hot' }, 'Blight'), ' burst.'),
+      h('p', null, 'Tap any hero mid-fight to follow its health, mana and damage live.'),
       h('p', null, 'Tap the speed button for 1x, 2x or 3x. Keys: 1-5 buy, D roll, F XP, L lock, Space fight, Ctrl+Z undo.'),
     ] },
   ];
