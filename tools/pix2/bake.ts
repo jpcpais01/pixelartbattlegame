@@ -8,6 +8,7 @@
 import { PNG } from 'pngjs';
 import fs from 'node:fs';
 import { heroArg } from './heroes';
+import { stabilise } from './zfix';
 import { drawFrame, strandsFor, frameT, type Hero2 } from './hero';
 import type { V3 } from './pose';
 import { PPU as GAME_PPU } from '../../src/render/proj';
@@ -56,8 +57,10 @@ const pts: Record<string, Record<string, [number, number]>[][]> = {};
 for (const [an, spec] of Object.entries(H.anims)) {
   pts[an] = Array.from({ length: DIRS }, () => []);
   for (let d = 0; d < DIRS; d++) {
+    // keep overlapping parts from flickering through each other between frames (zfix.ts)
+    const { zo } = stabilise(H, an, d, ST);
     for (let f = 0; f < spec.frames; f++) {
-      const { P, marks, pr } = drawFrame(H, an, f, d, ST, CW, CH, AX, AY);
+      const { P, marks, pr } = drawFrame(H, an, f, d, ST, CW, CH, AX, AY, zo[f]);
       const { color, nrm } = P.render();
       const it = trim(color, nrm, CW, CH, AX, AY, `${an}|${d}|${f}`);
       items.push(it);

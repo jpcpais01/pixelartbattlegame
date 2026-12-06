@@ -109,7 +109,9 @@ function draw(c: Ctx) {
     for (const nm of TAILS) {
       const tl = c.strand(nm);
       if (!tl.length) continue;
-      const z0 = zOf(c, tl[2]);
+      // depth from the tail's rest pose (not its springy middle), so the fanned tails keep a stable order
+      const sp = H.strands?.[nm];
+      const z0 = sp ? zOf(c, va(sp.root(p), vm(vn(sp.rest(p)), sp.len * 0.55))) : zOf(c, tl[2]);
       const T = c.L(nm, M.fur, z0, { form: 'round' });
       const path = tl.map((q) => c.pr(q));
       const tw = SKIN === 'inferno' ? 0.85 : 1;
