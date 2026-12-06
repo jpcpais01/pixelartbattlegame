@@ -43,6 +43,8 @@ export interface Inst {
   col?: RGBA; col2?: RGBA;
   kind?: number; p1?: number; p2?: number; p3?: number;
   depth?: number; rot?: number; flip?: boolean; unlit?: boolean; inten?: number;
+  /** open ground that can take a snow cover (Post.snowCover) */
+  ground?: boolean;
   e0?: number; e1?: number; e2?: number; e3?: number;
 }
 
@@ -81,7 +83,7 @@ export class Batch {
     d[i++] = c[0]; d[i++] = c[1]; d[i++] = c[2]; d[i++] = c[3];
     d[i++] = c2[0]; d[i++] = c2[1]; d[i++] = c2[2]; d[i++] = c2[3];
     d[i++] = o.kind ?? 0; d[i++] = o.p1 ?? 0; d[i++] = o.p2 ?? 0; d[i++] = o.p3 ?? 0;
-    d[i++] = o.depth ?? 0.5; d[i++] = o.rot ?? 0; d[i++] = (o.flip ? 1 : 0) + (o.unlit ? 2 : 0); d[i++] = o.inten ?? 1;
+    d[i++] = o.depth ?? 0.5; d[i++] = o.rot ?? 0; d[i++] = (o.flip ? 1 : 0) + (o.unlit ? 2 : 0) + (o.ground ? 4 : 0); d[i++] = o.inten ?? 1;
     d[i++] = o.e0 ?? 0; d[i++] = o.e1 ?? 0; d[i++] = o.e2 ?? 0; d[i++] = o.e3 ?? 0;
     this.n++;
   }
@@ -130,6 +132,8 @@ export interface Post {
   glowKnee: number;
   /** strength of drifting cloud shadows on lit surfaces (0 = off) */
   cloudShadow: number;
+  /** fresh snow lying on the open ground (0 = bare, ~0.8 = well covered) */
+  snowCover: number;
   glowMax: number;
 }
 
@@ -138,7 +142,7 @@ export function defaultPost(): Post {
     zoom: 1, focus: [0.5, 0.5], shake: [0, 0], bloom: 0.8, ca: 0, sat: 1.08, contrast: 1.04, vignette: 0.55, danger: 0, keep: [0, 0, 0],
     flash: [1, 1, 1, 0], desat: 0, letter: 0, tint: [1, 1, 1], amb: [1, 1, 1], emis: 1.6, shocks: [],
     speedLines: 0, speedCenter: [0.5, 0.5],
-    skyTop: [0.22, 0.36, 0.62], skyBot: [0.62, 0.74, 0.9], cloud: [0.93, 0.95, 1.0], skyDark: 0, bloomThr: 0.82, glowKnee: 0.5, glowMax: 1.05, cloudShadow: 0,
+    skyTop: [0.22, 0.36, 0.62], skyBot: [0.62, 0.74, 0.9], cloud: [0.93, 0.95, 1.0], skyDark: 0, bloomThr: 0.82, glowKnee: 0.5, glowMax: 1.05, cloudShadow: 0, snowCover: 0,
   };
 }
 
@@ -326,7 +330,7 @@ export class Renderer {
     }
     lp.f4v('uL0', this.l0).f4v('uL1', this.l1).i1('uNL', nl);
     lp.f3('uAmb', P.amb[0], P.amb[1], P.amb[2]).f1('uEmis', P.emis).f1('uTime', this.time).f2('uView', iw, ih).f2('uCam', this.camX, this.camY);
-    lp.f4('uSkyTop', P.skyTop[0], P.skyTop[1], P.skyTop[2], 1).f4('uSkyBot', P.skyBot[0], P.skyBot[1], P.skyBot[2], 1).f4('uCloud', P.cloud[0], P.cloud[1], P.cloud[2], 1).f1('uSkyDark', P.skyDark).f1('uCloudShadow', P.cloudShadow);
+    lp.f4('uSkyTop', P.skyTop[0], P.skyTop[1], P.skyTop[2], 1).f4('uSkyBot', P.skyBot[0], P.skyBot[1], P.skyBot[2], 1).f4('uCloud', P.cloud[0], P.cloud[1], P.cloud[2], 1).f1('uSkyDark', P.skyDark).f1('uCloudShadow', P.cloudShadow).f1('uSnow', P.snowCover);
     gl.bindVertexArray(this.fullVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
