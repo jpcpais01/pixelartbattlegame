@@ -332,10 +332,15 @@ export class Canvas {
         } else if (st === 'cloth') {
           t = s < -0.3 ? 1 : s < 0.5 ? 2 : 3;
           if (big >= 4 && dTL === 1 && dU === 1 && s > 0.2) t = 3;
+          // a small bright cluster where the fabric catches the light
+          if (big >= 7 && s > 0.78 && dTL <= 2) t = 4;
         } else {
           t = s < -0.35 ? 1 : s < 0.55 ? 2 : 3;
           if (dTL === 1 && dU === 1 && big >= 4) t = Math.max(t, 3);
+          if (big >= 7 && s > 0.8 && dTL <= 2) t = 4;
         }
+        // reflected light: the far rim of a big form lifts one step out of its core shadow (reads as volume)
+        if (st !== 'flat' && big >= 6 && t === 1 && (dBR === 1 || (dR === 1 && dD === 1))) t = 2;
         if (L.lift) t = Math.min(4, t + L.lift);
         L.tone[i] = t;
       }
@@ -418,13 +423,17 @@ export class Canvas {
         continue;
       }
       // outline: any 4-neighbour filled (by an inked layer)
-      let src = -1;
-      for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1]) {
-        if (j >= 0 && own[j] >= 0 && !Ls[own[j]].noInk) { src = own[j]; break; }
+      let src = -1, lit = false;
+      for (const j of [x < W - 1 ? i + 1 : -1, y < H - 1 ? i + W : -1, x > 0 ? i - 1 : -1, y > 0 ? i - W : -1]) {
+        if (j >= 0 && own[j] >= 0 && !Ls[own[j]].noInk) { src = own[j]; lit = j === i + 1 || j === i + W; break; }
       }
       if (src < 0) continue;
       const M = Ls[src];
-      const c = M.mat.ink ?? ink;
+      // selective outline: on the lit (top-left) side the line takes the part's own darkest tone,
+      // on the shadow side it stays ink, so forms read rounder and less "stickered"
+      const ik0 = M.mat.ink ?? ink;
+      const d0 = M.mat.ramp[0];
+      const c: RGB = lit && !M.mat.ink ? [Math.round((d0[0] + ik0[0]) / 2), Math.round((d0[1] + ik0[1]) / 2), Math.round((d0[2] + ik0[2]) / 2)] : ik0;
       color.set([c[0], c[1], c[2], 255], i * 4);
       nrm.set([128, 128, M.mat.emis && M.mat.emis > 0.5 ? 90 : 0, 255], i * 4);
     }
