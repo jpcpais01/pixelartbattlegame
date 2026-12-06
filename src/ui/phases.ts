@@ -129,7 +129,8 @@ export class AugmentUI {
     clear(this.el);
     this.el.className = 'aug pick t-' + o.tier;
     this.clearMarkers();
-    const special = o.label !== 'Choose an Augment';
+    // every offer gets the rune title in its tier colour (a plain grey kicker read as an afterthought)
+    const special = true;
     this.el.append(
       h('div', { class: 'aug-scrim' }),
       h('div', { class: 'aug-head' + (special ? ' special' : ''), style: `--ac:${t.color};--ac2:${t.color2}` },
