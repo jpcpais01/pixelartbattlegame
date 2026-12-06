@@ -148,6 +148,7 @@ export function howToPlay(sheets: Sheets) {
     { t: 'Battle', ic: 'fight', body: [
       h('p', null, 'When the timer ends — or you press ', h('b', { class: 'hot' }, 'Fight'), ' — your heroes battle another player’s army automatically.'),
       h('p', null, 'Losers take damage for every surviving enemy. Last commander standing wins.'),
+      h('p', null, 'Elements combine between heroes: fire on ice ', h('b', { class: 'hot' }, 'Melts'), ', a blow on a frozen foe ', h('b', { class: 'cyan' }, 'Shatters'), ' it, and fire on poison sets off a ', h('b', { class: 'hot' }, 'Blight'), ' burst.'),
       h('p', null, 'Tap the speed button for 1x, 2x or 3x. Keys: 1-5 buy, D roll, F XP, L lock, Space fight, Ctrl+Z undo.'),
     ] },
   ];
@@ -183,8 +184,8 @@ export function credits(sheets: Sheets) {
     h('div', { class: 'cred' },
       h('div', null, h('span', { class: 'mini dim' }, 'ENGINE'), h('b', null, 'Custom WebGL2 pixel pipeline')),
       h('div', null, h('span', { class: 'mini dim' }, 'TYPE'), h('b', null, 'Aether & Aether Mini pixel fonts')),
-      h('div', null, h('span', { class: 'mini dim' }, 'AUDIO'), h('b', null, 'Procedural WebAudio synthesis')),
-      h('div', null, h('span', { class: 'mini dim' }, 'HEROES'), h('b', null, 'Ten champions, fifty augments'))),
+      h('div', null, h('span', { class: 'mini dim' }, 'AUDIO'), h('b', null, 'Synthesised sound design')),
+      h('div', null, h('span', { class: 'mini dim' }, 'HEROES'), h('b', null, 'Twenty-five champions, sixty-nine augments'))),
     h('p', { class: 'center dim' }, 'Thanks for playing.'),
   ], { title: 'Credits', cls: 'credits' });
 }

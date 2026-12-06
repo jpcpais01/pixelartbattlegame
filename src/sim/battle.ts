@@ -45,12 +45,16 @@ export interface Status {
   src: number;
   /** damage-over-time statuses: tick of the next 0.5s pulse */
   next?: number;
+  /** a freeze that has already been shattered */
+  used?: boolean;
 }
 
 /** damage-over-time statuses (value = damage per second, pulses every 0.5s) */
 /** body radius (world units) for heroes that are not the standard 0.38 */
 const RAD: Partial<Record<HeroId, number>> = { oakheart: 0.48, brakka: 0.46, drakhar: 0.46, korrin: 0.42, seren: 0.42, glim: 0.42, gorrum: 0.42, tobin: 0.4, pip: 0.32, fenn: 0.32 };
 export const DOT_KINDS = new Set(['burn', 'bleed', 'poison']);
+/** minimum spacing between two elemental reactions on one unit */
+const REACT_GAP = sec(1.5);
 /** minimum spacing between two legendary cinematics in one battle */
 export const LEG_GAP = sec(3);
 
@@ -426,6 +430,8 @@ export class Battle {
     }
     const until = this.tick + sec(dur);
     const cur = u.statuses.get(kind);
+    this.elemental(u, kind, src);
+    if (!u.alive) return;
     if (cur && cur.until >= until && cur.value >= value) return;
     const st: Status = { kind, until: Math.max(until, cur?.until ?? 0), value: Math.max(value, cur?.value ?? 0), src };
     // keep the pulse rhythm of a running damage-over-time effect when it is refreshed
@@ -513,8 +519,48 @@ export class Battle {
     for (const h of t.onDamaged) h(this, t, src, amt, dtype);
     if (src && t.reflect > 0 && o.tag !== 'reflect' && !o.tag?.startsWith('x:') && src.alive) this.damage(t, src, amt * t.reflect, 'true', { tag: 'reflect', noVamp: true });
     if (t.hp <= 0) this.kill(t, src);
-    else if (src && src !== t && !flat && !DOT_KINDS.has(o.tag ?? '')) this.react(src, t, amt, !!o.attack, crit);
+    else if (src && src !== t && !flat && !DOT_KINDS.has(o.tag ?? '')) {
+      this.react(src, t, amt, !!o.attack, crit);
+      // Shatter: another hero's blow breaks a freeze (once per freeze) for a burst of true damage
+      const fr = t.statuses.get('freeze');
+      if (fr && !fr.used && fr.src !== src.uid && src.team !== t.team && this.tick >= (t.mem.rxT ?? 0)) {
+        fr.used = true;
+        t.mem.rxT = this.tick + REACT_GAP;
+        this.fx('shatter', { u: src, target: t, x: t.x, z: t.z });
+        this.damage(src, t, t.maxHp * 0.06 + amt * 0.35, 'true', { tag: 'x:shatter', noVamp: true });
+      }
+    }
     return amt;
+  }
+
+  /**
+   * Elemental reactions between two different heroes' statuses on one target:
+   * Melt (fire meets ice): burst of magic damage, the older element is consumed.
+   * Blight (fire meets poison): the poison bursts, splashing the target's allies.
+   */
+  private elemental(u: Unit, kind: string, srcId: number) {
+    if (srcId < 0 || this.tick < (u.mem.rxT ?? 0)) return;
+    const src = this.byId.get(srcId);
+    if (!src || src.team === u.team) return;
+    const other = (k: string) => { const s = u.statuses.get(k); return s && s.src !== srcId ? s : null; };
+    if (kind === 'burn' && (other('chill') || other('freeze'))) {
+      u.statuses.delete('chill');
+      this.melt(src, u);
+    } else if ((kind === 'chill' || kind === 'freeze') && other('burn')) {
+      u.statuses.delete('burn');
+      this.melt(src, u);
+    } else if ((kind === 'burn' && other('poison')) || (kind === 'poison' && other('burn'))) {
+      u.statuses.delete('poison');
+      u.mem.rxT = this.tick + REACT_GAP;
+      this.fx('blight', { u: src, target: u, x: u.x, z: u.z });
+      const dmg = u.maxHp * 0.05 + 40 * src.star;
+      for (const o of this.inRadius(u.team, u, 1.5)) if (o.targetable) this.damage(src, o, o === u ? dmg : dmg * 0.6, 'magic', { tag: 'x:blight', noVamp: true });
+    }
+  }
+  private melt(src: Unit, u: Unit) {
+    u.mem.rxT = this.tick + REACT_GAP;
+    this.fx('melt', { u: src, target: u, x: u.x, z: u.z });
+    this.damage(src, u, u.maxHp * 0.07 + 50 * src.star, 'magic', { tag: 'x:melt', noVamp: true });
   }
 
   /** physical hit reactions: melee blows and big spells knock the victim back a step */
