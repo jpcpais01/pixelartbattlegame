@@ -780,9 +780,10 @@ export class Stage {
       let alpha = 1;
       if (!u.alive) alpha = Math.max(0, 1 - Math.max(0, this.time - st.deathT - 1.3) / 0.8);
       if (u.has('untargetable')) alpha = Math.min(alpha, 0.55);
+      if (u.mem.swallowed) alpha = 0;
       out.push({
         key: u.uid, hero: u.hero, star: u.star, team: u.team, x: v.x, z: v.z, y: v.y, fx: u.fx, fz: u.fz, anim, animT, flash, tint, alpha,
-        bars: u.alive, hp: u.hp, maxHp: u.maxHp, shield: u.shield, mana: u.mana, maxMana: u.stat('mana'), special: u.special, specialReady: u.specialUsed < u.specialMax,
+        bars: u.alive && !u.mem.swallowed, hp: u.hp, maxHp: u.maxHp, shield: u.shield, mana: u.mana, maxMana: u.stat('mana'), special: u.special, specialReady: u.specialUsed < u.specialMax,
         dead: !u.alive, frozen, augs: u.augments.length, scale: u.mem.giant ? 1.4 : 1,
       });
     }

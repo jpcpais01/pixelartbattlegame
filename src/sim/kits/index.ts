@@ -16,7 +16,7 @@ const garrick: Kit = {
     u.onDamaged.push((b, self) => {
       if (self.mem.vow || self.hp > self.maxHp * 0.5 || self.hp <= 0 || !self.alive) return;
       self.mem.vow = 1;
-      b.shieldUnit(self, self.maxHp * self.v([0.25, 0.3, 0.4]), 4, self, 'vow');
+      b.shieldUnit(self, self.maxHp * self.v([0.2, 0.25, 0.35]), 4, self, 'vow');
       b.fx('garrickVow', { u: self });
     });
   },
@@ -38,7 +38,7 @@ const garrick: Kit = {
     if (!hits.includes(t) && t.alive) hits.push(t);
     b.fx('garrickCharge', { u, x: ax, z: az, data: { tx: u.x, tz: u.z } });
     // values are fixed at cast time so echoes (reduced power) keep their reduced damage
-    const dmg = mag(u, [160, 240, 380]) + u.stat('ad') * 0.6;
+    const dmg = mag(u, [140, 210, 340]) + u.stat('ad') * 0.6;
     b.schedule(6, () => {
       for (const e of hits) {
         b.damage(u, e, dmg, 'phys');
@@ -273,9 +273,9 @@ const lirael: Kit = {
   cast(b, u) {
     b.fx('crimsonWaltz', { u, x: u.x, z: u.z });
     let total = 0;
-    for (const e of b.enemiesNear(u, u, 1)) total += b.damage(u, e, mag(u, [170, 250, 380]), 'magic');
+    for (const e of b.enemiesNear(u, u, 1)) total += b.damage(u, e, mag(u, [210, 310, 470]), 'magic');
     if (total > 0) for (const a of b.alliesNear(u, u, 2)) {
-      b.heal(a, total * 0.3, u);
+      b.heal(a, total * 0.4, u);
       if (a !== u) b.fx('bloodLink', { u, target: a });
     }
   },
@@ -315,7 +315,7 @@ const seren: Kit = {
     const c = spotBeside(b, t, u, true, u.rad, u);
     b.moveTo(u, c.x, c.z, 'dash', 0.18);
     b.fx('riftLunge', { u, target: t, x: ox, z: oz, data: { tx: u.x, tz: u.z } });
-    b.damage(u, t, mag(u, [300, 450, 800]), 'magic');
+    b.damage(u, t, mag(u, [340, 510, 900]), 'magic');
     for (const e of enemiesOnSegment(b, u, ox, oz, u.x, u.z, 0.6)) if (e !== t) b.damage(u, e, mag(u, [100, 150, 260]), 'magic');
     const burn = 30 * ap(u);
     repeat(b, 4, 0.5, () => {
@@ -353,7 +353,7 @@ const oakheart: Kit = {
   cast(b, u) {
     b.fx('thornwall', { u, x: u.x, z: u.z, data: { r: 2 } });
     for (const e of b.enemiesNear(u, u, 2)) {
-      b.damage(u, e, mag(u, [150, 225, 350]), 'magic');
+      b.damage(u, e, mag(u, [190, 285, 440]), 'magic');
       b.status(e, 'root', 1.5, 0, u.uid);
     }
     for (const a of b.alliesNear(u, u, 2)) b.shieldUnit(a, mag(u, [200, 300, 500]), 4, u, 'thorn');
@@ -382,7 +382,7 @@ const sol: Kit = {
   },
   cast(b, u) {
     const pool = b.enemies(u);
-    const dmg = mag(u, [140, 210, 600]);
+    const dmg = mag(u, [160, 240, 640]);
     for (let i = 0; i < 5; i++) {
       b.schedule(1 + i * 3, () => {
         const live = pool.filter((e) => e.alive);
@@ -407,7 +407,7 @@ const sol: Kit = {
   special(b, u) {
     const x = u.mem.mx ?? u.x, z = u.mem.mz ?? u.z, at = { x, z };
     b.fx('meteor', { u, x, z, data: { fall: 0.8, r: 2 } });
-    const dmg = mag(u, [600, 900, 2400]), burn = 60 * ap(u);
+    const dmg = mag(u, [650, 975, 2600]), burn = 60 * ap(u);
     b.schedule(24, () => {
       b.fx('meteorImpact', { u, x, z, data: { r: 2, dur: 3 } });
       for (const e of b.enemiesNear(u, at, 2)) b.damage(u, e, dmg, 'magic');
@@ -438,7 +438,7 @@ const astra: Kit = {
   cast(b, u) {
     const al = b.allies(u).sort((a, c) => a.hp / a.maxHp - c.hp / c.maxHp || a.uid - c.uid).slice(0, 3);
     for (const a of al) {
-      b.heal(a, mag(u, [260, 380, 1000]), u);
+      b.heal(a, mag(u, [230, 340, 900]), u);
       b.buff(a, { stat: 'amp', mul: 1.2, dur: 4, key: 'starlight' });
       b.fx('starlight', { u, target: a });
     }
@@ -447,7 +447,7 @@ const astra: Kit = {
     b.fx('supernova', { u, x: u.x, z: u.z });
     b.schedule(6, () => {
       for (const e of b.enemies(u)) {
-        b.damage(u, e, mag(u, [380, 560, 1800]), 'magic', { tag: 'supernova' });
+        b.damage(u, e, mag(u, [340, 500, 1600]), 'magic', { tag: 'supernova' });
         b.status(e, 'stun', 1, 0, u.uid);
       }
       for (const a of b.allies(u)) b.heal(a, a.maxHp * 0.25, u);
@@ -480,12 +480,12 @@ const pip: Kit = {
     b.damage(u, t, u.stat('ad'), 'phys', { attack: true });
     if (u.attacks % 4 === 0) {
       b.fx('bombBlast', { u, x: t.x, z: t.z, data: { r: 1, big: 0 } });
-      for (const e of b.enemiesNear(u, t, 1)) b.damage(u, e, mag(u, [70, 105, 160]), 'magic', { tag: 'overclock' });
+      for (const e of b.enemiesNear(u, t, 1)) b.damage(u, e, mag(u, [55, 85, 130]), 'magic', { tag: 'overclock' });
     }
   },
   cast(b, u) {
     const ts = clusterTargets(b, u, 3, 1);
-    const dmg = mag(u, [120, 180, 280]);
+    const dmg = mag(u, [100, 150, 240]);
     ts.forEach((t, i) => {
       b.schedule(i * 5, () => {
         if (!u.alive) return;
@@ -746,7 +746,7 @@ const nyra: Kit = {
   special(b, u) {
     const at = { x: u.mem.dx ?? u.x, z: u.mem.dz ?? u.z };
     b.fx('valkyrieDescent', { u, x: at.x, z: at.z, data: { r: 1.5 } });
-    const dmg = mag(u, [700, 1050, 2800]);
+    const dmg = mag(u, [620, 930, 2500]);
     for (const e of b.enemiesNear(u, at, 1.5)) {
       b.damage(u, e, dmg, 'magic');
       b.status(e, 'knockup', 0.75, 0, u.uid);
