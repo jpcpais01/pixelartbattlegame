@@ -262,6 +262,14 @@ vec4 shape(int kind, vec2 L, vec2 size, vec4 col, vec4 col2, vec4 P, vec4 E){
 const SKIN_FILT = /* glsl */ `
 vec3 skinFilt(vec3 c){
   if (vE.z < 5.0) return c;
+  if (vE.z > 19.5) {
+    float th = vE.z - 20.0;
+    vec3 k6 = mod(vec3(5.0, 3.0, 1.0) + th / 1.0471976, 6.0);
+    vec3 t = 1.0 - 0.72 * clamp(min(k6, 4.0 - k6), 0.0, 1.0);
+    t /= dot(t, vec3(0.299, 0.587, 0.114));
+    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    return mix(vec3(l), t * l, vE.y);
+  }
   float h = vE.z - 10.0, ca = cos(h), sa = sin(h);
   const float k = 0.57735027;
   float d = (c.r + c.g + c.b) / 3.0 * (1.0 - ca);

@@ -84,7 +84,8 @@ interface ShapeFx extends ShapeOpts {
  * particles and lights are recoloured on the CPU; textured sprites carry the
  * filter to the shader (e1 = saturation, e2 = 10 + hue).
  */
-export interface Filt { hue: number; sat: number }
+/** hue rotation (rad) + saturation; mono = duotone toward hue (rad), sat = strength */
+export interface Filt { hue: number; sat: number; mono?: boolean }
 let FILT: Filt | null = null;
 export function withFilt<T>(f: Filt | null, fn: () => T): T {
   const prev = FILT;
@@ -94,6 +95,10 @@ export function withFilt<T>(f: Filt | null, fn: () => T): T {
 export const activeFilt = () => FILT;
 export function filtC(c: C3, f: Filt | null = FILT): C3 {
   if (!f) return c;
+  if (f.mono) {
+    const t = monoTint(f.hue), l = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+    return [l + (t[0] * l - l) * f.sat, l + (t[1] * l - l) * f.sat, l + (t[2] * l - l) * f.sat];
+  }
   const ca = Math.cos(f.hue), sa = Math.sin(f.hue), k = 1 / Math.sqrt(3);
   const [r, g, b] = c;
   const d = ((r + g + b) / 3) * (1 - ca);
@@ -105,11 +110,17 @@ export function filtC(c: C3, f: Filt | null = FILT): C3 {
   const s = f.sat;
   return [Math.max(0, l + (R - l) * s), Math.max(0, l + (G - l) * s), Math.max(0, l + (B - l) * s)];
 }
+/** luminance-normalised tint for a hue (rad), matching skinFilt in shaders.ts */
+function monoTint(h: number): C3 {
+  const f = (n: number) => { const k = (n + h / (Math.PI / 3)) % 6; return 1 - 0.72 * Math.max(0, Math.min(k, 4 - k, 1)); };
+  const r = f(5), g = f(3), b = f(1), l = 0.299 * r + 0.587 * g + 0.114 * b;
+  return [r / l, g / l, b / l];
+}
 export function filtItem(it: DrawItem, f: Filt) {
   const i = it.i;
   if (i.col) { const c = filtC([i.col[0], i.col[1], i.col[2]], f); i.col = [c[0], c[1], c[2], i.col[3]]; }
   if (i.col2) { const c = filtC([i.col2[0], i.col2[1], i.col2[2]], f); i.col2 = [c[0], c[1], c[2], i.col2[3]]; }
-  if (it.tex) { i.e1 = f.sat; i.e2 = 10 + f.hue; }
+  if (it.tex) { i.e1 = f.sat; i.e2 = (f.mono ? 20 : 10) + (((f.hue % 6.2832) + 6.2832) % 6.2832); }
 }
 
 export interface ParticleOpts {

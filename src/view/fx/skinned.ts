@@ -117,7 +117,7 @@ function augSkinFor(c: FxCtx, uid: number, aug: string): AugSkin | null {
   if (c.team(uid) !== 0) return null;
   return equippedAugSkin(aug);
 }
-const augFilt = (s: AugSkin): Filt => ({ hue: s.rot * D2R, sat: s.sat });
+const augFilt = (s: AugSkin): Filt => ({ hue: s.rot * D2R, sat: s.sat, mono: s.mono });
 
 /** ambient particles over the battlefield while a skinned cinematic plays */
 function garnish(c: FxCtx, s: AugSkin, at: { x: number; z: number }, t: number, dt: number, mem: { acc: number }) {
