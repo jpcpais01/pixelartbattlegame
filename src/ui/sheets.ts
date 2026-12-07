@@ -1,6 +1,6 @@
 /**
  * Modal sheets: hero / unit info, class details, standings, generic panels.
- * One sheet at a time; slides up from the bottom over a dithered scrim.
+ * One sheet at a time; slides up from the bottom over a soft scrim.
  */
 import { h, clear, kitHtml, ordinal } from './core';
 import { icon } from './icons';

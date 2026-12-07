@@ -80,7 +80,7 @@ function pullOne(feat: Cosmetic[]): PullResult {
   }
   let pool = COSMETICS.filter((c) => c.rarity === rarity);
   let isFeat = false;
-  if (rarity === 'legendary' && rand() < 0.5) { pool = feat; isFeat = true; }
+  if (rarity === 'legendary' && feat.length && rand() < 0.5) { pool = feat; isFeat = true; }
   // prefer things the player doesn't own yet (3x weight) so collections fill up
   const w = pool.map((c) => (owns(c.id) ? 1 : 3));
   let k = rand() * w.reduce((a, b) => a + b, 0), i = 0;
@@ -113,6 +113,9 @@ export function pull(n: 1 | 10, pay: PayWith = 'shards'): PullResult[] | null {
     const last = out[9].item as Loot;
     profile[last.cur] -= last.amount;
     profile.history.shift();
+    // the swapped pull doesn't count twice toward legendary pity or the pull total
+    profile.pity.legendary = Math.max(0, profile.pity.legendary - 1);
+    profile.pulls--;
     profile.pity.epic = PITY.epic;
     out[9] = pullOne(feat);
   }

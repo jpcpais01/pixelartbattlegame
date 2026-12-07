@@ -3,7 +3,7 @@
  *
  * A static layer (sky, nebula, moon, floating isles, the star gate arch,
  * terrace floor, the stepped altar and two crystal pillars) is painted once,
- * pixel by pixel with ordered dithering. Each frame adds the living parts:
+ * pixel by pixel in clean colour bands. Each frame adds the living parts:
  * aurora, twinkling and shooting stars, the gate's swirling portal, rune
  * stones orbiting the altar, an armillary of three tilted rings around a
  * growing star orb, crystal beams feeding it, and rising motes.
@@ -13,8 +13,6 @@
  */
 export type RGB = [number, number, number];
 
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
-const bayer = (x: number, y: number) => BAYER[(y & 3) * 4 + (x & 3)];
 const hex = (s: string): RGB => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const mix = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -85,7 +83,7 @@ export class SummonScene {
       d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
     };
     const get = (x: number, y: number): RGB => { const i = (y * W + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
-    // sky with dithered bands and a violet horizon glow
+    // sky with smooth bands and a violet horizon glow
     for (let y = 0; y < H; y++) {
       const f = Math.pow(y / floorY, 1.4) * (SKY.length - 1);
       for (let x = 0; x < W; x++) {
@@ -121,7 +119,8 @@ export class SummonScene {
       const nx = x / mr, ny = y / mr, nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
       let l = clamp01(-0.62 * nx - 0.35 * ny + 0.7 * nz) * 1.05;
       for (const [cx0, cy0, cr] of craters) if (Math.hypot(nx - cx0, ny - cy0) < cr) l *= Math.hypot(nx - cx0 + 0.04, ny - cy0 + 0.04) < cr * 0.8 ? 0.72 : 1.08;
-      const k = clamp01(l) * (MOON.length - 1) + (bayer(mx + x, my + y) - 0.5) * 0.8;
+      // clean light bands across the moon (no dither grain in the shading)
+      const k = clamp01(l) * (MOON.length - 1);
       set(mx + x, my + y, MOON[Math.max(0, Math.min(MOON.length - 1, Math.round(k)))]);
     }
     // horizon clouds
@@ -232,7 +231,7 @@ export class SummonScene {
           // top face
           const rim = y > top + e - 1.5;
           const ring = Math.abs(Math.hypot(nx, (y - top) / ry) - 0.72) < 0.05;
-          set(x, y, rim ? STONE.hi : ring ? STONE.mortar : (Math.abs(nx) + (y - top) / ry * 0.3) * 0.7 > bayer(x, y) ? STONE.md : STONE.lt);
+          set(x, y, rim ? STONE.hi : ring ? STONE.mortar : (Math.abs(nx) + (y - top) / ry * 0.3) * 0.7 > 0.5 ? STONE.md : STONE.lt);
         } else if (y > top + e && y <= top + e + hh) {
           const k = y - (top + e);
           const shade = Math.abs(nx) > 0.75 ? STONE.dk : nx > 0.2 ? STONE.md : STONE.lt;
@@ -287,7 +286,7 @@ export class SummonScene {
       // a rock mound under them
       for (let y = H - 14; y < H; y++) for (let x = 0; x < 80; x++) {
         const xx = side ? W - 1 - x : x;
-        if ((y - (H - 14)) / 14 > x / 80 * 0.9 - 0.1 + bayer(xx, y) * 0.2) set(xx, y, STONE.dk);
+        if ((y - (H - 14)) / 14 > x / 80 * 0.9) set(xx, y, STONE.dk);
       }
     }
     g.putImageData(img, 0, 0);
@@ -614,7 +613,7 @@ export function cardBack(w: number, h: number, rarity: string): string {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let c = mix(top, bot, y / h);
     if (((x + y) % 5 === 0 || (x - y + 1000) % 5 === 0) && x > 4 && y > 4 && x < w - 5 && y < h - 5) c = mix(c, R.dk, 0.55);
-    if (x + y < 14 && bayer(x, y) < 0.4) c = mix(c, [255, 255, 255], 0.08);
+    if (x + y < 14) c = mix(c, [255, 255, 255], 0.08 * (1 - (x + y) / 14));
     set(x, y, c);
   }
   for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {

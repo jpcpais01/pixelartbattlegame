@@ -71,8 +71,8 @@ const fx: HeroFx = {
       return;
     }
     // Abyssal Calligraphy: the world drains to paper
-    c.dir.desat(0.85, wind * 0.6, 1.4, 0.5);
-    c.dir.darken(0.15, wind * 0.6, 1.4, 0.5);
+    c.dir.desat(0.75, wind * 0.6, 0.9, 0.45);
+    c.dir.darken(0.12, wind * 0.6, 0.9, 0.45);
     pool(c, p.x, p.z, 60, wind + 0.3);
     c.sound('dark', 0.5, 0.8);
   },
