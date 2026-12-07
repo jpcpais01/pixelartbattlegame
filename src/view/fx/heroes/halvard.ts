@@ -81,7 +81,7 @@ const fx: HeroFx = {
     }
     if (e.slot === 'cast') {
       // the shield rises: a ring of steel light gathers under him
-      shape(c, { kind: Kind.Shock, layer: 'add', flat: true, follow: e.u, x: 0, z: 0, y: 0.02, w: E.lerp(60, 18, E.in), p1: 0.22, p2: E.lerp(0.5, 0), col: STEEL, col2: BLUE, life: wind, inten: 1.3 });
+      shape(c, { kind: Kind.Shock, layer: 'add', flat: true, follow: e.u, x: 0, z: 0, y: 0.02, w: E.lerp(60, 18, E.in), p1: 0.22, p2: E.lerp(0.5, 0), col: mixc(STEEL, BLUE, 0.35), col2: BLUE, life: wind, inten: 0.85 });
       const h = pt(c, e.u, 'handL');
       if (h) shape(c, { kind: Kind.Glow, layer: 'add', x: h.x, z: h.z + 0.03, y: h.y, w: E.lerp(6, 30, E.in), col: STEEL, col2: BLUE, life: wind, inten: 0.9 });
       c.sound('charge', 0.3, 0.9);

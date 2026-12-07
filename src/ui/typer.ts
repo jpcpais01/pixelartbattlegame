@@ -242,18 +242,18 @@ export class RuneText {
     }
     // composite
     const put = (i: number, c: RGB, a = 255) => { d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = a; };
-    // halo: the arriving glyphs grow a dithered tinted rim (2 px past the outline) that hugs their shape
+    // halo: the arriving glyphs grow a soft tinted rim (2 px past the outline) that hugs their shape
     const R = 3;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = y * w + x;
-      if (ink[i] || ((x + y) & 1)) continue;
+      if (ink[i]) continue;
       let near = false;
       for (let oy = -R; oy <= R && !near; oy++) for (let ox = -R; ox <= R; ox++) {
         if (Math.abs(ox) + Math.abs(oy) > R + 1) continue;
         const X = x + ox, Y = y + oy;
         if (X >= 0 && Y >= 0 && X < w && Y < h && glow[Y * w + X]) { near = true; break; }
       }
-      if (near) put(i, this.glow, 200);
+      if (near) put(i, this.glow, 100);
     }
     // outline (8-neighbour) + drop shadow
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {

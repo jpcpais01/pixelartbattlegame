@@ -98,7 +98,7 @@ function pxCanvas(w: number, h: number, exact = false) {
   return { cv, g, k };
 }
 
-/** rarity glow background (dithered radial light); built once per size/colours at 1x via ImageData, then scaled up */
+/** rarity glow background (smooth radial light); built once per size/colours at 1x via ImageData, then scaled up */
 const glowCache = new Map<string, HTMLCanvasElement>();
 function glowBg(g: CanvasRenderingContext2D, w: number, h: number, k: number, c1: string, c2: string, cy = 0.62) {
   const key = `${w}x${h}|${c1}|${c2}|${cy}`;
@@ -106,7 +106,6 @@ function glowBg(g: CanvasRenderingContext2D, w: number, h: number, k: number, c1
   if (!src) {
     const a = hex(c1), b = hex(c2);
     const base = [18, 14, 34];
-    const B = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
     src = document.createElement('canvas');
     src.width = w; src.height = h;
     const sg = src.getContext('2d')!;
@@ -116,7 +115,7 @@ function glowBg(g: CanvasRenderingContext2D, w: number, h: number, k: number, c1
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const dx = (x - w / 2) / (w * 0.62), dy = (y - h * cy) / (h * 0.72);
       let t = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy));
-      t = Math.floor(t * 5 + B[y & 3][x & 3] / 16) / 5;
+      t = t * t * (3 - 2 * t); // smooth falloff: no ordered-dither grain in lighting
       const o = (y * w + x) * 4;
       d[o] = Math.round(base[0] + tgt[0] * t); d[o + 1] = Math.round(base[1] + tgt[1] * t); d[o + 2] = Math.round(base[2] + tgt[2] * t); d[o + 3] = 255;
     }
@@ -247,7 +246,8 @@ function cosArtPaint(item: Cosmetic | Loot | { kind: 'default'; hero: string }, 
     for (let x = 2; x < w - 2; x += 6) { g.fillRect(x * k, 1 * k, 3 * k, 3 * k); g.fillRect(x * k, H - 4 * k, 3 * k, 3 * k); }
     const aug = item;
     wait = loadImage(iconURL(AUG_ICON[aug.aug] ?? 'star')).then((img) => {
-      const s = Math.max(1, Math.floor(Math.min(w * 0.5 / img.width, hh * 0.5 / img.height)));
+      // at most 3x: blown-up UI icons read as crude blocks on the big posters
+      const s = Math.max(1, Math.min(3, Math.floor(Math.min(w * 0.5 / img.width, hh * 0.5 / img.height))));
       const dw = img.width * s * k, dh = img.height * s * k;
       g.filter = `${aug.mono ? `grayscale(1) sepia(1) saturate(3) hue-rotate(${aug.rot - 38}deg)` : `hue-rotate(${aug.rot}deg) saturate(${aug.sat})`} drop-shadow(0 0 ${3 * k}px ${aug.color})`;
       g.drawImage(img, Math.round((W - dw) / 2), Math.round(cy - dh / 2), dw, dh);
@@ -368,11 +368,6 @@ let styled = false;
 export function installMetaStyle() {
   if (styled) return;
   styled = true;
-  const d = document.createElement('canvas');
-  d.width = d.height = 2;
-  const dg = d.getContext('2d')!;
-  dg.fillStyle = 'rgba(7,6,13,.5)'; dg.fillRect(0, 0, 1, 1); dg.fillRect(1, 1, 1, 1);
-  const dither = d.toDataURL();
   const rar = (Object.keys(RARITY) as Rarity[]).map((r) => {
     const R = RARITY[r];
     return `.mt-card.r-${r}{${frame('card-' + r, rarityFrame(r))}--rc:${R.color};--rg:${R.glow}}
@@ -387,7 +382,7 @@ export function installMetaStyle() {
   el.textContent = `
 .mt-screen{position:absolute;inset:0;z-index:7;pointer-events:auto;display:flex;flex-direction:column;align-items:center;opacity:0;transition:opacity .35s;overflow:hidden;touch-action:pan-y;background:radial-gradient(ellipse 120% 70% at 50% 0,#2a1d5c 0,#141030 48%,#07060d 100%)}
 .mt-screen.in{opacity:1}
-.mt-screen::before{content:'';position:absolute;inset:0;background:url(${dither});background-size:${P(2)} ${P(2)};image-rendering:pixelated;opacity:.35;pointer-events:none}
+.mt-screen::before{content:'';position:absolute;inset:0;background:rgba(7,6,13,.09);pointer-events:none}
 .mt-stars{position:absolute;inset:0;pointer-events:none;opacity:.9}
 .mt-head{position:relative;width:100%;max-width:${P(420)};padding:calc(var(--sat) + ${P(4)}) ${P(5)} ${P(3)};display:flex;align-items:center;gap:${P(4)}}
 .mt-title{font-weight:700;font-size:${P(20)};line-height:${P(20)};white-space:nowrap;overflow:hidden;min-width:0;text-shadow:0 ${P(1)} 0 var(--ink),0 0 ${P(6)} rgba(180,138,255,.5);flex:1}
@@ -427,6 +422,7 @@ export function installMetaStyle() {
 .mt-card .badge{position:absolute;z-index:2;top:${P(2)};left:${P(2)}}
 .mt-card .own{position:absolute;z-index:2;top:${P(2)};right:${P(2)};color:#5fe08a;background:rgba(7,6,13,.8);padding:${P(1)} ${P(2)};box-shadow:inset 0 0 0 ${P(1)} #2a7a4a}
 .mt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:${P(4)}}
+@media (orientation:landscape){.mt-grid{grid-template-columns:repeat(auto-fill,minmax(${P(124)},1fr))}}
 .mt-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:${P(3)}}
 .btn.summon{${frame('summon', summon)}color:#1e0a3a;text-shadow:0 ${P(1)} 0 rgba(255,255,255,.4)}
 .btn.summon::before{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 0 40%,rgba(255,255,255,.6) 40% 46%,transparent 46% 52%);background-size:300% 100%;animation:shine 2.6s steps(24) infinite;mix-blend-mode:soft-light}

@@ -318,12 +318,15 @@ function modeSelect(parent: HTMLElement, cur: { mode: Mode; variant: Variant }, 
 }
 
 /**
- * Banner art for a mode tile: a dithered dusk sky, the island's rim, and the
+ * Banner art for a mode tile: a smooth dusk sky, the island's rim, and the
  * mode's warband standing in ranks, cut from the heroes' card frames.
  */
 function modeArt(m: Mode) {
   const d = MODES[m];
-  const w = Math.max(160, Math.min(U.w - 24, 300)), hh = Math.max(60, Math.min(104, Math.floor((U.h - 250) / 2 - 50)));
+  // landscape sets the two tiles side by side (see the media query), so each gets half the row
+  const land = U.w > U.h;
+  const w = land ? Math.max(140, Math.min(300, Math.floor((Math.min(U.w, 560) - 12 - 6) / 2) - 2)) : Math.max(160, Math.min(U.w - 24, 300));
+  const hh = land ? Math.max(56, Math.min(104, U.h - 220)) : Math.max(60, Math.min(104, Math.floor((U.h - 250) / 2 - 50)));
   const k = U.k;
   const cv = document.createElement('canvas');
   cv.width = w * k; cv.height = hh * k;
@@ -332,20 +335,18 @@ function modeArt(m: Mode) {
   const g = cv.getContext('2d')!;
   g.imageSmoothingEnabled = false;
   const A = hex2rgb(d.sky[0]), B = hex2rgb(d.sky[1]), base = [14, 10, 30];
-  const bayer = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
   const horizon = Math.round(hh * 0.62);
   for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) {
-    const bx = bayer[y & 3][x & 3] / 16;
     let col: number[];
     if (y < horizon) {
       // sky: deep at the top, warm glow at the horizon behind the warband
-      const t = Math.floor((y / horizon) * 6 + bx) / 6;
+      const t = y / horizon;
       const dx = (x - w * 0.5) / (w * 0.5);
       const glow = Math.max(0, 1 - Math.abs(dx) * 0.9) * t;
-      col = [0, 1, 2].map((i) => base[i] + (B[i] - base[i]) * 0.55 * t + (A[i] - B[i]) * 0.5 * Math.floor(glow * 4 + bx) / 4);
+      col = [0, 1, 2].map((i) => base[i] + (B[i] - base[i]) * 0.55 * t + (A[i] - B[i]) * 0.5 * glow);
     } else {
       // plaza stone falling into shadow
-      const t = Math.floor(((y - horizon) / (hh - horizon)) * 4 + bx) / 4;
+      const t = (y - horizon) / (hh - horizon);
       col = [0, 1, 2].map((i) => [58, 48, 74][i] * (1 - t * 0.7));
       if (y === horizon) col = [0, 1, 2].map((i) => lighten(d.sky[0], 0.3) ? hex2rgb(lighten(d.sky[0], 0.2))[i] * 0.8 : 0);
     }
@@ -511,14 +512,14 @@ function installHomeStyle() {
 .pf-lv{display:flex;align-items:center;gap:${P(3)}}
 .pf-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:${P(3)}}
 .pf-stat{${frameCss('inset', F.inset)}display:flex;flex-direction:column;align-items:center;gap:${P(3)};padding:${P(3)} 0}
-.pf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(${P(28)},1fr));gap:${P(3)}}
+.pf-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:${P(3)}}
 .pf-av{pointer-events:auto;display:grid;place-items:center;padding:${P(2)};box-shadow:inset 0 0 0 ${P(1)} var(--ink),inset 0 0 0 ${P(2)} #2e2659;position:relative}
 .pf-av.on{box-shadow:inset 0 0 0 ${P(1)} var(--ink),inset 0 0 0 ${P(2)} var(--gold),0 0 ${P(4)} rgba(255,212,90,.5)}
 
 /* battle select */
 .ms-head{width:100%}
 .ms-body{flex:1;width:100%;max-width:${P(340)};overflow-y:auto;display:flex;flex-direction:column;gap:${P(8)};padding:${P(4)} ${P(6)};position:relative;scrollbar-width:none}
-.ms-tiles{display:flex;flex-direction:column;gap:${P(8)}}
+.ms-tiles{display:grid;grid-auto-rows:1fr;gap:${P(8)}}
 .ms-tile{${frameCss('ms-off', msOff)}pointer-events:auto;position:relative;display:flex;flex-direction:column;text-align:left;transition:filter .15s,transform .15s}
 .ms-tile:not(.on){filter:saturate(.45) brightness(.72)}
 .ms-tile.on{${frameCss('ms-on', msOn)}animation:ms-on .3s steps(4)}
@@ -545,6 +546,13 @@ function installHomeStyle() {
 
 @media (orientation:landscape){
   .hm-bottom{gap:${P(10)}}
+  .ms-body,.ms-foot{max-width:${P(560)}}
+  .ms-body{gap:${P(5)}}
+  .ms-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:${P(6)}}
+  .ms-rules{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:${P(2)} ${P(8)}}
+  .ms-rules .sec-h{grid-column:1/-1}
+  .ms-vdesc{min-height:0;text-align:left}
+  .ms-foot{padding-top:${P(2)};padding-bottom:calc(var(--sab) + ${P(4)})}
   .ttl-top{top:calc(var(--sat) + ${P(24)})}
 }
 `;

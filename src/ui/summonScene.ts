@@ -3,7 +3,7 @@
  *
  * A static layer (sky, nebula, moon, floating isles, the star gate arch,
  * terrace floor, the stepped altar and two crystal pillars) is painted once,
- * pixel by pixel with ordered dithering. Each frame adds the living parts:
+ * pixel by pixel in clean colour bands. Each frame adds the living parts:
  * aurora, twinkling and shooting stars, the gate's swirling portal, rune
  * stones orbiting the altar, an armillary of three tilted rings around a
  * growing star orb, crystal beams feeding it, and rising motes.
@@ -13,8 +13,6 @@
  */
 export type RGB = [number, number, number];
 
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
-const bayer = (x: number, y: number) => BAYER[(y & 3) * 4 + (x & 3)];
 const hex = (s: string): RGB => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const mix = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -85,19 +83,19 @@ export class SummonScene {
       d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
     };
     const get = (x: number, y: number): RGB => { const i = (y * W + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
-    // sky with dithered bands and a violet horizon glow
+    // sky with smooth bands and a violet horizon glow
     for (let y = 0; y < H; y++) {
       const f = Math.pow(y / floorY, 1.4) * (SKY.length - 1);
       for (let x = 0; x < W; x++) {
         const k = Math.min(SKY.length - 1, f);
         const i0 = Math.floor(k), fr = k - i0;
-        let c = SKY[Math.min(SKY.length - 1, i0 + (fr > bayer(x, y) ? 1 : 0))];
+        let c = mix(SKY[i0], SKY[Math.min(SKY.length - 1, i0 + 1)], fr);
         // nebula
         if (y < floorY) {
           const n = Math.sin(x * 0.045 + Math.sin(y * 0.031) * 2.2) + Math.sin(y * 0.052 + x * 0.013) + Math.sin((x + y) * 0.021 + 1.3) * 0.8;
           const m = (n - 1.2) / 1.4;
-          if (m > bayer(x + 1, y + 2)) c = mix(c, x < W / 2 ? hex('#3c2a86') : hex('#1f4878'), 0.35 + 0.25 * clamp01(m));
-          if (m > 0.75 + bayer(x, y) * 0.3) c = mix(c, hex('#8a6ad0'), 0.25);
+          if (m > 0) c = mix(c, x < W / 2 ? hex('#3c2a86') : hex('#1f4878'), clamp01(m * 1.6) * (0.35 + 0.25 * clamp01(m)));
+          if (m > 0.75) c = mix(c, hex('#8a6ad0'), 0.25 * clamp01((m - 0.75) / 0.3));
         }
         set(x, y, c);
       }
@@ -115,13 +113,14 @@ export class SummonScene {
       const dd = Math.hypot(x, y);
       if (dd > mr + 3.5) continue;
       if (dd > mr) { // halo
-        if ((mr + 3.5 - dd) / 3.5 * 0.6 > bayer(mx + x, my + y)) set(mx + x, my + y, mix(get(mx + x, my + y), hex('#8a84d0'), 0.35));
+        set(mx + x, my + y, mix(get(mx + x, my + y), hex('#8a84d0'), 0.35 * clamp01((mr + 3.5 - dd) / 3.5 * 0.6)));
         continue;
       }
       const nx = x / mr, ny = y / mr, nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
       let l = clamp01(-0.62 * nx - 0.35 * ny + 0.7 * nz) * 1.05;
       for (const [cx0, cy0, cr] of craters) if (Math.hypot(nx - cx0, ny - cy0) < cr) l *= Math.hypot(nx - cx0 + 0.04, ny - cy0 + 0.04) < cr * 0.8 ? 0.72 : 1.08;
-      const k = clamp01(l) * (MOON.length - 1) + (bayer(mx + x, my + y) - 0.5) * 0.8;
+      // clean light bands across the moon (no dither grain in the shading)
+      const k = clamp01(l) * (MOON.length - 1);
       set(mx + x, my + y, MOON[Math.max(0, Math.min(MOON.length - 1, Math.round(k)))]);
     }
     // horizon clouds
@@ -130,9 +129,8 @@ export class SummonScene {
       for (let y = Math.floor(py - ry); y <= py + ry; y++) for (let x = Math.floor(px - rx); x <= px + rx; x++) {
         const q = ((x - px) / rx) ** 2 + ((y - py) / ry) ** 2;
         if (q > 1 || y >= floorY || x < 0 || x >= W || y < 0) continue;
-        if ((1 - q) * 2.2 < bayer(x, y)) continue;
         const top = (y - (py - ry)) / (ry * 2);
-        set(x, y, top < 0.3 ? hex('#6a3f8e') : top < 0.6 ? hex('#4a2a72') : hex('#341f5a'));
+        set(x, y, mix(get(x, y), top < 0.3 ? hex('#6a3f8e') : top < 0.6 ? hex('#4a2a72') : hex('#341f5a'), clamp01((1 - q) * 2.2)));
       }
     }
     // floating isles
@@ -166,9 +164,9 @@ export class SummonScene {
         else if ((x * 7 + y * 13) % 23 === 0) c = STONE.lt;
         // haze toward the horizon, vignette to the sides
         const haze = (1 - depth) * 0.55;
-        if (haze > bayer(x, y)) c = mix(c, hex('#4a2a6e'), 0.45);
+        c = mix(c, hex('#4a2a6e'), 0.45 * clamp01(haze));
         const side = Math.abs(x - cx) / (W / 2);
-        if (side * side * 0.8 > bayer(x + 2, y)) c = mix(c, STONE.ink, 0.45);
+        c = mix(c, STONE.ink, 0.45 * clamp01(side * side * 0.8));
         set(x, y, c);
       }
     }
@@ -218,7 +216,7 @@ export class SummonScene {
       const dx = x - cx, dy = y - springY;
       if (dy < 0 ? Math.hypot(dx, dy) < Ri : Math.abs(dx) < Ri) {
         const v = 1 - Math.hypot(dx / Ri, (dy - Ri * 0.3) / (Ri * 1.4));
-        set(x, y, v * 1.5 > bayer(x, y) ? hex('#140c34') : hex('#0a0620'));
+        set(x, y, mix(hex('#0a0620'), hex('#140c34'), clamp01(v * 1.5)));
       }
     }
     // altar: three stepped drums
@@ -233,7 +231,7 @@ export class SummonScene {
           // top face
           const rim = y > top + e - 1.5;
           const ring = Math.abs(Math.hypot(nx, (y - top) / ry) - 0.72) < 0.05;
-          set(x, y, rim ? STONE.hi : ring ? STONE.mortar : (Math.abs(nx) + (y - top) / ry * 0.3) * 0.7 > bayer(x, y) ? STONE.md : STONE.lt);
+          set(x, y, rim ? STONE.hi : ring ? STONE.mortar : (Math.abs(nx) + (y - top) / ry * 0.3) * 0.7 > 0.5 ? STONE.md : STONE.lt);
         } else if (y > top + e && y <= top + e + hh) {
           const k = y - (top + e);
           const shade = Math.abs(nx) > 0.75 ? STONE.dk : nx > 0.2 ? STONE.md : STONE.lt;
@@ -288,7 +286,7 @@ export class SummonScene {
       // a rock mound under them
       for (let y = H - 14; y < H; y++) for (let x = 0; x < 80; x++) {
         const xx = side ? W - 1 - x : x;
-        if ((y - (H - 14)) / 14 > x / 80 * 0.9 - 0.1 + bayer(xx, y) * 0.2) set(xx, y, STONE.dk);
+        if ((y - (H - 14)) / 14 > x / 80 * 0.9) set(xx, y, STONE.dk);
       }
     }
     g.putImageData(img, 0, 0);
@@ -615,7 +613,7 @@ export function cardBack(w: number, h: number, rarity: string): string {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let c = mix(top, bot, y / h);
     if (((x + y) % 5 === 0 || (x - y + 1000) % 5 === 0) && x > 4 && y > 4 && x < w - 5 && y < h - 5) c = mix(c, R.dk, 0.55);
-    if (x + y < 14 && bayer(x, y) < 0.4) c = mix(c, [255, 255, 255], 0.08);
+    if (x + y < 14) c = mix(c, [255, 255, 255], 0.08 * (1 - (x + y) / 14));
     set(x, y, c);
   }
   for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {

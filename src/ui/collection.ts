@@ -143,7 +143,9 @@ function installCollStyle() {
 .cl-prog{display:flex;align-items:center;gap:${P(4)};margin-top:${P(4)}}
 .cl-bar{flex:1;height:${P(6)};background:#0d0a18;box-shadow:inset 0 0 0 ${P(1)} #3b3170}
 .cl-bar i{display:block;height:100%;background:linear-gradient(90deg,#8a5ad8,#ffd45a);box-shadow:inset 0 0 0 ${P(1)} var(--ink)}
-.cl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(${P(54)},1fr));gap:${P(3)}}
+.cl-grid{display:flex;flex-wrap:wrap;justify-content:center;gap:${P(3)}}
+.cl-grid>.cl-hero{width:calc((100% - ${P(9)}) / 4)}
+@media (orientation:landscape){.cl-grid>.cl-hero{width:calc((100% - ${P(12)}) / 5)}}
 .cl-hero{pointer-events:auto;display:flex;flex-direction:column;align-items:center;gap:${P(1)};padding:${P(2)} 0 ${P(3)};background:rgba(14,11,28,.85);box-shadow:inset 0 0 0 ${P(1)} var(--ink),inset 0 0 0 ${P(2)} #2e2659;position:relative}
 .cl-hero:active{transform:scale(.96)}
 .cl-hero canvas{display:block}

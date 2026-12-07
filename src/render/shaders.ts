@@ -220,7 +220,9 @@ vec4 shape(int kind, vec2 L, vec2 size, vec4 col, vec4 col2, vec4 P, vec4 E){
     v *= 1.0 - P.z;
     float b = band(v, 3.0);
     if (b <= 0.0) return vec4(0);
-    return vec4(fxRamp(b, col.rgb, col2.rgb), b);
+    // the crest keeps its colour (the shared ramp's white-hot core turned every shockwave into a white scribble)
+    vec3 rc = b > 0.86 ? mix(col.rgb, vec3(1.0), 0.3) : b > 0.5 ? mix(col2.rgb, col.rgb, 0.7) : col2.rgb;
+    return vec4(rc, b);
   }
   if (kind == 14) { // smoke puff (soft alpha)
     float n = fbm2(L * 2.0 + E.w + vec2(0.0, uTime * 0.6));

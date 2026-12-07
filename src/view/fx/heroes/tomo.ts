@@ -86,7 +86,7 @@ const fx: HeroFx = {
       return;
     }
     // Sanctuary Shell: he pulls into his shell, the shell glows jade
-    shape(c, { kind: Kind.Glow, layer: 'add', follow: e.u, x: 0, z: 0.04, y: 0.6, w: E.lerp(20, 70, E.in), col: JADE, col2: JADE2, life: wind, inten: 0.9 });
+    shape(c, { kind: Kind.Glow, layer: 'add', follow: e.u, x: 0, z: 0.04, y: 0.6, w: E.lerp(20, 56, E.in), col: JADE, col2: JADE2, p1: 1.8, life: wind, inten: 0.6 });
     c.vfx.burst({ follow: e.u, x: 0, z: 0, y: 0.1, n: 10, speed: [0.1, 0.3], up: [0.8, 1.4], life: [0.4, 0.6], size: [1, 2], colors: [WHITE, JADE], kind: 'glow', radius: 0.5, inten: 1.4 });
     c.sound('holy', 0.35, 1.1);
   },

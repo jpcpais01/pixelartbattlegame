@@ -163,14 +163,15 @@ const fx: HeroFx = {
         draw: (out) => {
           const rise = E.out(Math.min(1, t / 0.4)), fade = t > life - 0.5 ? (life - t) / 0.5 : 1;
           const y = my - (1 - rise) * 0.8;
-          quad(out, 'add', Kind.Glow, x, z - 0.6, y, 130, 130, FIRE, FIRE2, { a: 0.5 * fade, p1: 1.2, inten: 0.6 });
-          if (A) sprite(out, A, 'moon', 0, x, z - 0.6, y, { scale: 2, col: [1.0, 0.62, 0.36], a: fade, layer: 'fx', inten: 1.2, bias: -60 });
+          quad(out, 'add', Kind.Glow, x, z - 0.6, y, 90, 90, FIRE, FIRE2, { a: 0.5 * fade, p1: 1.8, inten: 0.5 });
+          // 1:1 so its pixels match the heroes' (at 2x the 40 px moon read as a blocky red ball)
+          if (A) sprite(out, A, 'moon', 0, x, z - 0.6, y, { scale: 1, col: [1.0, 0.76, 0.5], a: fade, layer: 'fx', inten: 1.05, bias: -60 });
           else quad(out, 'add', Kind.Orb, x, z - 0.6, y, 40, 40, HOT, FIRE, { a: fade, inten: 1.3 });
         },
       });
       // the ground beneath glows like an ember bed
-      shape(c, { kind: Kind.Glow, layer: 'add', flat: true, x, z, y: 0.02, w: E.lerp(40, 260, E.out), col: FIRE, col2: FIRE2, p1: 1.2, alpha: E.fadeInOut(0.1, 0.7), life: life, inten: 0.5 });
-      c.vfx.light({ x, z: z - 0.4, y: 2.5, col: FIRE, r: 5, i: E.lerp(0.6, 0, E.in), life });
+      shape(c, { kind: Kind.Glow, layer: 'add', flat: true, x, z, y: 0.02, w: E.lerp(40, 190, E.out), col: FIRE, col2: FIRE2, p1: 2.2, alpha: E.fadeInOut(0.1, 0.7), life: life, inten: 0.4 });
+      c.vfx.light({ x, z: z - 0.4, y: 2.5, col: FIRE, r: 4.5, i: E.lerp(0.42, 0, E.in), life });
       c.sound('roar', 0.25, 1.8);
       c.sound('dark', 0.4, 0.8);
     },

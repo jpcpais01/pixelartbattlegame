@@ -56,7 +56,7 @@ const fx: HeroFx = {
     if (e.slot === 'cast') {
       // the furnace door grinds open: heat shimmer and sparks pulled into the chest
       if (h) {
-        shape(c, { kind: Kind.Glow, layer: 'add', x: h.x, z: h.z + 0.04, y: h.y, w: E.lerp(10, 50, E.in), col: HOT, col2: FORGE2, life: wind, inten: 1.1 });
+        shape(c, { kind: Kind.Glow, layer: 'add', x: h.x, z: h.z + 0.04, y: h.y, w: E.lerp(10, 50, E.in), col: HOT, col2: FORGE2, life: wind, inten: 0.8 });
         converge(c, h.x, h.z + 0.03, h.y, 1.1, 10, wind, [HOT, FORGE, FORGE2], { kind: 'ember', size: [1, 2] });
       }
       c.vfx.light({ follow: e.u, x: 0, z: 0, y: 1, col: FORGE, r: 2.5, i: E.lerp(0.1, 0.7, E.in), life: wind });
@@ -108,7 +108,7 @@ const fx: HeroFx = {
         shape(c, { kind: Kind.Glow, layer: 'add', flat: true, x, z, y: 0.02, w: 26 * w, col: FORGE, col2: FORGE2, p1: 1.4, alpha: E.fadeOut(0.3), life: 1.0, delay: q * 0.06, inten: 0.7 });
       }
       c.vfx.burst({ x: to.x, z: to.z, y: 0.5, n: 14, speed: [1, 3], up: [1, 3], life: [0.3, 0.6], size: [1, 2], colors: [HOT, FORGE, FORGE2], kind: 'ember', gravity: 7, inten: 1.7 });
-      c.vfx.light({ x: (s.x + to.x) / 2, z: (s.z + to.z) / 2, y: 0.8, col: FORGE, r: 3 + k * 2, i: E.lerp(1, 0), life: 0.5 });
+      c.vfx.light({ x: (s.x + to.x) / 2, z: (s.z + to.z) / 2, y: 0.8, col: FORGE, r: 3 + k * 2, i: E.lerp(0.6, 0), life: 0.5 });
       c.sound('beam', 0.55, 0.7 - k * 0.1);
       c.sound('fire', 0.4, 0.8);
     },
@@ -125,7 +125,7 @@ const fx: HeroFx = {
       pillars(c, x, z, R * 0.75, 8);
       dust(c, x, z, 18, { radius: 0.9, speed: [1.5, 3.5] });
       debris(c, x, z, 0.1, ['rockA', 'rockB', 'rockC', 'rockD'], 10, { speed: [1.5, 3.5], up: [3, 5.5] });
-      c.vfx.light({ x, z, y: 1, col: RUNE, r: 4.5, i: E.lerp(0.9, 0, E.out), life: 0.8 });
+      c.vfx.light({ x, z, y: 1, col: RUNE, r: 4.5, i: E.lerp(0.6, 0, E.out), life: 0.8 });
       c.sound('quake', 0.7, 0.7);
       c.sound('boom', 0.5, 0.6);
     },

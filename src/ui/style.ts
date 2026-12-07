@@ -381,7 +381,7 @@ ${cards}
 .sheets{position:absolute;inset:0;pointer-events:none;z-index:20}
 .sheet-wrap{position:absolute;inset:0;pointer-events:auto}
 .sheet-wrap.out{pointer-events:none}
-.scrim{position:absolute;inset:0;background:rgba(7,6,13,.5);background-image:repeating-conic-gradient(rgba(7,6,13,.45) 0 25%,transparent 0 50%);background-size:${P(2)} ${P(2)};opacity:0;transition:opacity .2s}
+.scrim{position:absolute;inset:0;background:linear-gradient(rgba(7,6,13,.5),rgba(7,6,13,.74));opacity:0;transition:opacity .2s}
 .sheet-wrap.in .scrim{opacity:1}
 .sheet{${frame('sheet', F.sheet)}position:absolute;left:0;right:0;margin:0 auto;bottom:calc(var(--sab) + ${P(2)});width:calc(100% - ${P(6)});max-width:${P(340)};max-height:calc(100% - var(--sat) - ${P(20)});display:flex;flex-direction:column;transform:translateY(110%);transition:transform .24s cubic-bezier(.2,1,.3,1)}
 .sheet-wrap.in .sheet{transform:none}
@@ -529,7 +529,7 @@ ${cards}
 .aug.pick{pointer-events:auto;display:flex;flex-direction:column;padding:calc(var(--sat) + ${P(8)}) 0 max(14vh, ${P(8)})}
 .aug.pick>.aug-head{margin-top:auto}
 .aug.pick>.aug-foot{margin-bottom:auto}
-.aug-scrim{position:absolute;inset:0;background:rgba(7,6,13,.72);background-image:repeating-conic-gradient(rgba(7,6,13,.35) 0 25%,transparent 0 50%);background-size:${P(2)} ${P(2)};animation:fadein .3s both}
+.aug-scrim{position:absolute;inset:0;background:radial-gradient(ellipse 90% 70% at 50% 42%,rgba(7,6,13,.74),rgba(7,6,13,.9));animation:fadein .3s both}
 .aug.t-legendary .aug-scrim{background-color:rgba(30,8,14,.78)}
 @keyframes fadein{from{opacity:0}}
 .aug-head{position:relative;margin:calc(var(--sat) + ${P(14)}) auto 0;display:flex;flex-direction:column;align-items:center;gap:${P(5)};text-align:center;animation:drop .5s cubic-bezier(.2,1.3,.4,1) both}

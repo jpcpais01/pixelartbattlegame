@@ -528,14 +528,25 @@ export class Game {
     return null;
   }
 
+  /**
+   * One tier for the whole offer, so the pick is a real choice between three cards of equal weight
+   * (a mixed hand always made the top-tier card the obvious pick). The tier is drawn as the best of
+   * three draws from the round's weights, which keeps the power curve of the old mixed hands.
+   */
   private rollTier(): AugTier {
     const w = this.augmentTierWeights();
-    let r = this.rng.next() * Object.values(w).reduce((a, b) => a + b, 0);
-    for (const [t, v] of Object.entries(w)) {
-      r -= v;
-      if (r < 0) return t as AugTier;
+    const tiers = Object.keys(w) as AugTier[];
+    const tot = Object.values(w).reduce((a, b) => a + b, 0);
+    let cum = 0, prev = 0;
+    let r = this.rng.next();
+    for (const t of tiers) {
+      cum += w[t] / tot;
+      const p = cum ** 3 - prev ** 3;
+      prev = cum;
+      r -= p;
+      if (r < 0 && w[t] > 0) return t;
     }
-    return 'bronze';
+    return [...tiers].reverse().find((t) => w[t] > 0) ?? 'bronze';
   }
 
   private rollAug(tier: AugTier, exclude: string[]): string {
@@ -546,8 +557,9 @@ export class Game {
   makeOffer(): AugOffer {
     const fixed = this.fixedTier();
     const ids: string[] = [];
+    const tier = fixed?.tier ?? this.rollTier();
     const cards = [0, 1, 2].map(() => {
-      const t = fixed?.tier ?? this.rollTier();
+      const t = tier;
       const id = this.rollAug(t, ids);
       ids.push(id);
       return { id, rerolled: false };

@@ -579,8 +579,10 @@ export class Stage {
           if (!u || !u.alive) continue;
           const hf = HERO_FX[u.hero];
           sfx.setPan((this.cam.sx(u.x) / Math.max(1, this.r.iw)) * 2 - 1);
+          // a hero with its own fx draws its own cast/special: the generic flare (90 px glow + a light at 2x)
+          // stacked on top of it and blew the moment out white
           if (hf?.impact) hf.impact(c, e);
-          else commonFx.impact(c, e);
+          else if (!hf || e.slot === 'attack') commonFx.impact(c, e);
           if (e.slot === 'special') this.scar(c, e, u);
         }
       }
@@ -1215,6 +1217,15 @@ export class Stage {
     // glow budget: when additive effects pile up (stacked specials in a 10v10 brawl) the glow ceiling eases
     // down so they read as bright colour, not as a white blowout; a lone effect keeps its full punch
     {
+      // a big additive glow (a heal bloom, a moon halo, an ember bed under a special) spreads its light over
+      // many heroes at once: the larger it is, the softer it lands, so one special can't wash a crowd white
+      const big = 150 * PX;
+      for (let j = a0; j < add.length; j++) {
+        const i = add[j].i;
+        if (i.kind !== Kind.Glow) continue;
+        const s = Math.max(i.w, i.h);
+        if (s > big) i.inten = (i.inten ?? 1) * Math.pow(big / s, 0.6);
+      }
       let cov = 0;
       for (let j = a0; j < add.length; j++) { const i = add[j].i; cov += i.w * i.h * Math.min(2, i.inten ?? 1); }
       cov /= Math.max(1, this.r.iw * this.r.ih);
@@ -1233,6 +1244,24 @@ export class Stage {
         const it = over[i].i, cy = it.y + (it.h ?? 0) / 2;
         if (cy < lb || cy > sh - lb) over.splice(i, 1);
       }
+    }
+    // anything half-transparent in the G-buffer could only fade through an ordered-dither screen door (the
+    // checkerboard João ruled out): fading ground decals, rings and props blend for real in the effect pass
+    // instead. Depth still tests against the G-buffer, so a decal stays under the heroes standing on it; it is
+    // unlit there, so it carries the scene's ambient (and a little of its emissive) itself.
+    {
+      const amb = this.r.post.amb;
+      let w = 0;
+      const moved: DrawItem[] = [];
+      for (let j = 0; j < geo.length; j++) {
+        const it = geo[j], c = it.i.col;
+        if (!c || c[3] >= 0.999 || it.i.ground) { geo[w++] = it; continue; }
+        const glow = 1 + (it.i.e0 ?? 0) * 0.5;
+        moved.push({ ...it, i: { ...it.i, col: [c[0] * amb[0] * glow, c[1] * amb[1] * glow, c[2] * amb[2] * glow, c[3]], inten: 1 } });
+      }
+      geo.length = w;
+      // they sat in the G-buffer, under every effect: draw them first
+      if (moved.length) fx.unshift(...moved);
     }
     // sort: geometry by depth handled by depth buffer + painter order for equal depths
     this.r.lights = out.lights.slice(0, 48);

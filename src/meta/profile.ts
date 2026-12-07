@@ -4,7 +4,7 @@
  * pull history. Everything is in-game currency: there are no real payments;
  * the "packs" in the store are test purchases that only grant Starshards.
  */
-import type { HeroId } from '../data/heroes';
+import { HEROES, type HeroId } from '../data/heroes';
 import { COSMETIC, HERO_SKINS, AUG_SKINS, type HeroSkin, type AugSkin } from '../data/skins';
 
 export type Currency = 'gold' | 'shards' | 'dust';
@@ -53,6 +53,10 @@ function load(): Profile {
     if (raw) {
       const p = { ...fresh(), ...JSON.parse(raw) } as Profile;
       p.owned = p.owned.filter((id) => COSMETIC[id]);
+      // a save from before the roster rebuild can name a retired hero as the avatar (the profile card crashed on it)
+      if (!(p.avatar in HEROES)) p.avatar = 'halvard';
+      for (const k of Object.keys(p.equip)) if (!(k in HEROES) || !COSMETIC[(p.equip as Record<string, string>)[k]]) delete (p.equip as Record<string, string>)[k];
+      for (const k of Object.keys(p.augEquip)) if (!COSMETIC[p.augEquip[k]]) delete p.augEquip[k];
       return p;
     }
   } catch { /* private mode: start fresh */ }
@@ -114,7 +118,8 @@ export function equip(target: string, id: string | null, kind: 'hero' | 'aug') {
 }
 
 // ------------------------------------------------------------------ daily
-export const today = () => new Date().toISOString().slice(0, 10);
+/** the player's local calendar day (the daily chest resets at their midnight, not at UTC midnight) */
+export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export const dailyReady = () => profile.daily !== today();
 export const DAILY = { shards: 160, gold: 300 };
 export function claimDaily(): boolean {

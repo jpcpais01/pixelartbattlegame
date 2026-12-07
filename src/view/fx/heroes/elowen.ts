@@ -96,9 +96,9 @@ function stag(out: Parameters<ProjDraw['fly']>[3], x: number, z: number, t: numb
   const gal = Math.sin(t * 22);
   const y0 = 0.55 + Math.abs(gal) * 0.12;
   // body, neck, head
-  quad(out, 'add', Kind.Glow, x, z + 0.04, y0 + 0.1, 46, 28, SPIRIT, LEAF2, { a, p1: 1.4, inten: 0.8 });
-  quad(out, 'add', Kind.Orb, x, z + 0.05, y0 + 0.08, 26, 12, BIRCH, LEAF, { a, inten: 1.2 });
-  quad(out, 'add', Kind.Orb, x + s * 0.3, z + 0.05, y0 + 0.4, 9, 9, BIRCH, LEAF, { a, inten: 1.3 });
+  quad(out, 'add', Kind.Glow, x, z + 0.04, y0 + 0.1, 36, 22, SPIRIT, LEAF2, { a, p1: 1.4, inten: 0.42 });
+  quad(out, 'add', Kind.Orb, x, z + 0.05, y0 + 0.08, 26, 12, BIRCH, LEAF, { a, inten: 0.85 });
+  quad(out, 'add', Kind.Orb, x + s * 0.3, z + 0.05, y0 + 0.4, 9, 9, BIRCH, LEAF, { a, inten: 1 });
   // antlers
   for (const k of [-1, 1]) {
     for (let i = 0; i < 4; i++) {
@@ -189,14 +189,14 @@ const fx: HeroFx = {
           const k = t / life;
           const x = sx + dx * k, z = sz + dz * k;
           c.vfx.burst({ x, z, y: 0.1, n: 2, speed: [0.2, 0.8], up: [0.3, 1.2], life: [0.5, 0.9], size: [2, 3], colors: [PETAL, GOLD, LEAF], kind: 'petal', radius: 0.2, additive: false });
-          c.vfx.burst({ x, z, y: 0.5, n: 1, speed: [0, 0.2], up: [0.2, 0.6], life: [0.3, 0.5], size: [1, 2], colors: [WHITE, SPIRIT], kind: 'glow', radius: 0.3, inten: 1.5 });
+          c.vfx.burst({ x, z, y: 0.5, n: 1, speed: [0, 0.2], up: [0.2, 0.6], life: [0.3, 0.5], size: [1, 2], colors: [SPIRIT, LEAF], kind: 'glow', radius: 0.3, inten: 0.9 });
         },
         draw: (out) => {
           const k = Math.min(1, t / life);
           const a = t < 0.08 ? t / 0.08 : t > life ? Math.max(0, 1 - (t - life) / 0.35) : 1;
           const x = sx + dx * k, z = sz + dz * k;
           stag(out, x, z, t, dx, a);
-          quad(out, 'add', Kind.Glow, x, z, 0.02, 60, 18, LEAF, LEAF2, { a: a * 0.6, p1: 1.2, inten: 0.6, floor: true });
+          quad(out, 'add', Kind.Glow, x, z, 0.02, 60, 18, LEAF, LEAF2, { a: a * 0.6, p1: 1.2, inten: 0.35, floor: true });
         },
       });
       // hoofprints that bloom with grass and flowers behind it
@@ -215,7 +215,7 @@ const fx: HeroFx = {
           },
         });
       }
-      c.vfx.light({ x: (k: number) => sx + dx * Math.min(1, k * (life + 0.35) / life), z: (k: number) => sz + dz * Math.min(1, k * (life + 0.35) / life), y: 0.8, col: SPIRIT, r: 2.5, i: E.lerp(0.6, 0, E.in), life: life + 0.35 });
+      c.vfx.light({ x: (k: number) => sx + dx * Math.min(1, k * (life + 0.35) / life), z: (k: number) => sz + dz * Math.min(1, k * (life + 0.35) / life), y: 0.8, col: SPIRIT, r: 2.2, i: E.lerp(0.32, 0, E.in), life: life + 0.35 });
       repeatFx(c, life, 0.11, () => c.sound('step', 0.25, 0.7));
       c.sound('roar', 0.3, 1.5);
       c.sound('whoosh', 0.4, 0.8);

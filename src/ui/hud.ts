@@ -361,7 +361,7 @@ export class Hud {
     }
     v.star = u.star;
     v.augs = u.augments.length;
-    v.scale = u.augments.includes("colossus") ? 1.4 : 1;
+    v.scale = u.augments.includes("giantform") ? 1.4 : 1;
     v.animT = (this.stage.time * 1.1 + ((u.uid * 0.37) % 1)) % 1;
     v.flash = Math.max(0, v.flash - dt * 2.5);
     // idle life between fights: now and then a hero glances aside for a moment, then squares up again

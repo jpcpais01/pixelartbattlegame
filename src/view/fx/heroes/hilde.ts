@@ -29,14 +29,14 @@ function muzzle(c: FxCtx, uid: number, big: number) {
 }
 
 function boom(c: FxCtx, x: number, z: number, R: number, big = 1) {
-  shape(c, { kind: Kind.Glow, layer: 'add', x, z: z + 0.05, y: 0.4, w: E.lerp(20 * big, R * 1.4, E.out), col: HOT, col2: FIRE2, alpha: E.fadeOut(0.25), life: 0.3, inten: 1.4 });
-  shape(c, { kind: Kind.Flame, layer: 'add', x, z: z + 0.05, y: 0.5, w: R * 0.6, h: E.lerp(20, R * 0.9, E.out), col: HOT, col2: FIRE2, alpha: E.fadeOut(0.3), life: 0.45, inten: 1.3, e3: x * 5 + z });
-  ring(c, x, z, FIRE, FIRE2, R * 1.4, 0.35, { thick: 0.2, inten: 1.7 });
+  shape(c, { kind: Kind.Glow, layer: 'add', x, z: z + 0.05, y: 0.4, w: E.lerp(20 * big, R * 1.25, E.out), col: HOT, col2: FIRE2, p1: 2, alpha: E.fadeOut(0.25), life: 0.3, inten: 0.9 });
+  shape(c, { kind: Kind.Flame, layer: 'add', x, z: z + 0.05, y: 0.5, w: R * 0.6, h: E.lerp(20, R * 0.9, E.out), col: HOT, col2: FIRE2, alpha: E.fadeOut(0.3), life: 0.45, inten: 1.1, e3: x * 5 + z });
+  ring(c, x, z, FIRE, FIRE2, R * 1.4, 0.35, { thick: 0.2, inten: 1.25 });
   shape(c, { kind: Kind.Crack, layer: 'ground', flat: true, x, z, y: 0.01, w: R * 0.9, col: SOOT, col2: FIRE2, alpha: E.fadeOut(0.4), life: 2.2, p1: 0.6, e3: x * 3 + z * 7 });
   puff(c, x, z, Math.round(8 * big), SMOKE, [5, 9], { y: 0.3, speed: [0.6, 1.8], life: [0.6, 1.2], up: [0.5, 1.4], radius: 0.25 });
-  c.vfx.burst({ x, z, y: 0.3, n: Math.round(14 * big), speed: [1.5, 4], up: [1.5, 4], life: [0.3, 0.7], size: [1, 2], colors: [HOT, FIRE, FIRE2], kind: 'ember', gravity: 7, inten: 1.7 });
+  c.vfx.burst({ x, z, y: 0.3, n: Math.round(14 * big), speed: [1.5, 4], up: [1.5, 4], life: [0.3, 0.7], size: [1, 2], colors: [HOT, FIRE, FIRE2], kind: 'ember', gravity: 7, inten: 1.4 });
   debris(c, x, z, 0.1, ['rockA', 'rockB', 'rockC', 'rockD'], Math.round(5 * big), { speed: [1, 2.6], up: [2, 4.5] });
-  c.vfx.light({ x, z, y: 0.8, col: FIRE, r: 2.6 * big, i: E.lerp(0.9, 0, E.out), life: 0.45 });
+  c.vfx.light({ x, z, y: 0.8, col: FIRE, r: 2.6 * big, i: E.lerp(0.6, 0, E.out), life: 0.45 });
   c.dir.shock(x, z, 0.5 * big, 6, 0.35);
 }
 
@@ -115,7 +115,7 @@ const fx: HeroFx = {
       shape(c, { kind: Kind.Fan, layer: 'add', flat: true, x: x + fx * 1.6, z: z + fz * 1.6, y: 0.03, w: 3.4 * PPU * 1.1, h: 3.4 * PPU * 0.9, rot: Math.atan2(fz * 0.77, fx), col: FIRE, col2: FIRE2, alpha: E.fadeOut(0.2), life: 0.3, inten: 0.8, p1: 0.55 });
       puff(c, x + fx * 0.6, z + fz * 0.6, 10, SMOKE, [5, 9], { y: 0.5, speed: [0.8, 2.2], life: [0.6, 1.1], up: [0.2, 0.8], radius: 0.3 });
       dust(c, x - fx * 0.3, z - fz * 0.3, 6, { radius: 0.15, speed: [0.6, 1.4] });
-      c.vfx.light({ x: x + fx, z: z + fz, y: 0.7, col: FIRE, r: 3, i: E.lerp(0.9, 0), life: 0.2 });
+      c.vfx.light({ x: x + fx, z: z + fz, y: 0.7, col: FIRE, r: 3, i: E.lerp(0.65, 0), life: 0.2 });
       c.sound('boom', 0.6, 0.7);
       c.sound('shoot', 0.4, 0.6);
     },

@@ -133,7 +133,7 @@ export function frameCss(key: string, f: FrameSpec) {
 
 // ------------------------------------------------------------------ portraits
 const heroGlowCache = new Map<string, HTMLCanvasElement>();
-/** dithered glow of the hero colour behind the bust (art-pixel grain), cached at 1x */
+/** smooth glow of the hero colour behind the bust, cached at 1x */
 function heroGlow(hero: HeroId, w: number, h: number) {
   const key = `${hero}|${w}x${h}`;
   let cv = heroGlowCache.get(key);
@@ -150,8 +150,7 @@ function heroGlow(hero: HeroId, w: number, h: number) {
     const dx = (x - w / 2) / (w * 0.6), dy = (y - h * 0.62) / (h * 0.7);
     const r = Math.sqrt(dx * dx + dy * dy);
     let t = Math.max(0, 1 - r);
-    const bayer = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]][y & 3][x & 3] / 16;
-    t = Math.floor(t * 4 + bayer * 0.9) / 4;
+    t = t * t * (3 - 2 * t);
     const o = (y * w + x) * 4;
     for (let i = 0; i < 3; i++) px[o + i] = Math.round(Math.max(0, Math.min(255, base[i] + (c2[i] * 0.35 + c1[i] * 0.15 - base[i]) * t * 0.9)));
     px[o + 3] = 255;

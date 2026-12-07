@@ -10,7 +10,8 @@ import { settings, saveSettings, buzz } from './settings';
 import { sfx } from '../audio/sfx';
 import type { Mode, Variant } from '../game/game';
 import { CLASSES, CLASS_IDS } from '../data/classes';
-import { TIER_INFO } from '../data/augments';
+import { TIER_INFO, AUG_LIST } from '../data/augments';
+import { HERO_IDS } from '../data/heroes';
 
 export function loadingScreen(parent: HTMLElement) {
   const bar = h('i');
@@ -98,19 +99,21 @@ export function howToPlay(sheets: Sheets) {
       h('p', null, 'Losers take damage for every surviving enemy. Last commander standing wins.'),
       h('p', null, 'Elements combine between heroes: fire on ice ', h('b', { class: 'hot' }, 'Melts'), ', a blow on a frozen foe ', h('b', { class: 'cyan' }, 'Shatters'), ' it, and fire on poison sets off a ', h('b', { class: 'hot' }, 'Blight'), ' burst.'),
       h('p', null, 'Tap any hero mid-fight to follow its health, mana and damage live.'),
-      h('p', null, 'Tap the speed button for 1x, 2x or 3x. Keys: 1-5 buy, D roll, F XP, L lock, Space fight, Ctrl+Z undo.'),
+      h('p', null, 'Tap the speed button for 1x, 2x or 3x.' + (matchMedia('(pointer: fine)').matches ? ' Keys: 1-5 buy, D roll, F XP, L lock, Space fight, Ctrl+Z undo.' : '')),
     ] },
   ];
   let i = 0;
   const bodyEl = h('div', { class: 'howto-page' });
   const dots = h('div', { class: 'dots' });
   const tabs = h('div', { class: 'howto-tabs' });
+  const nextL = h('b', null, 'Next');
   const draw = () => {
     clear(bodyEl);
     const pg = pages[i];
     bodyEl.append(h('div', { class: 'howto-h' }, icon(pg.ic, { scale: 2 }), h('b', { class: 't2' }, pg.t)), ...pg.body);
     clear(dots);
     pages.forEach((_, k) => dots.appendChild(h('i', { class: k === i ? 'on' : '' })));
+    nextL.textContent = i === pages.length - 1 ? 'Done' : 'Next';
     clear(tabs);
     pages.forEach((pp, k) => tabs.appendChild(h('button', { class: 'htab' + (k === i ? ' on' : ''), onclick: () => { i = k; sfx.play('click'); draw(); } }, icon(pp.ic, { color: k === i ? undefined : '#6e6496' }))));
   };
@@ -120,7 +123,7 @@ export function howToPlay(sheets: Sheets) {
     h('div', { class: 'sheet-actions' },
       h('button', { class: 'btn wide', onclick: () => { i = (i + pages.length - 1) % pages.length; sfx.play('click'); draw(); } }, icon('back'), h('b', null, 'Back')),
       dots,
-      h('button', { class: 'btn gold wide', onclick: () => { if (i === pages.length - 1) { sheets.close(); return; } i++; sfx.play('click'); draw(); } }, h('b', null, 'Next'))),
+      h('button', { class: 'btn gold wide', onclick: () => { if (i === pages.length - 1) { sheets.close(); return; } i++; sfx.play('click'); draw(); } }, nextL)),
   ], { title: 'How to play', cls: 'howto' });
   settings.seenHowTo = true;
   saveSettings();
@@ -134,7 +137,7 @@ export function credits(sheets: Sheets) {
       h('div', null, h('span', { class: 'mini dim' }, 'ENGINE'), h('b', null, 'Custom WebGL2 pixel pipeline')),
       h('div', null, h('span', { class: 'mini dim' }, 'TYPE'), h('b', null, 'Aether & Aether Mini pixel fonts')),
       h('div', null, h('span', { class: 'mini dim' }, 'AUDIO'), h('b', null, 'Synthesised sound and score')),
-      h('div', null, h('span', { class: 'mini dim' }, 'HEROES'), h('b', null, 'Twenty-five champions, sixty-nine augments'))),
+      h('div', null, h('span', { class: 'mini dim' }, 'HEROES'), h('b', null, `${HERO_IDS.length} champions, ${AUG_LIST.filter((a) => a.id !== 'ascension').length} augments`))),
     h('p', { class: 'center dim' }, 'Thanks for playing.'),
   ], { title: 'Credits', cls: 'credits' });
 }
