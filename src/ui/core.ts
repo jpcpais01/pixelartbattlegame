@@ -56,8 +56,11 @@ let probe: HTMLDivElement | null = null;
 export function measure(root: HTMLElement) {
   const dpr = window.devicePixelRatio || 1;
   const dw = innerWidth * dpr, dh = innerHeight * dpr;
-  // largest whole device-pixel scale that keeps >= 236 x 420 art px (360 pt phones get 3x, not 2x)
-  const k = Math.max(1, Math.floor(Math.min(dw / 236, dh / 420)));
+  // largest whole device-pixel scale that keeps >= 236 x 420 art px (360 pt phones get 3x, not 2x).
+  // Landscape turns the box on its side (>= 420 x 280): measuring a sideways phone against the portrait
+  // box shrank its whole UI to 2/5 of the portrait size, with 5 px text.
+  const land = dw > dh;
+  const k = Math.max(1, Math.floor(land ? Math.min(dw / 420, dh / 280) : Math.min(dw / 236, dh / 420)));
   U.k = k;
   U.dpr = dpr;
   U.px = k / dpr;

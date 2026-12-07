@@ -25,7 +25,6 @@ const P = (n: number) => `calc(var(--px) * ${n})`;
 const COST = ['#9aa7bd', '#4fd189', '#3fa2ff', '#c46bff', '#ffb02e'];
 const costCol = (c: number) => COST[c - 1] ?? '#ffffff';
 const PICK_NAMES = ['First Pick', 'Second Pick', 'Third Pick', 'Fourth Pick', 'Final Pick'];
-const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 
 export interface DraftHost {
   game: Game;
@@ -68,7 +67,7 @@ function drawHeroes(g: CanvasRenderingContext2D, k: number, aw: number, ah: numb
   }
 }
 
-/** card art: dithered night glow in the heroes' colours, god-rays, a floor and the hero(es) */
+/** card art: smooth night glow in the heroes' colours, god-rays, a floor and the hero(es) */
 function cardArt(units: DraftUnit[], aw: number, ah: number) {
   const { cv, g, k } = artCanvas(aw, ah);
   const sm = document.createElement('canvas');
@@ -81,23 +80,21 @@ function cardArt(units: DraftUnit[], aw: number, ah: number) {
   const top: RGB = [12, 9, 26], low: RGB = lerp3([26, 20, 48], cB, 0.18);
   const floorY = Math.round(ah * 0.84);
   for (let y = 0; y < ah; y++) for (let x = 0; x < aw; x++) {
-    const bay = BAYER[y & 3][x & 3] / 16;
-    let c = lerp3(top, low, Math.floor((y / ah) * 6 + bay) / 6);
+    let c = lerp3(top, low, y / ah);
     // halo behind the hero
     const dx = (x - aw / 2) / (aw * 0.62), dy = (y - ah * 0.58) / (ah * 0.6);
     const r = Math.sqrt(dx * dx + dy * dy);
-    const t = Math.floor(Math.max(0, 1 - r) * 5 + bay * 0.95) / 5;
+    const t0 = Math.max(0, 1 - r), t = t0 * t0 * (3 - 2 * t0);
     c = lerp3(c, lerp3(cA2, cA, t), t * 0.62);
     // god-rays from above
     const ang = Math.atan2(x - aw / 2, y + ah * 0.35);
-    const ray = Math.cos(ang * 22) > 0.86 && y < floorY ? 1 : 0;
-    if (ray) c = lerp3(c, cA, (0.16 * (1 - y / ah)) * (bay < 0.5 ? 1 : 0.4));
+    const ray = y < floorY ? Math.max(0, Math.cos(ang * 22) - 0.8) / 0.2 : 0;
+    if (ray) c = lerp3(c, cA, 0.11 * ray * (1 - y / ah));
     // floor slab with a lit rim
     if (y >= floorY) {
       const fx = (x - aw / 2) / (aw * 0.5), fy = (y - floorY - 2) / 4;
       const lit = fx * fx + fy * fy < 1;
       c = y === floorY ? lerp3([40, 32, 74], cA, 0.35) : lerp3([18, 14, 34], cA2, lit ? 0.22 : 0.06);
-      if (lit && y > floorY + 1 && ((x + y) & 1)) c = lerp3(c, [8, 6, 16], 0.35);
     }
     const i = (y * aw + x) * 4;
     img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = 255;
@@ -263,20 +260,13 @@ export function installDraftStyle() {
   if (styled) return;
   styled = true;
   const costCss = COST.map((c, i) => `.dcard.c${i + 1} .dc-front{${frame('c' + i, cardFrame(c, i >= 3))}}.dr-slot.c${i + 1}{${frame('s' + i, cardFrame(c))}}`).join('\n');
-  // 2x2 dither for scrims
-  const d = document.createElement('canvas');
-  d.width = d.height = 2;
-  const dg = d.getContext('2d')!;
-  dg.fillStyle = 'rgba(7,6,13,.55)';
-  dg.fillRect(0, 0, 1, 1); dg.fillRect(1, 1, 1, 1);
-  const dither = d.toDataURL();
   const el = document.createElement('style');
   el.textContent = `
 .dr-screen{position:absolute;inset:0;pointer-events:auto;display:flex;flex-direction:column;align-items:center;z-index:6;opacity:0;transition:opacity .4s;overflow:hidden;touch-action:manipulation}
 .dr-screen.in{opacity:1}
 .dr-screen.out{opacity:0;pointer-events:none;transition:opacity .5s}
 .dr-scrim{position:absolute;inset:0;background:radial-gradient(ellipse 85% 48% at 50% 46%,rgba(46,30,104,.62) 0,rgba(16,12,36,.84) 62%,rgba(7,6,13,.95) 100%)}
-.dr-scrim::after{content:'';position:absolute;inset:0;background:url(${dither});background-size:${P(2)} ${P(2)};image-rendering:pixelated;opacity:.5}
+.dr-scrim::after{content:'';position:absolute;inset:0;background:rgba(7,6,13,.14)}
 .dr-sigil{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);opacity:.75;pointer-events:none}
 .dr-motes{position:absolute;inset:0;pointer-events:none}
 .dr-motes i{position:absolute;bottom:${P(-4)};width:${P(1)};height:${P(1)};background:#b9a6ff;box-shadow:0 0 ${P(2)} #8a6bff;animation:dr-mote 7s steps(42) infinite;opacity:0}
@@ -582,7 +572,7 @@ export class DraftUI {
     if (!c.pact) art.append(info);
     const body = h('div', { class: 'dc-body' });
     if (c.units.length === 1) {
-      body.append(h('div', { class: 'dc-name' }, lead.name), h('div', { class: 'dc-sub mini' }, lead.title.replace(/^the /i, '').toUpperCase()));
+      body.append(h('div', { class: 'dc-name' }, lead.name), h('div', { class: 'dc-sub mini' }, lead.title.replace(/^(of )?the /i, '').toUpperCase()));
     } else {
       body.append(h('div', { class: 'dc-duo' }, c.units.map((u) => {
         const dd = HEROES[u.hero];
@@ -791,7 +781,8 @@ export class DraftUI {
     this.hint.style.opacity = '0';
     const n = g.drafted.length;
     const perRow = Math.min(5, n);
-    const lw = Math.floor((Math.min(d.W, 330) - (perRow - 1) * 1) / perRow);
+    // keep a margin to the screen edge: a full-width row cut the outer heroes
+    const lw = Math.floor((Math.min(d.W - 12, 330) - (perRow - 1) * 1) / perRow);
     const lh = n > 5 ? Math.min(66, Math.round(d.ch * 0.48)) : Math.min(104, Math.round(d.ch * 0.8));
     g.drafted.forEach((u, i) => {
       const dd = HEROES[u.hero];

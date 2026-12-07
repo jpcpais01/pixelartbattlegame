@@ -322,6 +322,12 @@ export class PullShow {
   }
 
   private deal() {
+    /** a small card's label: the skin's name when each word fits a line (mini glyphs are 4 art px), else the hero's */
+    const tenName = (c: Cosmetic, w: number) => {
+      const per = Math.floor((w - 6) / 4);
+      const n = c.name.toUpperCase();
+      return n.split(' ').every((s) => s.length <= per) || c.kind !== 'hero' ? n : HEROES[c.hero].name.toUpperCase();
+    };
     const ten = this.res.length > 1;
     this.res.forEach((r, i) => {
       const it = r.item;
@@ -329,7 +335,7 @@ export class PullShow {
       const w = ten ? cw : 116, hh = ten ? Math.round(cw * 1.42) : 162;
       const front = h('div', { class: 'gx-front' },
         h('div', { class: 'art' }, cosArt(it as Cosmetic | Loot, w - 6, ten ? Math.round(hh * 0.64) : 104)),
-        h('div', { class: 'nm' + (ten ? ' mini' : '') }, it.kind === 'loot' ? `+${fmt((it as Loot).amount)}` : ten ? it.name.toUpperCase() : it.name),
+        h('div', { class: 'nm' + (ten ? ' mini' : '') }, it.kind === 'loot' ? `+${fmt((it as Loot).amount)}` : ten ? tenName(it as Cosmetic, w) : it.name),
         ten ? null : h('div', { class: 'sub mini' }, it.kind === 'hero' ? HEROES[it.hero].name.toUpperCase() : it.kind === 'aug' ? 'LEGENDARY CUTSCENE' : (it as Loot).name.toUpperCase()),
         r.isNew && it.kind !== 'loot' ? h('div', { class: 'gx-new mini' }, 'NEW') : null,
         r.dupe ? h('div', { class: 'gx-dupe mini' }, `+${r.dust}`, icon('prism', { color: '#8ff6ff' })) : null);
@@ -595,8 +601,8 @@ function installGachaStyle() {
   el.textContent = `
 .gb-banner{position:relative;height:${P(228)};margin-top:${P(4)};overflow:hidden;background:radial-gradient(ellipse 70% 55% at 50% 70%,color-mix(in srgb,var(--bc2) 40%,#1a1236),#0e0a22 75%);box-shadow:inset 0 0 0 ${P(1)} var(--ink),inset 0 0 0 ${P(2)} color-mix(in srgb,var(--bc) 70%,#000),inset 0 0 0 ${P(3)} var(--ink)}
 .gb-fx{position:absolute;inset:0;width:100%;height:100%}
-.gb-hero{position:absolute;left:50%;bottom:${P(40)};transform:translateX(-50%)}
-.gb-side{position:absolute;bottom:${P(66)};display:flex;flex-direction:column;align-items:center;gap:${P(1)};opacity:.92}
+.gb-hero{position:absolute;left:50%;bottom:${P(66)};transform:translateX(-50%)}
+.gb-side{position:absolute;bottom:${P(84)};display:flex;flex-direction:column;align-items:center;gap:${P(1)};opacity:.92}
 .gb-side canvas{box-shadow:0 0 0 ${P(1)} var(--ink),0 0 0 ${P(2)} #ffb43a}
 .gb-side.l{left:${P(6)};transform:rotate(-4deg)}
 .gb-side.r{right:${P(6)};transform:rotate(4deg)}
@@ -620,7 +626,7 @@ function installGachaStyle() {
 .gb-feats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:${P(4)}}
 .gb-fc{position:relative;display:flex;flex-direction:column;align-items:center;gap:${P(1)};padding-bottom:${P(4)};cursor:pointer}
 .gb-fc .art canvas{display:block}
-.gb-fc .nm{color:#fff0c0;text-align:center;line-height:1.2;padding:0 ${P(2)}}
+.gb-fc .nm{color:#fff0c0;text-align:center;line-height:${P(7)};padding:${P(1)} ${P(2)} 0}
 .gb-fc .sub{text-align:center}
 .gb-fc .own{position:absolute;top:${P(3)};right:${P(3)};color:#9affc0}
 .gb-play{position:absolute;left:50%;top:${P(44)};transform:translate(-50%,-50%);display:grid;place-items:center;width:${P(18)};height:${P(18)};background:rgba(7,6,13,.65);box-shadow:inset 0 0 0 ${P(1)} #ffe08a;opacity:.85}
@@ -686,7 +692,7 @@ function installGachaStyle() {
 .gx-card.r-legendary.face .gx-front::after{background-image:linear-gradient(115deg,transparent 34%,rgba(255,240,160,.55) 44%,rgba(160,255,240,.4) 50%,rgba(255,160,240,.45) 56%,transparent 66%);animation:gx-shine 2.4s .15s ease-in-out infinite}
 .gx-front .art canvas{display:block}
 .gx-front .nm{font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;padding-top:${P(2)};position:relative;z-index:3}
-.gx-front .nm.mini{font-weight:400;color:var(--rg)}
+.gx-front .nm.mini{font-weight:400;color:var(--rg);white-space:normal;line-height:1.15}
 .gx-front .sub{text-align:center;color:var(--tx3);padding-top:${P(1)}}
 .gx-card.r-legendary.face .gx-front{animation:gx-leg 1.6s ease-in-out infinite}
 @keyframes gx-leg{50%{box-shadow:0 0 ${P(16)} #ffb43a,0 0 ${P(4)} #fff0a8}}

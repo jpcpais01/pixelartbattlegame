@@ -91,13 +91,13 @@ export class SummonScene {
       for (let x = 0; x < W; x++) {
         const k = Math.min(SKY.length - 1, f);
         const i0 = Math.floor(k), fr = k - i0;
-        let c = SKY[Math.min(SKY.length - 1, i0 + (fr > bayer(x, y) ? 1 : 0))];
+        let c = mix(SKY[i0], SKY[Math.min(SKY.length - 1, i0 + 1)], fr);
         // nebula
         if (y < floorY) {
           const n = Math.sin(x * 0.045 + Math.sin(y * 0.031) * 2.2) + Math.sin(y * 0.052 + x * 0.013) + Math.sin((x + y) * 0.021 + 1.3) * 0.8;
           const m = (n - 1.2) / 1.4;
-          if (m > bayer(x + 1, y + 2)) c = mix(c, x < W / 2 ? hex('#3c2a86') : hex('#1f4878'), 0.35 + 0.25 * clamp01(m));
-          if (m > 0.75 + bayer(x, y) * 0.3) c = mix(c, hex('#8a6ad0'), 0.25);
+          if (m > 0) c = mix(c, x < W / 2 ? hex('#3c2a86') : hex('#1f4878'), clamp01(m * 1.6) * (0.35 + 0.25 * clamp01(m)));
+          if (m > 0.75) c = mix(c, hex('#8a6ad0'), 0.25 * clamp01((m - 0.75) / 0.3));
         }
         set(x, y, c);
       }
@@ -115,7 +115,7 @@ export class SummonScene {
       const dd = Math.hypot(x, y);
       if (dd > mr + 3.5) continue;
       if (dd > mr) { // halo
-        if ((mr + 3.5 - dd) / 3.5 * 0.6 > bayer(mx + x, my + y)) set(mx + x, my + y, mix(get(mx + x, my + y), hex('#8a84d0'), 0.35));
+        set(mx + x, my + y, mix(get(mx + x, my + y), hex('#8a84d0'), 0.35 * clamp01((mr + 3.5 - dd) / 3.5 * 0.6)));
         continue;
       }
       const nx = x / mr, ny = y / mr, nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
@@ -130,9 +130,8 @@ export class SummonScene {
       for (let y = Math.floor(py - ry); y <= py + ry; y++) for (let x = Math.floor(px - rx); x <= px + rx; x++) {
         const q = ((x - px) / rx) ** 2 + ((y - py) / ry) ** 2;
         if (q > 1 || y >= floorY || x < 0 || x >= W || y < 0) continue;
-        if ((1 - q) * 2.2 < bayer(x, y)) continue;
         const top = (y - (py - ry)) / (ry * 2);
-        set(x, y, top < 0.3 ? hex('#6a3f8e') : top < 0.6 ? hex('#4a2a72') : hex('#341f5a'));
+        set(x, y, mix(get(x, y), top < 0.3 ? hex('#6a3f8e') : top < 0.6 ? hex('#4a2a72') : hex('#341f5a'), clamp01((1 - q) * 2.2)));
       }
     }
     // floating isles
@@ -166,9 +165,9 @@ export class SummonScene {
         else if ((x * 7 + y * 13) % 23 === 0) c = STONE.lt;
         // haze toward the horizon, vignette to the sides
         const haze = (1 - depth) * 0.55;
-        if (haze > bayer(x, y)) c = mix(c, hex('#4a2a6e'), 0.45);
+        c = mix(c, hex('#4a2a6e'), 0.45 * clamp01(haze));
         const side = Math.abs(x - cx) / (W / 2);
-        if (side * side * 0.8 > bayer(x + 2, y)) c = mix(c, STONE.ink, 0.45);
+        c = mix(c, STONE.ink, 0.45 * clamp01(side * side * 0.8));
         set(x, y, c);
       }
     }
@@ -218,7 +217,7 @@ export class SummonScene {
       const dx = x - cx, dy = y - springY;
       if (dy < 0 ? Math.hypot(dx, dy) < Ri : Math.abs(dx) < Ri) {
         const v = 1 - Math.hypot(dx / Ri, (dy - Ri * 0.3) / (Ri * 1.4));
-        set(x, y, v * 1.5 > bayer(x, y) ? hex('#140c34') : hex('#0a0620'));
+        set(x, y, mix(hex('#0a0620'), hex('#140c34'), clamp01(v * 1.5)));
       }
     }
     // altar: three stepped drums
