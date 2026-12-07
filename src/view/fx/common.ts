@@ -432,7 +432,9 @@ function statusDraw(c: FxCtx, out: FxOut, battle: Battle, posFn: (uid: number) =
     const sh = u.shield;
     if (sh > 0) {
       const pulse = 0.5 + 0.5 * Math.sin(T * 5 + u.uid);
-      put(out, 'add', Kind.Ring, p.x, p.z + 0.02, p.y + 0.85, 46, 50, SHIELD, SHIELD2, { p1: 1, p2: 0.45 + pulse * 0.25, inten: 1.1 });
+      // a faint shell that thins as the shield is spent (full-strength rings on every warded unit cluttered big fights)
+      const left = 0.45 + 0.55 * Math.min(1, sh / Math.max(1, u.maxHp * 0.2));
+      put(out, 'add', Kind.Ring, p.x, p.z + 0.02, p.y + 0.85, 46, 50, SHIELD, SHIELD2, { p1: 1, p2: 1 - (0.2 + pulse * 0.12) * left, inten: 0.9 });
     }
     if (u.has('stun') || u.has('knockup')) {
       for (let i = 0; i < 3; i++) {

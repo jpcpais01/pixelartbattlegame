@@ -153,7 +153,8 @@ const fx: HeroFx = {
       // the wave: a huge ring rolling across the whole field with a luminous body behind it
       ring(c, x, z, PEARL, SEA2, 900, 1.6, { thick: 0.08, inten: 1.6 });
       ring(c, x, z, CORAL, CORAL2, 800, 1.8, { thick: 0.05, delay: 0.1, inten: 1.2 });
-      shape(c, { kind: Kind.Glow, layer: 'add', flat: true, x, z, y: 0.02, w: E.lerp(60, 900, E.out), col: SEA, col2: DEEP, p1: 1.1, alpha: E.fadeInOut(0.1, 0.6), life: 1.8, inten: 0.5 });
+      // (a soft wake, not a sheet of light: at full strength it washed the whole board white on phones)
+      shape(c, { kind: Kind.Glow, layer: 'add', flat: true, x, z, y: 0.02, w: E.lerp(60, 760, E.out), col: SEA, col2: DEEP, p1: 1.1, alpha: E.fadeInOut(0.08, 0.45), life: 1.5, inten: 0.26 });
       c.dir.shock(x, z, 0.6, 4, 1.4);
       // a drifting school of tiny jellies over the field
       let t = 0;

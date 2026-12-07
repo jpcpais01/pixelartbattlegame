@@ -148,8 +148,9 @@ const fx: HeroFx = {
         draw: (out) => {
           const k = t / life, a = k < 0.2 ? k / 0.2 : k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1;
           quad(out, 'add', Kind.Ring, e.x, e.z - 0.3, 3.2, 70, 70, GOLD, GOLD2, { a, p1: 2.2, p2: 0.35, inten: 1.4 });
-          quad(out, 'fx', Kind.Orb, e.x, e.z - 0.3, 3.2, 54, 54, DARK, DARK, { a: a * 0.95, inten: 1 });
-          quad(out, 'add', Kind.Glow, e.x, e.z - 0.3, 3.2, 140, 140, MOTH, MOTH2, { a: a * 0.5, p1: 1.3, inten: 0.5 });
+          // the eclipsed sun: a flat dark disc with a thin bright limb (the shaded orb's highlights read as two eyes)
+          quad(out, 'fx', Kind.Disc, e.x, e.z - 0.3, 3.2, 54, 54, DARK, MOTH2, { a: a * 0.95, p1: 1, inten: 1 });
+          quad(out, 'add', Kind.Glow, e.x, e.z - 0.3, 3.2, 140, 140, MOTH, MOTH2, { a: a * 0.35, p1: 1.6, inten: 0.45 });
         },
       });
       shape(c, { kind: Kind.Ring, layer: 'add', flat: true, x: e.x, z: e.z, y: 0.02, w: E.lerp(140, 70, E.in), p1: 1.2, col: GOLD, col2: MOTH2, alpha: E.fadeInOut(0.2, 0.9), life: 0.75, inten: 1.0 });
@@ -161,16 +162,17 @@ const fx: HeroFx = {
       c.dir.shake(4, 0.25);
       c.dir.hitstop(0.07);
       c.dir.shock(x, z, 0.9, 7, 0.5);
-      c.dir.flash([1, 0.9, 1], 0.25, 0.12);
-      ring(c, x, z, WHITE, GOLD2, R * 2.2, 0.45, { thick: 0.22, inten: 2 });
+      c.dir.flash([0.85, 0.7, 1], 0.14, 0.1);
+      ring(c, x, z, GOLD, GOLD2, R * 2.2, 0.45, { thick: 0.2, inten: 1.5 });
       ring(c, x, z, MOTH, MOTH2, R * 1.7, 0.6, { thick: 0.14, delay: 0.06 });
       shape(c, { kind: Kind.Crack, layer: 'ground', flat: true, x, z, y: 0.01, w: R * 1.2, col: DARK, col2: MOTH2, alpha: E.fadeOut(0.5), life: 2.4, p1: 0.6, e3: x * 5 + z });
       // a column of dusk light and a storm of wing dust
-      shape(c, { kind: Kind.Beam, layer: 'add', x, z: z + 0.02, y: 2.5, w: 140, h: E.lerp(40, 2, E.in), rot: Math.PI / 2, col: WHITE, col2: MOTH, p2: 0.5, life: 0.35, inten: 1.5 });
-      motes(c, x, z, 0.5, 40, 0.8);
-      c.vfx.burst({ x, z, y: 0.3, n: 18, speed: [1.5, 4], up: [1, 3], life: [0.3, 0.6], size: [1, 2], colors: [WHITE, GOLD, GOLD2], kind: 'spark', gravity: 6, inten: 1.7 });
+      // the column of dusk light stays violet: a white pillar plus the flash blew the whole fight out
+      shape(c, { kind: Kind.Beam, layer: 'add', x, z: z + 0.02, y: 2.5, w: 140, h: E.lerp(26, 2, E.in), rot: Math.PI / 2, col: MOTH, col2: MOTH2, p2: 0.5, life: 0.3, inten: 1.1 });
+      motes(c, x, z, 0.5, 22, 0.8);
+      c.vfx.burst({ x, z, y: 0.3, n: 18, speed: [1.5, 4], up: [1, 3], life: [0.3, 0.6], size: [1, 2], colors: [GOLD, GOLD2, MOTH], kind: 'spark', gravity: 6, inten: 1.25 });
       debris(c, x, z, 0.1, ['rockA', 'rockB', 'rockC'], 6, { speed: [1.2, 3], up: [2, 4.5] });
-      c.vfx.light({ x, z, y: 1, col: MOTH, r: 4, i: E.lerp(1, 0, E.out), life: 0.6 });
+      c.vfx.light({ x, z, y: 1, col: MOTH, r: 3.2, i: E.lerp(0.5, 0, E.out), life: 0.6 });
       c.sound('boom', 0.6, 0.8);
       c.sound('quake', 0.4, 1.0);
     },
