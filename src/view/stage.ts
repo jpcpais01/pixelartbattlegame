@@ -50,7 +50,7 @@ export interface VUnit {
   dead: boolean;
   lifted?: boolean;
   frozen?: boolean;
-  /** sprite scale (Colossus grows the hero) */
+  /** sprite scale (Giantform grows the hero) */
   scale?: number;
   augs: number;
 }
