@@ -11,7 +11,7 @@
  * cell to move it, long-press for details. Undo covers buys, sells, moves
  * and XP within the planning phase.
  */
-import { h, U, clear, clamp, append } from './core';
+import { h, U, clear, clamp, append, fit } from './core';
 import { icon } from './icons';
 import { heroCanvas } from './art';
 import { ensureTex } from '../render/sprites';
@@ -514,7 +514,7 @@ export class Hud {
           h('div', { class: 'card-art' }, port, h('span', { class: 'card-cls' }, d.classes.map((c) => h('span', { class: 'cc', 'data-c': c, style: `--cc:${CLASSES[c].color}` }, icon(CLASSES[c].icon, { mini: true, color: CLASSES[c].color }))))),
           h('span', { class: 'card-cost' }, String(d.cost)),
           h('div', { class: 'card-copies' }),
-          h('div', { class: 'card-foot' }, h('span', { class: 'card-name' }, d.name)),
+          h('div', { class: 'card-foot' }, fit(h('span', { class: 'card-name' }, d.name))),
           h('div', { class: 'card-shine' }));
         el.addEventListener('pointerdown', (e) => this.onCardDown(e, i, el));
         el.addEventListener('contextmenu', (e) => e.preventDefault());

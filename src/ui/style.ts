@@ -305,7 +305,7 @@ function css() {
 .card::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:3}
 .card.empty{background:repeating-linear-gradient(135deg,rgba(59,49,112,.25) 0 ${P(2)},transparent ${P(2)} ${P(5)});box-shadow:inset 0 0 0 ${P(1)} #251f48;pointer-events:none}
 .card-art{position:absolute;left:${P(2)};top:${P(2)};right:${P(2)};overflow:hidden}
-.card-foot{position:absolute;left:${P(2)};right:${P(2)};bottom:${P(2)};height:${P(12)};background:linear-gradient(180deg,color-mix(in srgb,var(--tc) 40%,#100c1e) 0 ${P(1)},color-mix(in srgb,var(--tc) 22%,#100c1e) ${P(1)});display:flex;align-items:center;justify-content:center;padding:0 ${P(1)}}
+.card-foot{position:absolute;left:${P(1)};right:${P(1)};bottom:${P(2)};height:${P(12)};background:linear-gradient(180deg,color-mix(in srgb,var(--tc) 40%,#100c1e) 0 ${P(1)},color-mix(in srgb,var(--tc) 22%,#100c1e) ${P(1)});display:flex;align-items:center;justify-content:center;padding:0}
 .card-name{white-space:nowrap;overflow:hidden;text-shadow:0 ${P(1)} 0 var(--ink)}
 .card-cost{position:absolute;right:${P(2)};top:${P(2)};z-index:4;min-width:${P(9)};height:${P(9)};display:grid;place-items:center;font-weight:700;color:#3a1e08;background:var(--gold);box-shadow:0 0 0 ${P(1)} var(--ink),inset 0 ${P(1)} 0 #fff0b0,inset 0 ${P(-1)} 0 #c47a1c;line-height:${P(9)}}
 .card-cls{position:absolute;left:${P(1)};top:${P(1)};display:flex;flex-direction:column;gap:0}

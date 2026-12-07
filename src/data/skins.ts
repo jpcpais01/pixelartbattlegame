@@ -128,7 +128,7 @@ export const COSMETIC: Record<string, Cosmetic> = Object.fromEntries(COSMETICS.m
 export const skinsOf = (hero: HeroId) => HERO_SKINS.filter((s) => s.hero === hero);
 export const augSkinsOf = (aug: string) => AUG_SKINS.filter((s) => s.aug === aug);
 
-/** short label: "Garrick · Obsidian Oath" */
+/** short label: "Halvard · Frostward" */
 export const cosmeticOwner = (c: Cosmetic) => (c.kind === 'hero' ? HEROES[c.hero].name : AUG_NAMES[c.aug] ?? c.aug);
 
 export const AUG_NAMES: Record<string, string> = {
